@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#141614">
+  <title>远程互联 · 操控台</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./app.js" defer></script>
+</head>
+<body data-state="idle">
+  <main id="console" class="console">
+    <header class="masthead">
+      <div class="identity">
+        <svg class="identity-mark" viewBox="0 0 40 40" width="40" height="40" fill="none" aria-hidden="true">
+          <rect width="40" height="40" rx="5" fill="currentColor"/>
+          <path d="M13 22v-9h11m3 5v9H16M17 23l6-6" stroke="#141614" stroke-width="2.2" stroke-linecap="square"/>
+        </svg>
+        <div>
+          <h1>远程互联</h1>
+          <p>WINDOWS / LAN</p>
+        </div>
+      </div>
+      <div class="session">
+        <div class="session-status">
+          <span class="status-light" aria-hidden="true"></span>
+          <span id="status" role="status" aria-live="polite">等待配对</span>
+        </div>
+        <button id="disconnect" class="quiet danger" type="button" disabled>断开</button>
+      </div>
+    </header>
+
+    <section class="pairing" aria-labelledby="pair-heading">
+      <div class="pair-copy">
+        <h2 id="pair-heading">连接 Windows 主机</h2>
+        <p>将主机窗口显示的配对码粘贴到这里。</p>
+      </div>
+      <form id="pair-form" class="pair-form">
+        <label class="sr-only" for="pair-code">配对码</label>
+        <input id="pair-code" type="password" placeholder="输入配对码"
+               maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+        <button id="connect" class="primary" type="submit">
+          连接
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true">
+            <path d="M3 8h9m-4-4 4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/>
+          </svg>
+        </button>
+      </form>
+    </section>
+
+    <div class="workspace">
+      <section class="panel screen" aria-labelledby="screen-heading">
+        <div class="panel-bar">
+          <div class="panel-title">
+            <span class="section-index" aria-hidden="true">01</span>
+            <h2 id="screen-heading">主机画面</h2>
+          </div>
+          <span class="panel-note mono">DESKTOP</span>
+        </div>
+        <div class="viewport">
+          <video id="video" autoplay playsinline muted aria-label="Windows 主机画面"></video>
+          <div id="video-empty" class="video-empty">
+            <svg width="44" height="35" viewBox="0 0 44 35" fill="none" aria-hidden="true">
+              <rect x="2" y="2" width="40" height="24" rx="2" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M22 26v6m-7 1h14M17 14h10m-5-5v10" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/>
+            </svg>
+            <p>等待主机画面</p>
+          </div>
+          <div class="frame-marks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        </div>
+      </section>
+
+      <section class="panel controls" aria-labelledby="controls-heading">
+        <div class="panel-bar">
+          <div class="panel-title">
+            <span class="section-index" aria-hidden="true">02</span>
+            <h2 id="controls-heading">操控</h2>
+          </div>
+          <button id="keyboard-toggle" class="quiet keyboard-toggle" type="button" aria-controls="keyboard-panel" aria-expanded="false">
+            <svg viewBox="0 0 20 16" width="17" height="14" fill="none" aria-hidden="true">
+              <rect x="1" y="2" width="18" height="12" rx="2" stroke="currentColor" stroke-width="1.4"/>
+              <path d="M5 6h.1M8.3 6h.1m3.3 0h.1M15 6h.1M5 10h.1m3 0h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+            键盘
+          </button>
+        </div>
+        <p id="look-indicator" class="control-hint">左手按住移动键，右手滑动视角。</p>
+        <div class="control-surface">
+          <div class="movement" role="group" aria-label="移动与修饰键">
+            <button type="button" class="key forward" data-key="KeyW" aria-label="W 向前">W</button>
+            <button type="button" class="key leftward" data-key="KeyA" aria-label="A 向左">A</button>
+            <button type="button" class="key backward" data-key="KeyS" aria-label="S 向后">S</button>
+            <button type="button" class="key rightward" data-key="KeyD" aria-label="D 向右">D</button>
+            <button type="button" class="key modifier shift" data-key="ShiftLeft" aria-label="左 Shift">Shift</button>
+            <button type="button" class="key modifier ctrl" data-key="ControlLeft" aria-label="左 Ctrl">Ctrl</button>
+            <button type="button" class="key modifier space" data-key="Space" aria-label="空格">空格</button>
+          </div>
+          <div class="aiming">
+            <div id="look-zone" class="look-zone" role="group" aria-label="视角触控区，滑动以移动鼠标">
+              <svg width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+                <circle cx="18" cy="18" r="10" stroke="currentColor" stroke-width="1.3"/>
+                <path d="M18 3v8m0 14v8M3 18h8m14 0h8" stroke="currentColor" stroke-width="1.3" stroke-linecap="square"/>
+                <circle cx="18" cy="18" r="1.7" fill="currentColor"/>
+              </svg>
+              <span>滑动视角</span>
+            </div>
+            <div class="mouse-buttons" role="group" aria-label="鼠标按钮">
+              <button class="key modifier" type="button" data-button="0" aria-label="鼠标左键">左键</button>
+              <button class="key modifier" type="button" data-button="1" aria-label="鼠标中键">中键</button>
+              <button class="key modifier" type="button" data-button="2" aria-label="鼠标右键">右键</button>
+            </div>
+          </div>
+        </div>
+        <div class="control-settings">
+          <label for="sensitivity">灵敏度</label>
+          <input id="sensitivity" type="range" min="0.25" max="3" step="0.05" value="1">
+          <output id="sensitivity-value" for="sensitivity">1.00×</output>
+          <button id="pointer-lock" class="quiet pointer-lock" type="button" aria-pressed="false" disabled>锁定鼠标</button>
+        </div>
+      </section>
+    </div>
+
+    <section id="keyboard-panel" class="panel keyboard-panel" aria-labelledby="keyboard-heading" hidden>
+      <div class="panel-bar">
+        <div class="panel-title">
+          <span class="section-index" aria-hidden="true">03</span>
+          <h2 id="keyboard-heading">屏幕键盘</h2>
+        </div>
+        <span class="panel-note">轻点修饰键以保持，再点取消</span>
+      </div>
+      <div id="shortcuts" class="shortcuts" role="group" aria-label="常用快捷键"></div>
+      <div id="keyboard-keys" class="keyboard-keys" role="group" aria-label="全部按键"></div>
+    </section>
+
+    <footer class="footer"><span>仅在同一可信局域网内使用</span><span class="mono">INPUT / 01</span></footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,190 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/tls"
+	"embed"
+	"encoding/base64"
+	"errors"
+	"flag"
+	"fmt"
+	"io/fs"
+	"log"
+	"net"
+	"net/http"
+	"net/netip"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"time"
+
+	"remoteinput/lan-host/internal/capture"
+)
+
+//go:embed web
+var embedded embed.FS
+
+type config struct {
+	listen  string
+	bridge  string
+	dryRun  bool
+	video   bool
+	tlsCert string
+	tlsKey  string
+	capture capture.Config
+}
+
+func main() {
+	if err := run(); err != nil {
+		log.Print(err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	var cfg config
+	var noVideo bool
+	flag.StringVar(&cfg.listen, "listen", "127.0.0.1:8765", "bind to a private IPv4 address and port")
+	flag.StringVar(&cfg.bridge, "bridge", "", "path to remote-input-bridge.exe (default: next to host)")
+	flag.BoolVar(&cfg.dryRun, "dry-run", false, "process inputs without sending them to Windows")
+	flag.BoolVar(&noVideo, "no-video", false, "run without desktop capture")
+	flag.StringVar(&cfg.tlsCert, "tls-cert", "", "HTTPS certificate PEM")
+	flag.StringVar(&cfg.tlsKey, "tls-key", "", "HTTPS private key PEM")
+	flag.StringVar(&cfg.capture.FFmpeg, "ffmpeg", "", "path to FFmpeg (default: next to host, then PATH)")
+	flag.IntVar(&cfg.capture.FPS, "fps", 30, "capture frame rate")
+	flag.IntVar(&cfg.capture.Width, "width", 1280, "maximum capture width")
+	flag.IntVar(&cfg.capture.BitrateKbps, "bitrate", 1800, "video bitrate in kb/s")
+	flag.BoolVar(&cfg.capture.TestPattern, "test-pattern", false, "send a generated test pattern")
+	flag.Parse()
+
+	if flag.NArg() != 0 {
+		return errors.New("unexpected positional arguments; use --help")
+	}
+	addr, err := netip.ParseAddrPort(cfg.listen)
+	if err != nil || !localIPv4(addr.Addr()) {
+		return errors.New("--listen must be a specific private IPv4 or loopback address with a port")
+	}
+	if noVideo && cfg.capture.TestPattern {
+		return errors.New("--no-video cannot be combined with --test-pattern")
+	}
+	cfg.video = !noVideo && (!cfg.dryRun || cfg.capture.TestPattern)
+	if (cfg.tlsCert == "") != (cfg.tlsKey == "") {
+		return errors.New("--tls-cert and --tls-key must be set together")
+	}
+	hostPath, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	hostDirectory := filepath.Dir(hostPath)
+	bridge, err := resolveBridge(cfg.bridge, hostDirectory)
+	if err != nil {
+		return err
+	}
+	cfg.bridge = bridge
+	if cfg.video {
+		if cfg.capture.FFmpeg == "" {
+			if companion, err := exec.LookPath(filepath.Join(hostDirectory, "ffmpeg.exe")); err == nil {
+				cfg.capture.FFmpeg = companion
+			}
+		}
+		cfg.capture, err = cfg.capture.Prepare()
+		if err != nil {
+			return err
+		}
+	}
+
+	pairing := make([]byte, 24)
+	if _, err := rand.Read(pairing); err != nil {
+		return fmt.Errorf("generate pairing token: %w", err)
+	}
+	token := base64.RawURLEncoding.EncodeToString(pairing)
+	assets, err := fs.Sub(embedded, "web")
+	if err != nil {
+		return err
+	}
+	scheme := "http"
+	var tlsConfig *tls.Config
+	if cfg.tlsCert != "" {
+		cert, err := tls.LoadX509KeyPair(cfg.tlsCert, cfg.tlsKey)
+		if err != nil {
+			return fmt.Errorf("load HTTPS certificate: %w", err)
+		}
+		scheme = "https"
+		tlsConfig = &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{cert}}
+	}
+
+	listener, err := net.Listen("tcp4", cfg.listen)
+	if err != nil {
+		return fmt.Errorf("start local listener: %w", err)
+	}
+	defer listener.Close()
+
+	lifetime, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer cancel()
+	service := &hostService{
+		cfg: cfg, bindIP: addr.Addr(), authority: listener.Addr().String(),
+		scheme: scheme, token: token, lifetime: lifetime,
+	}
+	httpServer := &http.Server{
+		Handler: service.handler(assets), TLSConfig: tlsConfig,
+		ReadTimeout: 5 * time.Second, WriteTimeout: 14 * time.Second,
+		IdleTimeout: 20 * time.Second, MaxHeaderBytes: 8 << 10,
+	}
+
+	fmt.Printf("控制页面  %s://%s/\n配对令牌  %s\n按 Ctrl+C 结束会话。\n", scheme, service.authority, token)
+	if cfg.dryRun {
+		fmt.Println("演练模式。不会向 Windows 发送输入。")
+	}
+
+	served := make(chan error, 1)
+	go func() {
+		if tlsConfig != nil {
+			served <- httpServer.ServeTLS(listener, "", "")
+		} else {
+			served <- httpServer.Serve(listener)
+		}
+	}()
+	select {
+	case err = <-served:
+		cancel()
+	case <-lifetime.Done():
+	}
+	active := service.beginShutdown()
+	shutdown, stop := context.WithTimeout(context.Background(), 7*time.Second)
+	defer stop()
+	if closeErr := httpServer.Shutdown(shutdown); closeErr != nil {
+		_ = httpServer.Close()
+		log.Printf("close HTTP listener: %v", closeErr)
+	}
+	if active != nil {
+		select {
+		case <-active.done:
+		case <-shutdown.Done():
+			return errors.New("timed out waiting for input release")
+		}
+	}
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
+}
+
+func resolveBridge(path, hostDirectory string) (string, error) {
+	if path == "" {
+		path = filepath.Join(hostDirectory, "remote-input-bridge.exe")
+	}
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	if _, err := exec.LookPath(path); err != nil {
+		return "", fmt.Errorf("input bridge not found; supply --bridge: %w", err)
+	}
+	return path, nil
+}
+
+func localIPv4(ip netip.Addr) bool {
+	return ip.Is4() && (ip.IsLoopback() || ip.IsPrivate())
+}

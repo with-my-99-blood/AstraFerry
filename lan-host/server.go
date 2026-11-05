@@ -1,0 +1,249 @@
+package main
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"io"
+	"io/fs"
+	"log"
+	"mime"
+	"net"
+	"net/http"
+	"net/netip"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/pion/webrtc/v4"
+	"remoteinput/lan-host/internal/capture"
+)
+
+type hostService struct {
+	cfg       config
+	bindIP    netip.Addr
+	authority string
+	scheme    string
+	token     string
+	lifetime  context.Context
+
+	mu       sync.Mutex
+	active   *controllerSession
+	stopping bool
+}
+
+func (h *hostService) handler(assets fs.FS) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/offer", h.offer)
+	mux.HandleFunc("GET /api/info", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]bool{"video": h.cfg.video, "dryRun": h.cfg.dryRun})
+	})
+	mux.Handle("GET /", http.FileServerFS(assets))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		header := w.Header()
+		header.Set("Cache-Control", "no-store")
+		header.Set("Referrer-Policy", "no-referrer")
+		header.Set("X-Content-Type-Options", "nosniff")
+		header.Set("Content-Security-Policy", "default-src 'self'; media-src 'self' blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+		// Prevent a different web origin from reaching this service through DNS rebinding.
+		if !h.acceptsAuthority(r.Host) {
+			http.Error(w, "open the address printed by the host", http.StatusMisdirectedRequest)
+			return
+		}
+		if origin := r.Header.Get("Origin"); origin != "" && origin != h.scheme+"://"+r.Host {
+			http.Error(w, "origin does not match the host address", http.StatusForbidden)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+}
+
+func (h *hostService) acceptsAuthority(host string) bool {
+	if host == h.authority {
+		return true
+	}
+	name, port, err := net.SplitHostPort(host)
+	boundName, boundPort, _ := net.SplitHostPort(h.authority)
+	if err != nil && ((h.scheme == "http" && boundPort == "80") || (h.scheme == "https" && boundPort == "443")) {
+		name, port = host, boundPort
+	}
+	return port == boundPort && (name == boundName || (h.bindIP.IsLoopback() && strings.EqualFold(name, "localhost")))
+}
+
+func (h *hostService) reserve() (*controllerSession, int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.stopping || h.lifetime.Err() != nil {
+		return nil, http.StatusServiceUnavailable
+	}
+	if h.active != nil {
+		return nil, http.StatusConflict
+	}
+	h.active = newControllerSession(h)
+	return h.active, http.StatusOK
+}
+
+func (h *hostService) beginShutdown() *controllerSession {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.stopping = true
+	return h.active
+}
+
+func (h *hostService) quarantine(err error) {
+	h.beginShutdown()
+	log.Printf("input bridge exited abnormally: %v. Input release is uncertain; restart the host before connecting again.", err)
+}
+
+func (h *hostService) offer(w http.ResponseWriter, r *http.Request) {
+	authorization := r.Header.Get("Authorization")
+	if subtle.ConstantTimeCompare([]byte(authorization), []byte("Bearer "+h.token)) != 1 {
+		http.Error(w, "invalid pairing token", http.StatusUnauthorized)
+		return
+	}
+	remoteHost, _, err := net.SplitHostPort(r.RemoteAddr)
+	remoteIP, parseErr := netip.ParseAddr(remoteHost)
+	if err != nil || parseErr != nil || !localIPv4(remoteIP) {
+		http.Error(w, "signaling is restricted to local IPv4 clients", http.StatusForbidden)
+		return
+	}
+	contentType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if contentType != "application/json" {
+		http.Error(w, "expected an application/json offer", http.StatusUnsupportedMediaType)
+		return
+	}
+	const maxOffer = 96 << 10
+	if r.ContentLength > maxOffer {
+		http.Error(w, "offer too large", http.StatusRequestEntityTooLarge)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxOffer)
+	var offer webrtc.SessionDescription
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&offer); err != nil {
+		var oversized *http.MaxBytesError
+		if errors.As(err, &oversized) {
+			http.Error(w, "offer too large", http.StatusRequestEntityTooLarge)
+		} else {
+			http.Error(w, "malformed offer", http.StatusBadRequest)
+		}
+		return
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF || !validOffer(&offer, h.cfg.video) {
+		http.Error(w, "invalid WebRTC offer", http.StatusBadRequest)
+		return
+	}
+	session, status := h.reserve()
+	if session == nil {
+		message := "the host already has a controller"
+		if status == http.StatusServiceUnavailable {
+			message = "the host is unavailable; check the Windows host window"
+		}
+		http.Error(w, message, status)
+		return
+	}
+	handedOff := false
+	defer func() {
+		if !handedOff {
+			session.finish()
+		}
+	}()
+	answer, status, err := h.answerOffer(r.Context(), session, offer, remoteIP)
+	if err != nil {
+		log.Printf("cannot create WebRTC answer: %v", err)
+		http.Error(w, "could not establish session", status)
+		return
+	}
+	handedOff = true
+	go session.run()
+	w.Header().Set("Content-Type", "application/json")
+	if err := json.NewEncoder(w).Encode(answer); err != nil {
+		session.stop("answer delivery failed")
+	}
+}
+
+func validOffer(offer *webrtc.SessionDescription, videoRequired bool) bool {
+	if offer.Type != webrtc.SDPTypeOffer || len(offer.SDP) == 0 || len(offer.SDP) > 80<<10 {
+		return false
+	}
+	parsed, err := offer.Unmarshal()
+	if err != nil {
+		return false
+	}
+	var applications, videos int
+	for _, media := range parsed.MediaDescriptions {
+		switch media.MediaName.Media {
+		case "application":
+			applications++
+			if media.MediaName.Port.Value == 0 {
+				return false
+			}
+		case "video":
+			videos++
+			if _, receiveOnly := media.Attribute("recvonly"); !receiveOnly || media.MediaName.Port.Value == 0 {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return applications == 1 && videos <= 1 && (!videoRequired || videos == 1)
+}
+
+func (h *hostService) answerOffer(
+	request context.Context, session *controllerSession, offer webrtc.SessionDescription, remoteIP netip.Addr,
+) (*webrtc.SessionDescription, int, error) {
+	engine := webrtc.SettingEngine{}
+	engine.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4})
+	engine.SetIncludeLoopbackCandidate(h.bindIP.IsLoopback())
+	engine.SetIPFilter(func(ip net.IP) bool { return ip.Equal(h.bindIP.AsSlice()) })
+	if !h.bindIP.IsLoopback() {
+		engine.SetRemoteIPFilter(func(ip net.IP) bool { return ip.Equal(remoteIP.AsSlice()) })
+	}
+	engine.SetSCTPMaxMessageSize(256)
+	engine.SetSCTPMaxReceiveBufferSize(64 << 10)
+	peer, err := webrtc.NewAPI(webrtc.WithSettingEngine(engine)).NewPeerConnection(webrtc.Configuration{})
+	if err != nil {
+		return nil, http.StatusInternalServerError, err
+	}
+	session.peer = peer
+	peer.OnDataChannel(session.bindChannel)
+	peer.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
+		switch state {
+		case webrtc.PeerConnectionStateDisconnected, webrtc.PeerConnectionStateFailed, webrtc.PeerConnectionStateClosed:
+			session.stop("WebRTC " + state.String())
+		}
+	})
+	if err := peer.SetRemoteDescription(offer); err != nil {
+		return nil, http.StatusBadRequest, err
+	}
+	if h.cfg.video {
+		session.video, err = capture.AddTrack(peer, h.cfg.capture)
+		if err != nil {
+			return nil, http.StatusInternalServerError, err
+		}
+	}
+	answer, err := peer.CreateAnswer(nil)
+	if err != nil {
+		return nil, http.StatusBadRequest, err
+	}
+	gathered := webrtc.GatheringCompletePromise(peer)
+	if err := peer.SetLocalDescription(answer); err != nil {
+		return nil, http.StatusInternalServerError, err
+	}
+	timer := time.NewTimer(8 * time.Second)
+	defer timer.Stop()
+	select {
+	case <-gathered:
+		return peer.LocalDescription(), http.StatusOK, nil
+	case <-timer.C:
+		return nil, http.StatusGatewayTimeout, errors.New("ICE gathering timed out")
+	case <-session.ctx.Done():
+		return nil, http.StatusServiceUnavailable, session.ctx.Err()
+	case <-request.Done():
+		return nil, http.StatusRequestTimeout, request.Err()
+	}
+}
