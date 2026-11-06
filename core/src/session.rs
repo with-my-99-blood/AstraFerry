@@ -6,6 +6,12 @@ use std::fmt;
 pub trait InputInjector {
     type Error;
 
+    /// True only when the OS refused the whole operation and input may resume
+    /// after a fresh Reset. Any partially applied operation is a fatal error.
+    fn temporarily_blocked(&self, _error: &Self::Error) -> bool {
+        false
+    }
+
     fn key(&mut self, code: KeyCode, down: bool) -> Result<(), Self::Error>;
     /// Inject committed text without changing any tracked physical key state.
     fn text(&mut self, text: TextPayload) -> Result<(), Self::Error>;
@@ -37,6 +43,7 @@ pub enum SessionError<E> {
     WrongLane { expected: Lane, actual: Lane },
     AwaitingReset,
     Closed,
+    InputBlocked(E),
     Injection(E),
 }
 
@@ -49,6 +56,7 @@ impl<E: fmt::Display> fmt::Display for SessionError<E> {
             }
             Self::AwaitingReset => f.write_str("initial reset required"),
             Self::Closed => f.write_str("input session is closed"),
+            Self::InputBlocked(e) => write!(f, "input temporarily blocked: {e}"),
             Self::Injection(e) => write!(f, "input injection failed: {e}"),
         }
     }
@@ -58,7 +66,7 @@ impl<E: std::error::Error + 'static> std::error::Error for SessionError<E> {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Protocol(e) => Some(e),
-            Self::Injection(e) => Some(e),
+            Self::InputBlocked(e) | Self::Injection(e) => Some(e),
             _ => None,
         }
     }
@@ -119,6 +127,7 @@ pub struct InputSession<I: InputInjector> {
     motion: Option<MotionWindow>,
     // A position supersedes older movement, including relative deltas.
     motion_floor: Option<u32>,
+    needs_reset: bool,
     closed: bool,
 }
 
@@ -130,6 +139,7 @@ impl<I: InputInjector> InputSession<I> {
             epoch: 0,
             motion: None,
             motion_floor: None,
+            needs_reset: false,
             closed: false,
         }
     }
@@ -161,18 +171,26 @@ impl<I: InputInjector> InputSession<I> {
             });
         }
         packet.validate().map_err(SessionError::Protocol)?;
+        if self.needs_reset && !matches!(packet, Packet::Reset { epoch } if epoch > self.epoch) {
+            return Ok(Outcome::Ignored);
+        }
         match packet {
             Packet::Reset { epoch } => {
                 if epoch <= self.epoch {
                     return Ok(Outcome::Ignored);
                 }
                 if let Err(error) = self.release_held() {
+                    if self.injector.temporarily_blocked(&error) {
+                        self.needs_reset = true;
+                        return Err(SessionError::InputBlocked(error));
+                    }
                     self.closed = true;
                     return Err(SessionError::Injection(error));
                 }
                 self.epoch = epoch;
                 self.motion = None;
                 self.motion_floor = None;
+                self.needs_reset = false;
                 Ok(Outcome::Applied)
             }
             Packet::Move { epoch, seq, dx, dy } => {
@@ -283,6 +301,10 @@ impl<I: InputInjector> InputSession<I> {
         result: Result<(), I::Error>,
     ) -> Result<(), SessionError<I::Error>> {
         result.map_err(|error| {
+            if self.injector.temporarily_blocked(&error) {
+                self.needs_reset = true;
+                return SessionError::InputBlocked(error);
+            }
             // Keep any failed releases for an explicit retry by the owner.
             let _ = self.disconnect();
             SessionError::Injection(error)

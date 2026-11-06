@@ -43,14 +43,14 @@ where
     let mut session = InputSession::new(injector);
     let result = forward_frames(&mut session, io::stdin().lock(), io::stdout().lock());
 
-    // The parent closes stdin first on disconnect. Retry briefly if Windows
-    // rejects a release during a desktop switch.
+    // Retry an OS-denied release as the desktop returns. Stay within the
+    // parent's five-second shutdown deadline.
     let mut release = session.disconnect();
-    for _ in 0..3 {
-        if release.is_ok() {
+    for _ in 0..40 {
+        if !matches!(&release, Err(error) if session.injector().temporarily_blocked(error)) {
             break;
         }
-        thread::sleep(Duration::from_millis(25));
+        thread::sleep(Duration::from_millis(100));
         release = session.disconnect();
     }
     if let Err(error) = release {
@@ -98,6 +98,7 @@ where
         match session.receive(lane, &packet[..len]) {
             Ok(Outcome::Applied) => status(&mut writer, 0)?,
             Ok(Outcome::Ignored) => status(&mut writer, 1)?,
+            Err(SessionError::InputBlocked(_)) => status(&mut writer, 4)?,
             Err(error @ (SessionError::Closed | SessionError::Injection(_))) => {
                 status(&mut writer, 3)?;
                 return Err(error.into());

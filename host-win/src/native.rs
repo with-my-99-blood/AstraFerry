@@ -136,6 +136,19 @@ impl SendInputInjector {
 impl InputInjector for SendInputInjector {
     type Error = SendInputError;
 
+    fn temporarily_blocked(&self, error: &SendInputError) -> bool {
+        // UIPI can reject SendInput with no extended error. A protected
+        // desktop can also deny the operation during a desktop transition.
+        error.inserted == 0
+            && matches!(
+                error
+                    .os_error
+                    .as_ref()
+                    .and_then(std::io::Error::raw_os_error),
+                None | Some(5 | 1314)
+            )
+    }
+
     fn key(&mut self, code: KeyCode, down: bool) -> Result<(), Self::Error> {
         submit(&mut [key_event(code, down)])
     }

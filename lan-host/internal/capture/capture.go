@@ -12,6 +12,8 @@ import (
 	"os/exec"
 	"runtime"
 	"strconv"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/pion/webrtc/v4"
@@ -57,8 +59,9 @@ func (config Config) Prepare() (Config, error) {
 }
 
 // AddTrack attaches video to the peer for SDP negotiation using a prepared
-// config. Call the returned function once, after the authorized peer
-// connects. Cancel its context to stop capture and wait for FFmpeg to exit.
+// config. After the authorized peer connects, the returned function can be
+// called sequentially with a new context to resume capture on the same track.
+// Cancel its context and wait for it to return before starting another run.
 func AddTrack(pc *webrtc.PeerConnection, config Config) (func(context.Context) error, error) {
 	track, err := webrtc.NewTrackLocalStaticSample(
 		webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeVP8, ClockRate: 90_000},
@@ -72,23 +75,69 @@ func AddTrack(pc *webrtc.PeerConnection, config Config) (func(context.Context) e
 		return nil, fmt.Errorf("add video track: %w", err)
 	}
 
+	var feedback sync.Once
+	var lastFrame time.Time
+	args := config.args()
+	fps := time.Duration(config.FPS)
+	duration := (time.Second + fps - 1) / fps
 	return func(ctx context.Context) error {
 		// Read feedback so Pion's interceptors can handle RTCP (e.g. NACK).
 		// The peer owner closes the PeerConnection when the session ends.
-		go func() {
-			var buffer [1500]byte
-			for {
-				if _, _, err := sender.Read(buffer[:]); err != nil {
-					return
+		feedback.Do(func() {
+			go func() {
+				var buffer [1500]byte
+				for {
+					if _, _, err := sender.Read(buffer[:]); err != nil {
+						return
+					}
 				}
-			}
-		}()
-		fps := time.Duration(config.FPS)
-		duration := (time.Second + fps - 1) / fps
-		return stream(ctx, config.FFmpeg, config.args(), func(frame []byte) error {
-			return track.WriteSample(media.Sample{Data: frame, Duration: duration})
+			}()
+		})
+		return retryCapture(ctx, func() error {
+			firstFrame := true
+			return stream(ctx, config.FFmpeg, args, func(frame []byte) error {
+				now := time.Now()
+				if firstFrame && !lastFrame.IsZero() {
+					gap := now.Sub(lastFrame) - duration
+					if gap > 0 {
+						// Pion advances the clock for a sample with no payload
+						// without consuming RTP sequence numbers. Preserve
+						// the wall-clock gap and the negotiated track identity.
+						const rtpWrap = (1 << 32) * time.Second / 90_000
+						if err := track.WriteSample(media.Sample{Duration: gap % rtpWrap}); err != nil {
+							return err
+						}
+					}
+				}
+				firstFrame = false
+				lastFrame = now
+				return track.WriteSample(media.Sample{Data: frame, Duration: duration})
+			})
 		})
 	}, nil
+}
+
+func retryCapture(ctx context.Context, run func() error) error {
+	const maxAttempts = 3
+	for attempt := 1; ; attempt++ {
+		if ctx.Err() != nil {
+			return nil
+		}
+		err := run()
+		if err == nil || ctx.Err() != nil {
+			return nil
+		}
+		if attempt == maxAttempts {
+			return fmt.Errorf("video failed after %d attempts: %w", maxAttempts, err)
+		}
+		timer := time.NewTimer(400 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil
+		case <-timer.C:
+		}
+	}
 }
 
 func (c Config) args() []string {
@@ -138,7 +187,17 @@ func stream(ctx context.Context, path string, args []string, send func([]byte) e
 		return fmt.Errorf("start FFmpeg: %w", err)
 	}
 
-	readErr := readIVF(captureCtx, out, send)
+	const frameTimeout = 5 * time.Second
+	var stalled atomic.Bool
+	watchdog := time.AfterFunc(frameTimeout, func() {
+		stalled.Store(true)
+		cancel()
+	})
+	defer watchdog.Stop()
+	readErr := readIVF(captureCtx, out, func(frame []byte) error {
+		watchdog.Reset(frameTimeout)
+		return send(frame)
+	})
 	if !errors.Is(readErr, io.EOF) {
 		// A malformed frame or track error may leave FFmpeg trying to write.
 		cancel()
@@ -146,6 +205,9 @@ func stream(ctx context.Context, path string, args []string, send func([]byte) e
 	waitErr := cmd.Wait()
 	if ctx.Err() != nil {
 		return nil
+	}
+	if stalled.Load() {
+		return errors.New("FFmpeg stopped producing video")
 	}
 	if errors.Is(readErr, io.EOF) {
 		if waitErr != nil {

@@ -356,6 +356,24 @@ body[data-state="connected"] .pairing { display: none; }
 
 .video-empty svg { color: #d2a353; }
 
+.input-paused-note {
+  position: absolute;
+  z-index: 4;
+  inset: 12px 12px auto;
+  width: fit-content;
+  margin-inline: auto;
+  padding: 7px 11px;
+  border: 1px solid var(--accent);
+  border-radius: 5px;
+  background: #191710f5;
+  color: var(--accent-high);
+  font-size: 12px;
+  text-align: center;
+  pointer-events: none;
+}
+
+#console[data-immersive="true"] .input-paused-note { top: 62px; }
+
 .frame-marks { z-index: 3; pointer-events: none; }
 .frame-marks i {
   position: absolute;

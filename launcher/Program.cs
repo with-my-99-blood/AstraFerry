@@ -8,6 +8,7 @@ using System.Linq;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Security.Principal;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -57,11 +58,13 @@ namespace RemoteInput
         private readonly Button refresh = ActionButton("刷新", false);
         private readonly Button start = ActionButton("启动主机", true);
         private readonly Button stop = ActionButton("停止", false);
+        private readonly Button elevate = ActionButton("以管理员身份重开", false);
         private readonly Button copyCode = ActionButton("复制配对码", false);
         private readonly Button copyUrl = ActionButton("复制地址", false);
         private readonly Button open = ActionButton("打开页面", false);
         private readonly TableLayoutPanel lanFields;
         private readonly TableLayoutPanel remoteFields;
+        private readonly bool administrator = IsAdministrator();
 
         private Process host;
         private bool stopping;
@@ -72,8 +75,8 @@ namespace RemoteInput
         {
             Text = "远程互联 · Windows 主机";
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(658, 608);
-            MinimumSize = new Size(642, 634);
+            ClientSize = new Size(658, 635);
+            MinimumSize = new Size(642, 661);
             BackColor = Background;
             ForeColor = Ink;
             Font = new Font("Microsoft YaHei UI", 10);
@@ -97,9 +100,17 @@ namespace RemoteInput
             title.Font = new Font(Font.FontFamily, 24, FontStyle.Bold);
             AddRow(brand, title, 0);
             header.Controls.Add(brand, 0, 0);
+            var identity = StackPanel(Background, Padding.Empty);
+            identity.Anchor = AnchorStyles.Right;
             state.Anchor = AnchorStyles.Right;
             state.Font = new Font(Font.FontFamily, 10, FontStyle.Bold);
-            header.Controls.Add(state, 1, 0);
+            AddRow(identity, state, 2);
+            var permissions = Caption(administrator ? "管理员权限" : "普通权限");
+            permissions.Anchor = AnchorStyles.Right;
+            if (administrator)
+                permissions.ForeColor = Amber;
+            AddRow(identity, permissions, 0);
+            header.Controls.Add(identity, 1, 0);
             AddRow(body, header, 14);
 
             var setup = StackPanel(Panel, new Padding(14, 12, 14, 12));
@@ -175,7 +186,11 @@ namespace RemoteInput
             AddRow(pairing, Caption("将页面地址和配对码交给你允许控制这台电脑的人。"), 0);
             AddRow(body, pairing, 12);
 
-            AddRow(body, Row(start, stop), 7);
+            elevate.Visible = !administrator;
+            AddRow(body, Row(start, stop, elevate), 5);
+            AddRow(body, Caption(administrator
+                ? "Windows 权限确认仍需在电脑上完成。请复制地址后打开页面。"
+                : "需要操作管理员权限的游戏时可重开主机。Windows 权限确认需在电脑上完成。"), 5);
             AddRow(body, note, 0);
             SetState("● 等待启动", Muted);
             note.Text = "启动后，控制页面地址和配对码会显示在这里。";
@@ -186,6 +201,7 @@ namespace RemoteInput
             refresh.Click += delegate { RefreshAddresses(); };
             start.Click += delegate { StartHost(); };
             stop.Click += delegate { StopHost(); };
+            elevate.Click += delegate { RestartElevated(); };
             copyCode.Click += delegate { Copy(pairCode.Text, "已复制配对码。"); };
             copyUrl.Click += delegate { Copy(pageUrl.Text, "已复制页面地址。"); };
             open.Click += delegate { OpenPage(); };
@@ -194,6 +210,83 @@ namespace RemoteInput
             RefreshAddresses();
             UpdateMode();
             UpdateButtons();
+        }
+
+        private static bool IsAdministrator()
+        {
+            using (var identity = WindowsIdentity.GetCurrent())
+                return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+        }
+
+        private static bool HasHostInThisSession()
+        {
+            using (var current = Process.GetCurrentProcess())
+            {
+                int sessionId = current.SessionId;
+                bool found = false;
+                foreach (var candidate in Process.GetProcessesByName("remote-input-host"))
+                {
+                    using (candidate)
+                    {
+                        try
+                        {
+                            if (candidate.SessionId == sessionId)
+                                found = true;
+                        }
+                        catch (InvalidOperationException)
+                        {
+                            // The candidate can exit during enumeration.
+                        }
+                    }
+                }
+                return found;
+            }
+        }
+
+        private void RestartElevated()
+        {
+            if (administrator || host != null || stopping)
+                return;
+            try
+            {
+                if (HasHostInThisSession())
+                {
+                    note.Text = "请先停止这台电脑上正在运行的远程互联主机，再以管理员身份重开。";
+                    return;
+                }
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                note.Text = "无法确认旧主机已停止。请检查后再重开。";
+                return;
+            }
+
+            try
+            {
+                // Request consent from Windows in response to the local
+                // launcher button. The new window starts without session data.
+                using (var child = Process.Start(new ProcessStartInfo
+                {
+                    FileName = Application.ExecutablePath,
+                    WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory,
+                    UseShellExecute = true,
+                    Verb = "runas",
+                }))
+                {
+                    if (child == null)
+                    {
+                        note.Text = "未能重开启动器。";
+                        return;
+                    }
+                }
+                Close();
+            }
+            catch (System.ComponentModel.Win32Exception error)
+            {
+                const int Cancelled = 1223;
+                note.Text = error.NativeErrorCode == Cancelled ? "已取消管理员模式。"
+                    : "未能以管理员身份重开启动器。请检查 Windows 权限设置。";
+            }
         }
 
         private void StartHost()
@@ -566,10 +659,12 @@ namespace RemoteInput
             bool idle = host == null;
             start.Enabled = idle;
             stop.Enabled = !idle && !stopping;
+            elevate.Enabled = idle && !administrator;
             lanMode.Enabled = remoteMode.Enabled = addresses.Enabled = port.Enabled =
                 relay.Enabled = enrollment.Enabled = refresh.Enabled = demo.Enabled = idle;
             copyCode.Enabled = !stopping && pairCode.TextLength != 0;
-            copyUrl.Enabled = open.Enabled = !stopping && pageUrl.TextLength != 0;
+            copyUrl.Enabled = !stopping && pageUrl.TextLength != 0;
+            open.Enabled = copyUrl.Enabled && !administrator;
         }
 
         private void SetState(string text, Color color)
@@ -601,7 +696,7 @@ namespace RemoteInput
 
         private void OpenPage()
         {
-            if (pageUrl.TextLength == 0)
+            if (administrator || pageUrl.TextLength == 0)
                 return;
             try
             {

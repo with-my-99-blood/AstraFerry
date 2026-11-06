@@ -18,6 +18,7 @@ enum Event {
 struct Recorder {
     attempts: Vec<Event>,
     fail_once: Option<Event>,
+    can_resume: bool,
 }
 
 impl Recorder {
@@ -34,6 +35,10 @@ impl Recorder {
 
 impl InputInjector for Recorder {
     type Error = Event;
+
+    fn temporarily_blocked(&self, _error: &Self::Error) -> bool {
+        self.can_resume
+    }
 
     fn key(&mut self, code: KeyCode, down: bool) -> Result<(), Self::Error> {
         self.record(Event::Key(code, down))
@@ -90,6 +95,79 @@ fn start(injector: Recorder) -> InputSession<Recorder> {
     let mut session = InputSession::new(injector);
     apply(&mut session, Packet::Reset { epoch: 1 });
     session
+}
+
+#[test]
+fn temporarily_blocked_input_waits_for_a_fresh_epoch_and_releases_held_keys() {
+    let mut session = start(Recorder {
+        fail_once: Some(Event::Move(2, 3)),
+        can_resume: true,
+        ..Recorder::default()
+    });
+    apply(&mut session, key(KeyCode::KeyW, true));
+    assert_eq!(
+        session.handle(Lane::Motion, motion(1, 0, 2, 3)),
+        Err(SessionError::InputBlocked(Event::Move(2, 3)))
+    );
+    assert_eq!(
+        apply(&mut session, key(KeyCode::KeyW, false)),
+        Outcome::Ignored
+    );
+    assert_eq!(
+        apply(&mut session, Packet::Reset { epoch: 1 }),
+        Outcome::Ignored
+    );
+    assert_eq!(session.injector().attempts.len(), 2);
+
+    assert_eq!(
+        apply(&mut session, Packet::Reset { epoch: 2 }),
+        Outcome::Applied
+    );
+    assert_eq!(apply(&mut session, motion(1, 1, 3, 4)), Outcome::Ignored);
+    apply(&mut session, key(KeyCode::KeyA, true));
+    session.disconnect().unwrap();
+    assert_eq!(
+        session.injector().attempts,
+        [
+            Event::Key(KeyCode::KeyW, true),
+            Event::Move(2, 3),
+            Event::Key(KeyCode::KeyW, false),
+            Event::Key(KeyCode::KeyA, true),
+            Event::Key(KeyCode::KeyA, false),
+        ]
+    );
+}
+
+#[test]
+fn a_reset_that_cannot_release_input_can_be_retried_without_replaying_releases() {
+    let blocked_release = Event::Key(KeyCode::KeyW, false);
+    let mut session = start(Recorder {
+        fail_once: Some(blocked_release),
+        can_resume: true,
+        ..Recorder::default()
+    });
+    apply(&mut session, key(KeyCode::KeyW, true));
+    apply(&mut session, button(MouseButton::Left, true));
+    let reset = Packet::Reset { epoch: 2 };
+    assert_eq!(
+        session.handle(Lane::Control, reset),
+        Err(SessionError::InputBlocked(blocked_release))
+    );
+    assert_eq!(
+        apply(&mut session, key(KeyCode::KeyA, true)),
+        Outcome::Ignored
+    );
+    assert_eq!(apply(&mut session, reset), Outcome::Applied);
+    assert_eq!(
+        session.injector().attempts,
+        [
+            Event::Key(KeyCode::KeyW, true),
+            Event::Button(MouseButton::Left, true),
+            Event::Button(MouseButton::Left, false),
+            blocked_release,
+            blocked_release,
+        ]
+    );
 }
 
 #[test]

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -27,6 +29,88 @@ type inputFrame struct {
 	lane   byte
 	size   byte
 	packet [maxPacket]byte
+	resume uint32
+}
+
+func (f inputFrame) resetEpoch() uint32 {
+	if f.lane != controlLane || f.size != 6 || f.packet[0] != 1 || f.packet[1] != 1 {
+		return 0
+	}
+	return binary.LittleEndian.Uint32(f.packet[2:6])
+}
+
+type desktopState string
+
+const (
+	desktopAvailable desktopState = "available"
+	desktopProtected desktopState = "protected"
+	desktopElevated  desktopState = "elevated"
+	desktopBlocked   desktopState = "blocked"
+)
+
+type desktopSnapshot struct {
+	state  desktopState
+	window uintptr
+}
+
+// This gate belongs to the single input loop. A resume marker on the ordered
+// control channel prevents controls queued before the pause from being replayed.
+type desktopGate struct {
+	state          desktopState
+	waiting        bool
+	resume         uint32
+	resumeSeen     bool
+	failedWindow   uintptr
+	failures       int
+	retryAfter     time.Time
+	announcedState desktopState
+	announcedToken uint32
+}
+
+func (g *desktopGate) observe(snapshot desktopSnapshot, now time.Time) {
+	state := snapshot.state
+	if state != desktopAvailable || snapshot.window != g.failedWindow {
+		g.failures = 0
+	}
+	if state == desktopAvailable && g.failures > 0 &&
+		(g.failures >= 3 || now.Before(g.retryAfter)) {
+		state = desktopBlocked
+	}
+	if g.state == state {
+		return
+	}
+	g.state = state
+	g.resumeSeen = false
+	if state == desktopAvailable {
+		g.resume++
+	} else {
+		g.waiting = true
+	}
+}
+
+func (g *desktopGate) reject(snapshot desktopSnapshot, now time.Time) {
+	if snapshot.state == desktopAvailable {
+		if snapshot.window != g.failedWindow {
+			g.failures = 0
+		}
+		g.failedWindow = snapshot.window
+		g.failures++
+		g.retryAfter = now.Add(time.Duration(g.failures) * 750 * time.Millisecond)
+	}
+	g.observe(snapshot, now)
+}
+
+func (g *desktopGate) allow(frame inputFrame, epoch uint32) bool {
+	if frame.resume != 0 {
+		if g.state == desktopAvailable && g.waiting && frame.resume == g.resume {
+			g.resumeSeen = true
+		}
+		return false
+	}
+	if g.state != desktopAvailable {
+		return false
+	}
+	return !g.waiting || (g.resumeSeen && frame.resetEpoch() > epoch)
 }
 
 type controllerSession struct {
@@ -47,6 +131,7 @@ type controllerSession struct {
 	lastContact atomic.Int64
 	inFlight    atomic.Int64
 	live        atomic.Bool
+	desktopWait atomic.Bool
 }
 
 func newControllerSession(h *hostService) *controllerSession {
@@ -152,7 +237,15 @@ func (s *controllerSession) onMessage(lane byte, channel *webrtc.DataChannel, me
 		case "bye":
 			s.stop("controller disconnected")
 		default:
-			s.stop("unexpected control message")
+			text, marker := strings.CutPrefix(string(message.Data), "desktop-ready:")
+			value, err := strconv.ParseUint(text, 10, 32)
+			if !marker || err != nil || value == 0 {
+				s.stop("unexpected control message")
+				return
+			}
+			if s.desktopWait.Load() {
+				s.queueControl(inputFrame{resume: uint32(value)})
+			}
 		}
 		return
 	}
@@ -164,12 +257,11 @@ func (s *controllerSession) onMessage(lane byte, channel *webrtc.DataChannel, me
 	}
 	frame := inputFrame{lane: lane, size: byte(len(message.Data))}
 	copy(frame.packet[:], message.Data)
+	if s.desktopWait.Load() && frame.resetEpoch() == 0 {
+		return
+	}
 	if lane == controlLane {
-		select {
-		case s.control <- frame:
-		default:
-			s.stop("control queue overflow")
-		}
+		s.queueControl(frame)
 		return
 	}
 	select {
@@ -184,6 +276,14 @@ func (s *controllerSession) onMessage(lane byte, channel *webrtc.DataChannel, me
 		case s.motion <- frame:
 		default:
 		}
+	}
+}
+
+func (s *controllerSession) queueControl(frame inputFrame) {
+	select {
+	case s.control <- frame:
+	default:
+		s.stop("control queue overflow")
 	}
 }
 
@@ -222,20 +322,50 @@ func (s *controllerSession) run() {
 		s.stop("input bridge could not start")
 		return
 	}
-	var video sync.WaitGroup
+	var video desktopVideo
 	defer func() {
 		s.cancel(nil)
 		_ = s.peer.Close()
 		if err := bridge.close(); err != nil {
 			s.host.quarantine(err)
 		}
-		video.Wait()
+		video.close()
 	}()
+	gate := desktopGate{state: desktopAvailable, announcedState: desktopAvailable}
+	probe := func() desktopSnapshot { return desktopSnapshot{state: desktopAvailable} }
+	if !s.host.cfg.dryRun {
+		probe = newDesktopProbe()
+	}
+	tick := time.NewTicker(150 * time.Millisecond)
+	defer tick.Stop()
+	gate.observe(probe(), time.Now())
 	var activeEpoch uint32
 	for s.ctx.Err() == nil {
-		frame, ok := s.nextFrame(bridge.done)
+		s.reportDesktop(&gate)
+		if s.video != nil {
+			// An elevated window can still be viewed. The protected desktop
+			// itself must stay out of the stream.
+			viewable := gate.state != desktopProtected &&
+				s.channels[controlLane].ReadyState() == webrtc.DataChannelStateOpen &&
+				(s.live.Load() || gate.state != desktopAvailable)
+			video.update(s, viewable)
+		}
+		frame, ok := s.nextFrame(bridge.done, tick.C)
 		if !ok || s.ctx.Err() != nil {
 			return
+		}
+		if frame.size == 0 && frame.resume == 0 {
+			gate.observe(probe(), time.Now())
+			continue
+		}
+		if !gate.allow(frame, activeEpoch) {
+			continue
+		}
+		// Do not inject into a protected desktop even if Windows switched
+		// between monitor ticks.
+		if !s.host.cfg.dryRun && !ordinaryInputDesktop() {
+			gate.observe(desktopSnapshot{state: desktopProtected}, time.Now())
+			continue
 		}
 		s.inFlight.Store(int64(time.Since(s.created)))
 		status, err := bridge.exchange(frame)
@@ -244,13 +374,13 @@ func (s *controllerSession) run() {
 			s.stop(fmt.Sprintf("input bridge connection failed: %v", err))
 			return
 		}
-		var resetEpoch uint32
-		if frame.lane == controlLane && frame.size == 6 && frame.packet[1] == 1 {
-			resetEpoch = binary.LittleEndian.Uint32(frame.packet[2:6])
-		}
+		resetEpoch := frame.resetEpoch()
 		switch status {
 		case 0: // Applied
 			s.noteActivity()
+			if resetEpoch == 0 {
+				gate.failures = 0
+			}
 		case 1:
 			// A retry of the last reset only needs another acknowledgment.
 			// Stale motion and older resets do not extend the input lease.
@@ -264,6 +394,9 @@ func (s *controllerSession) run() {
 			}
 			s.stop(fmt.Sprintf("invalid control packet (opcode %d, length %d)", frame.packet[1], frame.size))
 			return
+		case 4: // SendInput temporarily denied an operation.
+			gate.reject(probe(), time.Now())
+			continue
 		default:
 			s.stop("input bridge rejected the session")
 			return
@@ -272,24 +405,86 @@ func (s *controllerSession) run() {
 			continue
 		}
 		activeEpoch = resetEpoch
+		gate.waiting = false
+		s.live.Store(true)
+		s.desktopWait.Store(false)
 		s.sendText(s.channels[controlLane], fmt.Sprintf(`{"type":"ready","epoch":%d}`, activeEpoch))
-		if !s.live.Load() {
-			s.live.Store(true)
-			if s.video != nil && s.ctx.Err() == nil {
-				video.Add(1)
-				go func() {
-					defer video.Done()
-					if err := s.video(s.ctx); err != nil {
-						log.Printf("capture stopped: %v", err)
-						s.stop("desktop capture failed")
-					}
-				}()
+	}
+}
+
+func (s *controllerSession) reportDesktop(gate *desktopGate) {
+	if gate.waiting && !s.desktopWait.Swap(true) && s.lastContact.Load() == 0 {
+		s.noteActivity()
+	}
+	if gate.state == gate.announcedState && gate.resume == gate.announcedToken {
+		return
+	}
+	channel := s.channels[controlLane]
+	if channel.ReadyState() != webrtc.DataChannelStateOpen {
+		return
+	}
+	gate.announcedState, gate.announcedToken = gate.state, gate.resume
+	if gate.state == desktopAvailable {
+		s.sendText(channel, fmt.Sprintf(`{"type":"desktop","state":"available","resume":%d}`, gate.resume))
+	} else {
+		s.sendText(channel, fmt.Sprintf(`{"type":"desktop","state":"%s"}`, gate.state))
+	}
+}
+
+type desktopVideo struct {
+	cancel  context.CancelFunc
+	done    <-chan error
+	stopped bool
+	failed  bool
+	resume  bool
+}
+
+func (v *desktopVideo) update(s *controllerSession, wanted bool) {
+	if !wanted {
+		if v.cancel != nil && !v.stopped {
+			v.stopped, v.resume = true, true
+			v.cancel()
+		}
+		v.failed = false
+	}
+	if v.done != nil {
+		select {
+		case err := <-v.done:
+			v.cancel()
+			v.cancel, v.done = nil, nil
+			if !v.stopped && s.ctx.Err() == nil {
+				log.Printf("capture stopped: %v", err)
+				v.failed, v.resume = true, true
+				s.sendText(s.channels[controlLane], `{"type":"video","state":"unavailable"}`)
 			}
+		default:
+		}
+	}
+	if wanted && !v.failed && v.done == nil && s.ctx.Err() == nil {
+		ctx, cancel := context.WithCancel(s.ctx)
+		done := make(chan error, 1)
+		v.cancel, v.done, v.stopped = cancel, done, false
+		go func() { done <- s.video(ctx) }()
+		if v.resume {
+			v.resume = false
+			s.sendText(s.channels[controlLane], `{"type":"video","state":"available"}`)
 		}
 	}
 }
 
-func (s *controllerSession) nextFrame(bridgeDone <-chan struct{}) (inputFrame, bool) {
+func (v *desktopVideo) close() {
+	if v.cancel != nil {
+		v.cancel()
+		<-v.done
+	}
+}
+
+func (s *controllerSession) nextFrame(bridgeDone <-chan struct{}, tick <-chan time.Time) (inputFrame, bool) {
+	select {
+	case <-tick:
+		return inputFrame{}, true
+	default:
+	}
 	select {
 	case frame := <-s.control:
 		return frame, true
@@ -301,6 +496,8 @@ func (s *controllerSession) nextFrame(bridgeDone <-chan struct{}) (inputFrame, b
 	case <-bridgeDone:
 		s.stop("input bridge exited")
 		return inputFrame{}, false
+	case <-tick:
+		return inputFrame{}, true
 	case frame := <-s.control:
 		return frame, true
 	case frame := <-s.motion:
@@ -322,7 +519,7 @@ func (s *controllerSession) watchHeartbeat() {
 				s.stop("input bridge response timed out")
 				return
 			}
-			if !s.live.Load() {
+			if !s.desktopWait.Load() && !s.live.Load() {
 				if now.Sub(waitingSince) > 15*time.Second {
 					s.stop("controller did not initialize input")
 					return

@@ -54,7 +54,7 @@ func startBridge(ctx context.Context, path string, dryRun bool) (*bridgeProcess,
 		// EOF asks the Rust bridge to release inputs before it exits. A separate
 		// process group keeps the host's Ctrl+C from interrupting this cleanup.
 		_ = input.Close()
-		timer := time.NewTimer(3 * time.Second)
+		timer := time.NewTimer(5 * time.Second)
 		defer timer.Stop()
 		select {
 		case <-process.done:

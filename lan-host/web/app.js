@@ -8,6 +8,7 @@ const marker = $("screen-contact");
 const videoEmpty = $("video-empty");
 const videoStatus = $("video-status");
 const videoPlay = $("video-play");
+const inputPausedNote = $("input-paused-note");
 const pairCode = $("pair-code");
 const textForm = $("text-entry");
 const textDraft = $("text-draft");
@@ -15,6 +16,11 @@ const textStatus = $("text-status");
 const controlLabel = "input-control-v1";
 const motionLabel = "input-motion-v1";
 const maxDelta = 32767;
+const desktopStatus = {
+  protected: "请在电脑上完成 Windows 确认或解锁",
+  elevated: "键鼠已暂停 · 当前窗口需要管理员权限",
+  blocked: "Windows 暂停接收远程键鼠",
+};
 const shortcutKeys = [
   ["Ctrl + C", "ControlLeft", "KeyC"],
   ["Ctrl + V", "ControlLeft", "KeyV"],
@@ -77,6 +83,11 @@ function setStatus(state, message) {
   $("pointer-lock").disabled = !active();
   $("text-toggle").disabled = !active();
   $("text-send").disabled = !active();
+  const desktop = session?.desktopState;
+  const notice = desktop === "elevated" ? "键鼠已暂停。请在电脑上以管理员身份重开主机。" :
+    desktop === "blocked" ? "Windows 暂停接收键鼠。可在电脑上切换窗口后重试。" : "";
+  inputPausedNote.textContent = notice;
+  inputPausedNote.hidden = !notice;
   updateScreen();
 }
 
@@ -85,7 +96,7 @@ function videoAvailable() {
 }
 
 function updateScreen() {
-  const enabled = active() && videoAvailable();
+  const enabled = active() && videoAvailable() && !session.awaitingDesktopFrame && !session.videoUnavailable;
   screenInput.dataset.enabled = String(enabled);
   screenInput.dataset.mode = screenMode;
   for (const mode of ["touch", "look"]) {
@@ -152,7 +163,7 @@ function sendControl(s, message) {
 }
 
 function active() {
-  return session?.ready === true && !session.transportInterrupted;
+  return session?.ready === true && session.desktopState === "available" && !session.transportInterrupted;
 }
 
 function keyPacket(code, down) {
@@ -243,9 +254,9 @@ function clearLocalInput() {
   updateHeld();
 }
 
-function resetInput(s) {
+function resetInput(s, force = false) {
   if (session !== s || s.control.readyState !== "open" || s.motion.readyState !== "open") return;
-  if (s.epoch !== 0 && !s.ready) return;
+  if (s.desktopState !== "available" || (!force && s.epoch !== 0 && !s.ready)) return;
   clearLocalInput();
   if (s.epoch === 0xffffffff) {
     closeSession(s, "输入会话已到期，请重新配对。", "error");
@@ -257,6 +268,10 @@ function resetInput(s) {
   s.resetAt = performance.now();
   s.resetSentAt = s.resetAt;
   if (s.everReady) setStatus("connected", "正在恢复控制…");
+  if (s.desktopResume !== undefined) {
+    if (!sendControl(s, "desktop-ready:" + s.desktopResume)) return;
+    s.desktopResume = undefined;
+  }
   sendControl(s, resetFrame(s.epoch));
 }
 
@@ -302,6 +317,7 @@ function closeSession(s, message, state = "idle") {
   clearTimeout(s.connectTimer);
   clearTimeout(s.videoTimer);
   clearInterval(s.heartbeat);
+  cancelDesktopFrame(s);
   s.abort.abort();
   s.pc?.close();
   clearLocalInput();
@@ -328,9 +344,73 @@ function loseConnection(s, message, retryable = true) {
 }
 
 function showVideoPlaceholder(message, canPlay = false) {
+  if (session?.desktopState === "protected") {
+    message = desktopStatus.protected;
+    canPlay = false;
+  }
   videoStatus.textContent = message;
   videoPlay.hidden = !canPlay;
   videoEmpty.hidden = false;
+}
+
+function cancelDesktopFrame(s) {
+  if (s.desktopFrameCallback !== undefined) {
+    video.cancelVideoFrameCallback?.(s.desktopFrameCallback);
+    s.desktopFrameCallback = undefined;
+  }
+}
+
+function showRecoveredVideo(s) {
+  if (session !== s || s.desktopState === "protected" || s.videoUnavailable || !videoAvailable()) return;
+  s.awaitingDesktopFrame = false;
+  cancelDesktopFrame(s);
+  videoEmpty.hidden = true;
+  updateScreen();
+}
+
+function waitForDesktopFrame(s) {
+  if (s.hostInfo.video === false) {
+    showVideoPlaceholder("主机已关闭视频");
+    return;
+  }
+  cancelDesktopFrame(s);
+  s.awaitingDesktopFrame = true;
+  s.desktopResumeTime = video.currentTime;
+  showVideoPlaceholder("正在恢复桌面画面…", Boolean(video.srcObject && video.paused));
+  if (video.requestVideoFrameCallback) {
+    s.desktopFrameCallback = video.requestVideoFrameCallback(() => {
+      s.desktopFrameCallback = undefined;
+      showRecoveredVideo(s);
+    });
+  }
+}
+
+function updateDesktopState(s, state, resume) {
+  if (state !== "available" && !Object.hasOwn(desktopStatus, state)) return;
+  if (state === s.desktopState) return;
+  const wasProtected = s.desktopState === "protected";
+  s.desktopState = state;
+  if (state === "protected") {
+    cancelDesktopFrame(s);
+    clearTimeout(s.videoTimer);
+    showVideoPlaceholder(desktopStatus.protected);
+  } else if (wasProtected) {
+    waitForDesktopFrame(s);
+  }
+  if (state === "available") {
+    if (Number.isInteger(resume) && resume > 0 && resume <= 0xffffffff) s.desktopResume = resume;
+    setStatus("connected", "正在恢复控制…");
+    resetInput(s, true);
+    return;
+  }
+  // The session stays connected. Clear local gestures and suppress input
+  // until the host has released its old state and acknowledged a new epoch.
+  s.ready = false;
+  s.desktopResume = undefined;
+  clearTimeout(s.connectTimer);
+  clearLocalInput();
+  if (locked) document.exitPointerLock();
+  setStatus("connected", desktopStatus[state]);
 }
 
 function updateVideoMode(info) {
@@ -393,6 +473,7 @@ async function connect(token, attempt = 0) {
   const s = {
     token, attempt, rendezvous, abort: new AbortController(), epoch: 0, seq: 0,
     ready: false, everReady: false, transportInterrupted: false,
+    desktopState: "available", awaitingDesktopFrame: false,
     pongAt: performance.now(), tickAt: 0, resetAt: 0, resetSentAt: 0,
   };
   session = s;
@@ -460,15 +541,15 @@ function listenForPeer(s) {
     } else if (pc.connectionState === "disconnected" && s.everReady) {
       s.transportInterrupted = true;
       resetInput(s);
-      if (session === s) setStatus("connected", "网络波动 · 等待恢复控制");
+      if (session === s) readyStatus(s);
     } else if (pc.connectionState === "connected" && s.transportInterrupted) {
       s.transportInterrupted = false;
-      if (s.ready) readyStatus(s);
-      else sendControl(s, resetFrame(s.epoch));
+      if (s.ready || s.desktopState !== "available") readyStatus(s);
+      else if (s.epoch) sendControl(s, resetFrame(s.epoch));
     }
   });
   const opened = () => {
-    if (session !== s || s.epoch !== 0) return;
+    if (session !== s || s.heartbeat) return;
     if (s.control.readyState !== "open" || s.motion.readyState !== "open") return;
     resetInput(s);
     if (session !== s) return;
@@ -489,7 +570,25 @@ function listenForPeer(s) {
     }
     let response;
     try { response = JSON.parse(data); } catch { return; }
-    if (response?.type === "ready" && response.epoch === s.epoch && s.epoch !== 0) {
+    if (response?.type === "desktop") {
+      updateDesktopState(s, response.state, response.resume);
+      return;
+    }
+    if (response?.type === "video") {
+      if (response.state === "unavailable") {
+        s.videoUnavailable = true;
+        clearTimeout(s.videoTimer);
+        cancelDesktopFrame(s);
+        showVideoPlaceholder("主机画面暂不可用，请检查电脑上的主机");
+        updateScreen();
+      } else if (response.state === "available") {
+        s.videoUnavailable = false;
+        if (s.desktopState !== "protected") waitForDesktopFrame(s);
+      }
+      return;
+    }
+    if (response?.type === "ready" && s.desktopState === "available" &&
+        response.epoch === s.epoch && s.epoch !== 0) {
       if (s.ready) return;
       s.ready = true;
       s.everReady = true;
@@ -497,7 +596,7 @@ function listenForPeer(s) {
       clearTimeout(s.connectTimer);
       pairCode.value = "";
       readyStatus(s);
-      if (s.hostInfo.video !== false && !videoAvailable()) {
+      if (s.hostInfo.video !== false && !s.awaitingDesktopFrame && !videoAvailable()) {
         clearTimeout(s.videoTimer);
         s.videoTimer = setTimeout(() => {
           if (session === s && !videoAvailable()) {
@@ -520,19 +619,22 @@ function heartbeat(s) {
     s.pongAt = now;
     if (!s.ready) s.resetAt = now;
   }
-  if (now - s.pongAt > 9000 || (!s.ready && now - s.resetAt > 8000)) {
+  const resetPending = !s.ready && s.desktopState === "available" && s.epoch !== 0;
+  if (now - s.pongAt > 9000 || (resetPending && now - s.resetAt > 8000)) {
     loseConnection(s, "主机未响应，请重新配对。");
     return;
   }
   if (!sendControl(s, "ping")) return;
-  if (!s.ready && now - s.resetSentAt > 1500) {
+  if (resetPending && now - s.resetSentAt > 1500) {
     s.resetSentAt = now;
     sendControl(s, resetFrame(s.epoch));
   }
 }
 
 function readyStatus(s) {
-  if (s.transportInterrupted) setStatus("connected", "网络波动 · 等待恢复控制");
+  if (s.desktopState !== "available") setStatus("connected", desktopStatus[s.desktopState]);
+  else if (s.transportInterrupted) setStatus("connected", "网络波动 · 等待恢复控制");
+  else if (!s.ready) setStatus("connected", "正在恢复控制…");
   else setStatus("connected", s.hostInfo.dryRun ? "已连接 · 演练模式" : "已连接 · 键鼠可用");
 }
 
@@ -602,10 +704,16 @@ $("disconnect").addEventListener("click", () => {
   closeSession(s, "已断开。");
 });
 video.addEventListener("playing", () => {
-  if (!video.srcObject) return;
+  if (!video.srcObject || session?.desktopState === "protected" || session?.videoUnavailable) return;
   clearTimeout(session?.videoTimer);
-  videoEmpty.hidden = true;
-  updateScreen();
+  if (!session?.awaitingDesktopFrame) {
+    videoEmpty.hidden = true;
+    updateScreen();
+  }
+});
+video.addEventListener("timeupdate", () => {
+  const s = session;
+  if (s?.awaitingDesktopFrame && video.currentTime > s.desktopResumeTime) showRecoveredVideo(s);
 });
 video.addEventListener("pause", () => {
   if (!session || !video.srcObject) return;

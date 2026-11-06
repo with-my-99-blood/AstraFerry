@@ -24,6 +24,12 @@
 
 配对后，把 Windows 上要操控的程序切到前台。网页上的 **断开** 或主机终端的 **Ctrl+C** 会结束会话并释放远程按住的键和按钮。若手机无法打开页面，先确认使用的是电脑的 Wi-Fi 或有线网卡地址，再检查 Windows 专用网络防火墙和路由器的设备隔离设置。屏幕录制会采集 Windows 虚拟桌面，可能包含多台显示器。
 
+### Windows 权限确认
+
+当 Windows 显示「是否允许此应用对你的设备进行更改」或锁屏时，手机会暂停控制并显示提示。请在电脑上完成确认或解锁。回到普通桌面后，主机释放之前按住的键和按钮，再恢复输入和画面。默认的 UAC 确认发生在 Windows 安全桌面上，普通桌面采集无法显示该确认框。[Microsoft UAC 说明](https://learn.microsoft.com/en-us/windows/security/identity-protection/user-account-control/how-user-account-control-works)
+
+如果确认后游戏画面正常，但页面提示当前窗口需要管理员权限，先停止远程主机，再在电脑启动器点 **以管理员身份重开**。在电脑上确认启动器提权，重新启动主机并配对。这样主机能向同等权限的游戏发送输入。UAC 确认仍由电脑本地处理。[Microsoft SendInput 说明](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput)
+
 ## 全屏和输入
 
 - **触屏** 模式可直接点按、拖拽。**视角** 模式在画面上滑动时发送相对位移，可配合 WASD 使用。桌面浏览器还可锁定鼠标。
