@@ -12,6 +12,8 @@ const KEY: u8 = 2;
 const BUTTON: u8 = 3;
 const MOVE: u8 = 4;
 const WHEEL: u8 = 5;
+const POSITION: u8 = 6;
+const POINTER_BUTTON: u8 = 7;
 
 macro_rules! key_codes {
     ($($code:ident),+ $(,)?) => {
@@ -196,7 +198,7 @@ impl MouseButton {
 pub enum Lane {
     /// Reliable and ordered. Carries held state transitions, wheel and resets.
     Control,
-    /// Unordered with no retransmissions. Carries transient relative motion.
+    /// Unordered with no retransmissions. Carries transient pointer motion.
     Motion,
 }
 
@@ -224,6 +226,22 @@ pub enum Packet {
     Wheel {
         dx: i32,
         dy: i32,
+    },
+    /// Absolute position normalized across the captured desktop.
+    Position {
+        epoch: u32,
+        seq: u32,
+        x: u16,
+        y: u16,
+    },
+    /// Position and button transition applied together on the reliable lane.
+    PointerButton {
+        epoch: u32,
+        seq: u32,
+        x: u16,
+        y: u16,
+        button: MouseButton,
+        down: bool,
     },
 }
 
@@ -268,7 +286,7 @@ impl Error for ProtocolError {}
 impl Packet {
     pub const fn lane(&self) -> Lane {
         match self {
-            Self::Move { .. } => Lane::Motion,
+            Self::Move { .. } | Self::Position { .. } => Lane::Motion,
             _ => Lane::Control,
         }
     }
@@ -312,6 +330,22 @@ impl Packet {
                 bytes.push(WHEEL);
                 bytes.extend_from_slice(&dx.to_le_bytes());
                 bytes.extend_from_slice(&dy.to_le_bytes());
+            }
+            Self::Position { epoch, seq, x, y } => {
+                bytes.push(POSITION);
+                write_position(&mut bytes, epoch, seq, x, y);
+            }
+            Self::PointerButton {
+                epoch,
+                seq,
+                x,
+                y,
+                button,
+                down,
+            } => {
+                bytes.push(POINTER_BUTTON);
+                write_position(&mut bytes, epoch, seq, x, y);
+                bytes.extend_from_slice(&[button.as_dom_button(), u8::from(down)]);
             }
         }
         Ok(bytes)
@@ -382,11 +416,48 @@ impl Packet {
                     dy: i32::from_le_bytes(words[1]),
                 }
             }
+            POSITION => {
+                let (epoch, seq, x, y) = read_position(body).ok_or(invalid_length)?;
+                Self::Position { epoch, seq, x, y }
+            }
+            POINTER_BUTTON => {
+                let [position @ .., button, state] = body else {
+                    return Err(invalid_length);
+                };
+                let (epoch, seq, x, y) = read_position(position).ok_or(invalid_length)?;
+                let button = MouseButton::from_dom_button(*button)
+                    .ok_or(ProtocolError::UnknownMouseButton(*button))?;
+                Self::PointerButton {
+                    epoch,
+                    seq,
+                    x,
+                    y,
+                    button,
+                    down: decode_state(*state)?,
+                }
+            }
             other => return Err(ProtocolError::UnknownOpcode(other)),
         };
         packet.validate()?;
         Ok(packet)
     }
+}
+
+fn write_position(bytes: &mut Vec<u8>, epoch: u32, seq: u32, x: u16, y: u16) {
+    bytes.extend_from_slice(&epoch.to_le_bytes());
+    bytes.extend_from_slice(&seq.to_le_bytes());
+    bytes.extend_from_slice(&x.to_le_bytes());
+    bytes.extend_from_slice(&y.to_le_bytes());
+}
+
+fn read_position(bytes: &[u8]) -> Option<(u32, u32, u16, u16)> {
+    let [epoch, seq, [x0, x1, y0, y1]] = read_words::<3>(bytes)?;
+    Some((
+        u32::from_le_bytes(epoch),
+        u32::from_le_bytes(seq),
+        u16::from_le_bytes([x0, x1]),
+        u16::from_le_bytes([y0, y1]),
+    ))
 }
 
 fn decode_state(byte: u8) -> Result<bool, ProtocolError> {
@@ -414,7 +485,7 @@ mod tests {
 
     #[test]
     fn wire_fixtures_match_both_directions_and_lanes() {
-        let fixtures: [(Packet, Lane, &[u8]); 5] = [
+        let fixtures: [(Packet, Lane, &[u8]); 7] = [
             (
                 Packet::Reset { epoch: 0x0102_0304 },
                 Lane::Control,
@@ -453,6 +524,28 @@ mod tests {
                 Lane::Control,
                 &[1, 5, 120, 0, 0, 0, 136, 255, 255, 255],
             ),
+            (
+                Packet::Position {
+                    epoch: 7,
+                    seq: 259,
+                    x: 0x1234,
+                    y: u16::MAX,
+                },
+                Lane::Motion,
+                &[1, 6, 7, 0, 0, 0, 3, 1, 0, 0, 0x34, 0x12, 0xFF, 0xFF],
+            ),
+            (
+                Packet::PointerButton {
+                    epoch: 7,
+                    seq: 260,
+                    x: 0,
+                    y: 0x5678,
+                    button: MouseButton::Right,
+                    down: true,
+                },
+                Lane::Control,
+                &[1, 7, 7, 0, 0, 0, 4, 1, 0, 0, 0, 0, 0x78, 0x56, 2, 1],
+            ),
         ];
         for (packet, lane, bytes) in fixtures {
             assert_eq!(packet.encode().unwrap().as_slice(), bytes);
@@ -490,6 +583,17 @@ mod tests {
             Packet::decode(&[1, 5, 0, 128, 0, 0, 0, 0, 0, 0]),
             Err(DeltaOutOfRange { dx: 32_768, dy: 0 })
         );
+        let mut click = [0; 16];
+        click[0..2].copy_from_slice(&[1, 7]);
+        assert_eq!(
+            Packet::decode(&click[..15]),
+            Err(InvalidLength {
+                opcode: 7,
+                length: 15
+            })
+        );
+        click[15] = 2;
+        assert_eq!(Packet::decode(&click), Err(InvalidState(2)));
     }
 
     #[test]

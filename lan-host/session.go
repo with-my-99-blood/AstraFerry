@@ -18,7 +18,10 @@ const (
 	motionLane
 )
 
-const maxPacket = 18
+const (
+	maxPacket         = 18
+	controllerSilence = 7 * time.Second
+)
 
 type inputFrame struct {
 	lane   byte
@@ -34,16 +37,16 @@ type controllerSession struct {
 	peer   *webrtc.PeerConnection
 	video  func(context.Context) error
 
-	channelsMu sync.Mutex
-	channels   [2]*webrtc.DataChannel
-	ready      chan struct{}
-	sendMu     sync.Mutex
-	control    chan inputFrame
-	motion     chan inputFrame
-	created    time.Time
-	lastPing   atomic.Int64
-	inFlight   atomic.Int64
-	live       atomic.Bool
+	channelsMu  sync.Mutex
+	channels    [2]*webrtc.DataChannel
+	ready       chan struct{}
+	sendMu      sync.Mutex
+	control     chan inputFrame
+	motion      chan inputFrame
+	created     time.Time
+	lastContact atomic.Int64
+	inFlight    atomic.Int64
+	live        atomic.Bool
 }
 
 func newControllerSession(h *hostService) *controllerSession {
@@ -57,6 +60,15 @@ func newControllerSession(h *hostService) *controllerSession {
 
 func (s *controllerSession) stop(reason string) {
 	s.cancel(errors.New(reason))
+}
+
+func (s *controllerSession) noteActivity() {
+	now := int64(time.Since(s.created))
+	for previous := s.lastContact.Load(); previous < now; previous = s.lastContact.Load() {
+		if s.lastContact.CompareAndSwap(previous, now) {
+			return
+		}
+	}
 }
 
 // Called exactly once, after the bridge has exited and released held input.
@@ -84,8 +96,8 @@ func (s *controllerSession) bindChannel(channel *webrtc.DataChannel) {
 		return
 	}
 	s.channels[lane] = channel
-	channel.OnClose(func() { s.stop("input channel closed") })
-	channel.OnError(func(_ error) { s.stop("input channel error") })
+	channel.OnClose(func() { s.stop("input channel closed: " + channel.Label()) })
+	channel.OnError(func(err error) { s.stop(fmt.Sprintf("%s: %v", channel.Label(), err)) })
 	limit := 480
 	if lane == controlLane {
 		limit = 192
@@ -135,7 +147,7 @@ func (s *controllerSession) onMessage(lane byte, channel *webrtc.DataChannel, me
 		}
 		switch string(message.Data) {
 		case "ping":
-			s.lastPing.Store(int64(time.Since(s.created)))
+			s.noteActivity()
 			s.sendText(channel, "pong")
 		case "bye":
 			s.stop("controller disconnected")
@@ -192,6 +204,9 @@ func (s *controllerSession) sendText(channel *webrtc.DataChannel, message string
 
 func (s *controllerSession) run() {
 	defer s.finish()
+	defer func() {
+		log.Printf("controller disconnected: %v", context.Cause(s.ctx))
+	}()
 	go s.watchHeartbeat()
 	select {
 	case <-s.ready:
@@ -215,8 +230,8 @@ func (s *controllerSession) run() {
 			s.host.quarantine(err)
 		}
 		video.Wait()
-		log.Printf("controller disconnected: %v", context.Cause(s.ctx))
 	}()
+	var activeEpoch uint32
 	for s.ctx.Err() == nil {
 		frame, ok := s.nextFrame(bridge.done)
 		if !ok || s.ctx.Err() != nil {
@@ -226,30 +241,39 @@ func (s *controllerSession) run() {
 		status, err := bridge.exchange(frame)
 		s.inFlight.Store(0)
 		if err != nil {
-			s.stop("input bridge connection failed")
+			s.stop(fmt.Sprintf("input bridge connection failed: %v", err))
 			return
+		}
+		var resetEpoch uint32
+		if frame.lane == controlLane && frame.size == 6 && frame.packet[1] == 1 {
+			resetEpoch = binary.LittleEndian.Uint32(frame.packet[2:6])
 		}
 		switch status {
 		case 0: // Applied
-		case 1: // Ignored duplicate or stale packet.
-			continue
+			s.noteActivity()
+		case 1:
+			// A retry of the last reset only needs another acknowledgment.
+			// Stale motion and older resets do not extend the input lease.
+			if resetEpoch == 0 || resetEpoch != activeEpoch {
+				continue
+			}
+			s.noteActivity()
 		case 2:
 			if frame.lane == motionLane {
 				continue
 			}
-			s.stop("invalid control packet")
+			s.stop(fmt.Sprintf("invalid control packet (opcode %d, length %d)", frame.packet[1], frame.size))
 			return
 		default:
 			s.stop("input bridge rejected the session")
 			return
 		}
-		if frame.lane != controlLane || frame.size != 6 || frame.packet[1] != 1 {
+		if resetEpoch == 0 {
 			continue
 		}
-		epoch := binary.LittleEndian.Uint32(frame.packet[2:6])
-		s.sendText(s.channels[controlLane], fmt.Sprintf(`{"type":"ready","epoch":%d}`, epoch))
+		activeEpoch = resetEpoch
+		s.sendText(s.channels[controlLane], fmt.Sprintf(`{"type":"ready","epoch":%d}`, activeEpoch))
 		if !s.live.Load() {
-			s.lastPing.CompareAndSwap(0, int64(time.Since(s.created)))
 			s.live.Store(true)
 			if s.video != nil && s.ctx.Err() == nil {
 				video.Add(1)
@@ -304,8 +328,8 @@ func (s *controllerSession) watchHeartbeat() {
 				}
 				continue
 			}
-			if elapsed-time.Duration(s.lastPing.Load()) > 5*time.Second {
-				s.stop("controller heartbeat timed out")
+			if elapsed-time.Duration(s.lastContact.Load()) > controllerSilence {
+				s.stop("controller timed out: no heartbeat or accepted input")
 				return
 			}
 		}

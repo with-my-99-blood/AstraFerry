@@ -6,8 +6,8 @@
 
 | 标签（接入约定） | WebRTC 参数 | 数据 |
 | --- | --- | --- |
-| `input-control-v1` | `ordered: true`，保留默认可靠传输 | Reset、按键、鼠标按钮、滚轮 |
-| `input-motion-v1` | `ordered: false, maxRetransmits: 0` | 相对位移 |
+| `input-control-v1` | `ordered: true`，保留默认可靠传输 | Reset、按键、鼠标按钮、滚轮、带坐标的鼠标按钮 |
+| `input-motion-v1` | `ordered: false, maxRetransmits: 0` | 相对位移、绝对位置 |
 
 按键抬起或鼠标按钮释放丢失会导致状态卡住，因此它们与按下一样走可靠通道。丢掉单条移动消息只损失这条消息对应的位移。主机把两条通道的回调汇入同一会话，保留控制通道顺序；两条通道间没有到达顺序保证。主机接入时应限制输入频率、使用有界队列，并避免移动消息积压阻塞控制事件。
 
@@ -22,10 +22,13 @@
 | `0x03` Button | `button: u8`、`down: u8` | 4 |
 | `0x04` Move | `epoch: u32`、`seq: u32`、`dx: i32`、`dy: i32` | 18 |
 | `0x05` Wheel | `dx: i32`、`dy: i32` | 10 |
+| `0x06` Position | `epoch: u32`、`seq: u32`、`x: u16`、`y: u16` | 14 |
+| `0x07` PointerButton | `epoch: u32`、`seq: u32`、`x: u16`、`y: u16`、`button: u8`、`down: u8` | 16 |
 
 - `down` 为 `1` 表示按下，为 `0` 表示抬起。鼠标按钮编号为 0 左键、1 中键、2 右键、3 后退、4 前进。
 - 按键以 [KeyboardEvent.code](https://www.w3.org/TR/uievents-code/) 表示，例如 `KeyW`、`F1`、`ShiftLeft`、`NumpadEnter`。核心只接受 [v1 键表](../core/src/protocol.rs)中的键名，区分大小写，不包含空格或终止符。它表示物理位置，最终字符取决于主机键盘布局。本版不传 Unicode 文本、IME 状态或显式连发；重复的按下和未持有键的抬起会被忽略。
 - Move 每轴范围为 `-32767..=32767`，正方向为向右、向下。单位是送给主机的相对运动计数，不是绝对屏幕坐标。客户端对手势换算、灵敏度和小数残差进行处理。
+- Position 与 PointerButton 使用 `0..=65535` 的归一化坐标，映射到 Windows 整个虚拟桌面的左上角至右下角。客户端按视频实际显示区域换算，排除等比缩放产生的留黑区域。PointerButton 将定位与按下或释放作为一次可靠操作提交，避免点击被并发移动改变位置。
 - Wheel 每轴范围同上，正方向为向右、向上；120 单位是一格。浏览器需按 `deltaMode` 换算并反转垂直方向，触控端可直接合成滚轮单位。
 - 未知版本或操作码、错误长度、未知键或按钮、非法状态值、超范围位移均拒收；放错通道的包也拒收。
 
@@ -41,7 +44,7 @@
 ## 会话状态
 
 1. 客户端先发正数 epoch 的 Reset，建议从 1 开始。主机收到前不会注入键盘、按钮或滚轮；提前抵达的移动丢弃。
-2. 每条移动消息使用当前 epoch，在该 epoch 内 `seq` 从 0 单调递增。主机只接受当前 epoch；以已接受的最高序号为基准，最近 64 个序号中迟到且未处理的消息可补收一次。更旧或重复的移动丢弃。序号用尽前发送更大 epoch 的 Reset，epoch 用尽则重连，均不回绕。
+2. Move、Position 和 PointerButton 使用同一 epoch 和序号流。在该 epoch 内 `seq` 从 0 单调递增。Move 可补收相对移动窗口内迟到且未处理的消息，但不能早于已执行的绝对操作。Position 丢弃早于或等于最新相对或绝对操作的消息。PointerButton 走有序控制通道，按钮状态改变时在指定坐标执行，并阻止更早的移动覆盖该坐标。序号用尽前发送更大 epoch 的 Reset，epoch 用尽则重连，均不回绕。
 3. 失焦、退出指针锁定、切换输入布局等需要清理本地状态时，客户端清除本地输入状态，并在控制通道发送更高 epoch 的 Reset。主机按按下的逆序释放持有的键和按钮，并换代。相同或更小的 epoch（含 0）不做任何事。发送新 Reset 后，移动通道可能抢先到达；接入层可在主机处理成功后回送就绪确认，客户端等确认后再发移动。本版输入包不定义该反向确认。
 4. 任一输入通道关闭、授权撤销、心跳超时或主机退出时，主机必须调用 `disconnect()`，关闭该输入会话并尝试释放所有持有的输入。注入报错也会关闭会话并尝试释放。释放出错时保留失败项供显式重试，仍然尝试释放其他项。`Drop` 仅作最后一次尽力清理；无法替代显式断线处理，也不能应对进程被强制终止。连接监测和心跳由接入层提供。
 
@@ -51,4 +54,4 @@
 
 PC 网页使用 [Pointer Lock](https://www.w3.org/TR/pointerlock/) 获取 `movementX/Y`，持续转动时不受本地光标碰到屏幕边缘的限制。Windows 注入器发送相对移动，由游戏自己管理主机光标；接入层不要反复把主机光标拉回中央。Windows 相对移动仍可能受系统鼠标设置影响，`SendInput` 并不保证所有游戏都接受模拟输入。见 [MOUSEINPUT](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-mouseinput) 和 [SendInput](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput)。
 
-局域网原型在控制通道另用文本消息同步会话。主机成功处理 Reset 后回复 `{"type":"ready","epoch":1}`（epoch 与 Reset 一致）。客户端每秒发送 `ping`，主机回复 `pong`。客户端可发送 `bye` 请求主动断开。这些文本消息与上表的输入二进制包分开处理。WebRTC 通道设置见 [W3C WebRTC](https://www.w3.org/TR/webrtc/#dom-rtcdatachannelinit)。
+局域网原型在控制通道另用文本消息同步会话。主机成功处理 Reset 后回复 `{"type":"ready","epoch":1}`（epoch 与 Reset 一致）。重发当前 epoch 的 Reset 只补发确认。客户端每秒发送 `ping`，主机回复 `pong`。收到心跳或有效输入均可维持会话，持续静默时主机会释放输入。客户端可发送 `bye` 请求主动断开。这些文本消息与上表的输入二进制包分开处理。WebRTC 通道设置见 [W3C WebRTC](https://www.w3.org/TR/webrtc/#dom-rtcdatachannelinit)。

@@ -3,6 +3,11 @@
 const $ = (id) => document.getElementById(id);
 const look = $("look-zone");
 const video = $("video");
+const screenInput = $("screen-input");
+const marker = $("screen-contact");
+const videoEmpty = $("video-empty");
+const videoStatus = $("video-status");
+const videoPlay = $("video-play");
 const pairCode = $("pair-code");
 const keyPanel = $("keyboard-panel");
 const keyToggle = $("keyboard-toggle");
@@ -50,10 +55,14 @@ const keyBytes = new Map(keyboardRows.flat().map((code) => [code, encoder.encode
 const owners = new Map();
 const contactButtons = new Map();
 let session;
+let reconnectTimer;
 let lookContact;
+let screenContact;
+let screenMode = "touch";
 let locked = false;
 let xPending = 0;
 let yPending = 0;
+let positionPending;
 let motionFrame = 0;
 let hostInfo = {};
 
@@ -63,7 +72,23 @@ function setStatus(state, message) {
   $("connect").disabled = state === "connecting" || state === "connected";
   $("disconnect").disabled = state !== "connecting" && state !== "connected";
   pairCode.disabled = $("connect").disabled;
-  $("pointer-lock").disabled = state !== "connected";
+  $("pointer-lock").disabled = !active();
+  updateScreen();
+}
+
+function videoAvailable() {
+  return Boolean(video.srcObject && !video.paused && video.videoWidth && video.readyState >= 2);
+}
+
+function updateScreen() {
+  const enabled = active() && videoAvailable();
+  screenInput.dataset.enabled = String(enabled);
+  screenInput.dataset.mode = screenMode;
+  for (const mode of ["touch", "look"]) {
+    const button = $("screen-" + mode);
+    button.disabled = !enabled;
+    button.setAttribute("aria-pressed", String(mode === screenMode));
+  }
 }
 
 function frame(opcode, size) {
@@ -88,6 +113,28 @@ function motionPacket(epoch, seq, x, y) {
   return bytes;
 }
 
+function positionPacket(s, seq, point, button, down) {
+  const bytes = button === undefined ? frame(6, 14) : frame(7, 16);
+  const data = new DataView(bytes.buffer);
+  data.setUint32(2, s.epoch, true);
+  data.setUint32(6, seq, true);
+  data.setUint16(10, point.x, true);
+  data.setUint16(12, point.y, true);
+  if (button !== undefined) {
+    bytes[14] = button;
+    bytes[15] = Number(down);
+  }
+  return bytes;
+}
+
+function takeSequence(s) {
+  if (s.seq > 0xffffffff) {
+    resetInput(s);
+    return;
+  }
+  return s.seq++;
+}
+
 function sendControl(s, message) {
   if (session !== s || s.control.readyState !== "open") return false;
   try {
@@ -95,16 +142,16 @@ function sendControl(s, message) {
     s.control.send(message);
     return true;
   } catch {
-    closeSession(s, "连接中断，请重新配对。", "error");
+    loseConnection(s, "控制通道已中断。");
     return false;
   }
 }
 
 function active() {
-  return session?.ready === true;
+  return session?.ready === true && !session.transportInterrupted;
 }
 
-function sendTransition(identity, down) {
+function sendTransition(identity, down, point) {
   if (!active()) return false;
   const id = identity.slice(2);
   if (identity.startsWith("k:")) {
@@ -113,6 +160,16 @@ function sendTransition(identity, down) {
     bytes[2] = Number(down);
     bytes.set(key, 3);
     return sendControl(session, bytes);
+  }
+  if (point) {
+    const s = session;
+    const seq = takeSequence(s);
+    if (seq === undefined) return false;
+    // A delayed hover or drag must not move the cursor before this click.
+    positionPending = undefined;
+    xPending = 0;
+    yPending = 0;
+    return sendControl(s, positionPacket(s, seq, point, Number(id), down));
   }
   const bytes = frame(3, 4);
   bytes[2] = Number(id);
@@ -133,24 +190,27 @@ function updateHeld() {
   }
 }
 
-function hold(identity, source) {
-  if (!active()) return;
+function hold(identity, source, point) {
+  if (!active()) return false;
   let current = owners.get(identity);
   if (!current) {
-    if (!sendTransition(identity, true)) return;
+    if (!sendTransition(identity, true, point)) return false;
     current = new Set();
     owners.set(identity, current);
+  } else if (point) {
+    queuePosition(point);
   }
   current.add(source);
   updateHeld();
+  return true;
 }
 
-function release(identity, source) {
+function release(identity, source, point) {
   const current = owners.get(identity);
   if (!current?.delete(source)) return;
   if (current.size === 0) {
     owners.delete(identity);
-    sendTransition(identity, false);
+    sendTransition(identity, false, point);
   }
   updateHeld();
 }
@@ -165,17 +225,22 @@ function clearLocalInput() {
   owners.clear();
   contactButtons.clear();
   lookContact = undefined;
+  screenContact = undefined;
   look.classList.remove("held");
+  screenInput.classList.remove("held");
+  marker.hidden = true;
   xPending = 0;
   yPending = 0;
+  positionPending = undefined;
   cancelAnimationFrame(motionFrame);
   motionFrame = 0;
   updateHeld();
 }
 
 function resetInput(s) {
-  clearLocalInput();
   if (session !== s || s.control.readyState !== "open" || s.motion.readyState !== "open") return;
+  if (s.epoch !== 0 && !s.ready) return;
+  clearLocalInput();
   if (s.epoch === 0xffffffff) {
     closeSession(s, "输入会话已到期，请重新配对。", "error");
     return;
@@ -184,35 +249,44 @@ function resetInput(s) {
   s.seq = 0;
   s.epoch += 1;
   s.resetAt = performance.now();
+  s.resetSentAt = s.resetAt;
+  if (s.everReady) setStatus("connected", "正在恢复控制…");
   sendControl(s, resetFrame(s.epoch));
 }
 
 function addMotion(x, y) {
   if (!active() || !Number.isFinite(x) || !Number.isFinite(y)) return;
+  positionPending = undefined;
   const sensitivity = $("sensitivity").valueAsNumber;
   xPending = Math.max(-maxDelta, Math.min(maxDelta, xPending + x * sensitivity));
   yPending = Math.max(-maxDelta, Math.min(maxDelta, yPending + y * sensitivity));
   if (!motionFrame) motionFrame = requestAnimationFrame(flushMotion);
 }
 
+function queuePosition(point) {
+  positionPending = point;
+  xPending = 0;
+  yPending = 0;
+  if (!motionFrame) motionFrame = requestAnimationFrame(flushMotion);
+}
+
 function flushMotion() {
   motionFrame = 0;
   const s = session;
-  if (!s?.ready) return;
+  if (!active()) return;
+  const point = positionPending;
+  positionPending = undefined;
   const x = Math.trunc(xPending);
   const y = Math.trunc(yPending);
   xPending -= x;
   yPending -= y;
-  if ((!x && !y) || s.motion.readyState !== "open" || s.motion.bufferedAmount > 512) return;
-  if (s.seq > 0xffffffff) {
-    resetInput(s);
-    if (session !== s) return;
-    return;
-  }
+  if ((!point && !x && !y) || s.motion.readyState !== "open" || s.motion.bufferedAmount > 512) return;
+  const seq = takeSequence(s);
+  if (seq === undefined) return;
   try {
-    s.motion.send(motionPacket(s.epoch, s.seq++, x, y));
+    s.motion.send(point ? positionPacket(s, seq, point) : motionPacket(s.epoch, seq, x, y));
   } catch {
-    closeSession(s, "移动通道已断开，请重新配对。", "error");
+    loseConnection(s, "移动通道已中断。");
   }
 }
 
@@ -220,14 +294,41 @@ function closeSession(s, message, state = "idle") {
   if (session !== s) return;
   session = undefined;
   clearTimeout(s.connectTimer);
+  clearTimeout(s.videoTimer);
   clearInterval(s.heartbeat);
   s.abort.abort();
   s.pc.close();
   clearLocalInput();
-  if (document.pointerLockElement === look) document.exitPointerLock();
+  if ([look, screenInput].includes(document.pointerLockElement)) document.exitPointerLock();
   video.srcObject = null;
-  $("video-empty").hidden = false;
+  showVideoPlaceholder(hostInfo.video === false ? "主机已关闭视频，键鼠仍可用" : "等待主机画面");
   setStatus(state, message);
+}
+
+function loseConnection(s, message, retryable = true) {
+  if (session !== s) return;
+  const retry = retryable && (s.everReady || s.attempt > 0) && s.attempt < 3 && !document.hidden;
+  closeSession(s, message, "error");
+  if (!retry) return;
+  const attempt = s.attempt + 1;
+  setStatus("connecting", "连接中断 · 正在重连 " + attempt + "/3");
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = undefined;
+    connect(s.token, attempt).catch(() => setStatus("error", "无法重新建立连接。"));
+  }, attempt * 1500);
+}
+
+function showVideoPlaceholder(message, canPlay = false) {
+  videoStatus.textContent = message;
+  videoPlay.hidden = !canPlay;
+  videoEmpty.hidden = false;
+}
+
+function playVideo(s) {
+  if (session !== s || !video.srcObject) return;
+  video.play().catch(() => {
+    if (session === s) showVideoPlaceholder("浏览器暂停了自动播放", true);
+  });
 }
 
 function waitForCandidates(pc, signal) {
@@ -252,7 +353,7 @@ function waitForCandidates(pc, signal) {
   });
 }
 
-async function connect(token) {
+async function connect(token, attempt = 0) {
   if (session) return;
   if (!window.RTCPeerConnection) {
     setStatus("error", "当前浏览器不支持 WebRTC。");
@@ -260,46 +361,56 @@ async function connect(token) {
   }
   const pc = new RTCPeerConnection({iceServers: []});
   const s = {
-    pc, abort: new AbortController(), epoch: 0, seq: 0, ready: false,
+    pc, token, attempt, abort: new AbortController(), epoch: 0, seq: 0,
+    ready: false, everReady: false, transportInterrupted: false,
     control: pc.createDataChannel(controlLabel, {ordered: true}),
     motion: pc.createDataChannel(motionLabel, {ordered: false, maxRetransmits: 0}),
-    pongAt: performance.now(), resetAt: 0,
+    pongAt: performance.now(), tickAt: 0, resetAt: 0, resetSentAt: 0,
   };
   session = s;
-  setStatus("connecting", "正在与 Windows 主机建立连接…");
-  s.connectTimer = setTimeout(() => closeSession(s, "连接超时，请确认两台设备在同一网络。", "error"), 15000);
+  setStatus("connecting", attempt ? "正在重连 " + attempt + "/3" : "正在与 Windows 主机建立连接…");
+  s.connectTimer = setTimeout(() => loseConnection(s, "连接超时，请确认两台设备在同一网络。"), 15000);
 
   pc.addEventListener("track", ({track}) => {
     if (session !== s) return;
     video.srcObject = new MediaStream([track]);
-    video.play().catch(() => {});
+    showVideoPlaceholder("正在接收主机画面…", true);
+    playVideo(s);
     track.addEventListener("ended", () => {
-      if (session === s) $("video-empty").hidden = false;
+      if (session !== s) return;
+      if (screenContact || lookContact?.surface === screenInput || document.pointerLockElement === screenInput) resetInput(s);
+      video.srcObject = null;
+      showVideoPlaceholder("主机画面已结束");
+      updateScreen();
     });
   });
   pc.addEventListener("connectionstatechange", () => {
-    if (["failed", "disconnected", "closed"].includes(pc.connectionState)) {
-      closeSession(s, "与主机的连接已断开。", "error");
+    if (session !== s) return;
+    if (["failed", "closed"].includes(pc.connectionState)) {
+      loseConnection(s, "与主机的连接已断开。");
+    } else if (pc.connectionState === "disconnected" && s.everReady) {
+      s.transportInterrupted = true;
+      resetInput(s);
+      if (session === s) setStatus("connected", "网络波动 · 等待恢复控制");
+    } else if (pc.connectionState === "connected" && s.transportInterrupted) {
+      s.transportInterrupted = false;
+      if (s.ready) readyStatus(s);
+      else sendControl(s, resetFrame(s.epoch));
     }
   });
   const opened = () => {
     if (session !== s || s.epoch !== 0) return;
     if (s.control.readyState !== "open" || s.motion.readyState !== "open") return;
     resetInput(s);
-    s.pongAt = performance.now();
-    s.heartbeat = setInterval(() => {
-      const now = performance.now();
-      if (now - s.pongAt > 6000 || (!s.ready && now - s.resetAt > 5000)) {
-        closeSession(s, "主机未响应，请重新配对。", "error");
-      } else {
-        sendControl(s, "ping");
-      }
-    }, 1000);
+    if (session !== s) return;
+    s.pongAt = s.tickAt = performance.now();
+    s.heartbeat = setInterval(() => heartbeat(s), 1000);
+    sendControl(s, "ping");
   };
   for (const channel of [s.control, s.motion]) {
     channel.addEventListener("open", opened);
-    channel.addEventListener("close", () => closeSession(s, "输入通道已关闭。", "error"));
-    channel.addEventListener("error", () => closeSession(s, "输入通道出错，请重新配对。", "error"));
+    channel.addEventListener("close", () => loseConnection(s, "输入通道已关闭。"));
+    channel.addEventListener("error", () => loseConnection(s, "输入通道出错，请重新配对。"));
   }
   s.control.addEventListener("message", ({data}) => {
     if (session !== s || typeof data !== "string" || data.length > 128) return;
@@ -310,10 +421,21 @@ async function connect(token) {
     let response;
     try { response = JSON.parse(data); } catch { return; }
     if (response?.type === "ready" && response.epoch === s.epoch && s.epoch !== 0) {
+      if (s.ready) return;
       s.ready = true;
+      s.everReady = true;
+      s.attempt = 0;
       clearTimeout(s.connectTimer);
       pairCode.value = "";
-      setStatus("connected", hostInfo.dryRun ? "已连接 · 演练模式" : "已连接 · 键鼠可用");
+      readyStatus(s);
+      if (hostInfo.video !== false && !videoAvailable()) {
+        clearTimeout(s.videoTimer);
+        s.videoTimer = setTimeout(() => {
+          if (session === s && !videoAvailable()) {
+            showVideoPlaceholder("还未收到画面，可在主机终端检查采集状态", Boolean(video.srcObject));
+          }
+        }, 6000);
+      }
     }
   });
 
@@ -328,14 +450,41 @@ async function connect(token) {
       cache: "no-store",
       signal: s.abort.signal,
     });
+    s.offerStatus = response.status;
     if (response.status === 401 || response.status === 403) throw new Error("配对被拒绝。请检查主机地址和配对码。");
     if (response.status === 409) throw new Error("主机正被另一个会话控制。");
     if (response.status === 503) throw new Error("主机暂不可用，请查看主机终端。");
     if (!response.ok) throw new Error("主机未能建立会话（" + response.status + "）。");
     await pc.setRemoteDescription(await response.json());
   } catch (error) {
-    closeSession(s, error.message || "连接失败。", "error");
+    loseConnection(s, error.message || "连接失败。", ![401, 403, 503].includes(s.offerStatus));
   }
+}
+
+function heartbeat(s) {
+  if (session !== s) return;
+  const now = performance.now();
+  const timerResumed = now - s.tickAt > 3000;
+  s.tickAt = now;
+  if (timerResumed) {
+    // A suspended or stalled browser deserves a fresh round trip.
+    s.pongAt = now;
+    if (!s.ready) s.resetAt = now;
+  }
+  if (now - s.pongAt > 9000 || (!s.ready && now - s.resetAt > 8000)) {
+    loseConnection(s, "主机未响应，请重新配对。");
+    return;
+  }
+  if (!sendControl(s, "ping")) return;
+  if (!s.ready && now - s.resetSentAt > 1500) {
+    s.resetSentAt = now;
+    sendControl(s, resetFrame(s.epoch));
+  }
+}
+
+function readyStatus(s) {
+  if (s.transportInterrupted) setStatus("connected", "网络波动 · 等待恢复控制");
+  else setStatus("connected", hostInfo.dryRun ? "已连接 · 演练模式" : "已连接 · 键鼠可用");
 }
 
 for (const row of keyboardRows) {
@@ -376,13 +525,38 @@ $("pair-form").addEventListener("submit", (event) => {
 });
 $("disconnect").addEventListener("click", () => {
   const s = session;
-  if (!s) return;
-  sendControl(s, "bye");
+  if (!s) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = undefined;
+    setStatus("idle", "已断开。");
+    return;
+  }
+  try {
+    if (s.control.readyState === "open") s.control.send("bye");
+  } catch {
+    // Closing the peer also tells the host to release held input.
+  }
   closeSession(s, "已断开。");
 });
 video.addEventListener("playing", () => {
-  if (video.srcObject) $("video-empty").hidden = true;
+  if (!video.srcObject) return;
+  clearTimeout(session?.videoTimer);
+  videoEmpty.hidden = true;
+  updateScreen();
 });
+video.addEventListener("pause", () => {
+  if (!session || !video.srcObject) return;
+  if (screenContact || lookContact?.surface === screenInput) resetInput(session);
+  showVideoPlaceholder("画面已暂停", true);
+  updateScreen();
+});
+video.addEventListener("error", () => {
+  if (!session || !video.srcObject) return;
+  if (screenContact || lookContact?.surface === screenInput) resetInput(session);
+  showVideoPlaceholder("浏览器无法播放主机画面，可尝试重新播放", true);
+  updateScreen();
+});
+videoPlay.addEventListener("click", () => playVideo(session));
 keyToggle.addEventListener("click", () => {
   keyPanel.hidden = !keyPanel.hidden;
   keyToggle.setAttribute("aria-expanded", String(!keyPanel.hidden));
@@ -394,17 +568,25 @@ $("sensitivity").addEventListener("input", (event) => {
 
 document.addEventListener("pointerdown", (event) => {
   const button = event.target.closest?.("[data-key], [data-button]");
-  if (!active() || !button || button.dataset.sticky || event.button !== 0) return;
+  if (!active() || !button || button.dataset.sticky || (event.button !== 0 && event.pointerType !== "touch")) return;
   event.preventDefault();
   const identity = identityFor(button);
-  button.setPointerCapture(event.pointerId);
+  capturePointer(button, event.pointerId);
   contactButtons.set(event.pointerId, identity);
   hold(identity, event.pointerId);
 });
 function finishPointer(event) {
   if (event.pointerId === lookContact?.id) {
+    lookContact.surface.classList.remove("held");
     lookContact = undefined;
-    look.classList.remove("held");
+  }
+  if (event.pointerId === screenContact?.id) {
+    const contact = screenContact;
+    screenContact = undefined;
+    screenInput.classList.remove("held");
+    marker.hidden = true;
+    const point = event.type === "pointerup" ? screenPoint(event, true) ?? contact.point : contact.point;
+    release(contact.identity, contact.id, point);
   }
   const identity = contactButtons.get(event.pointerId);
   if (identity) {
@@ -428,19 +610,97 @@ document.addEventListener("click", (event) => {
   }
 });
 
-look.addEventListener("pointerdown", (event) => {
-  if (!active() || locked || lookContact || event.button !== 0) return;
+function capturePointer(surface, id) {
+  // Some embedded browsers reject capture for an otherwise valid touch.
+  // Document-level release handling still applies in that case.
+  try { surface.setPointerCapture(id); } catch {}
+}
+
+function startLook(event, surface) {
+  if (!active() || locked || lookContact || screenContact ||
+      (event.button !== 0 && event.pointerType !== "touch")) return;
   event.preventDefault();
-  look.setPointerCapture(event.pointerId);
-  lookContact = {id: event.pointerId, x: event.clientX, y: event.clientY};
-  look.classList.add("held");
-});
-look.addEventListener("pointermove", (event) => {
+  capturePointer(surface, event.pointerId);
+  positionPending = undefined;
+  lookContact = {id: event.pointerId, x: event.clientX, y: event.clientY, surface};
+  surface.classList.add("held");
+}
+
+look.addEventListener("pointerdown", (event) => startLook(event, look));
+document.addEventListener("pointermove", (event) => {
   if (event.pointerId !== lookContact?.id) return;
   addMotion(event.clientX - lookContact.x, event.clientY - lookContact.y);
   lookContact.x = event.clientX;
   lookContact.y = event.clientY;
 });
+
+function screenPoint(event, clamp = false) {
+  if (!videoAvailable()) return null;
+  const bounds = video.getBoundingClientRect();
+  const scale = Math.min(bounds.width / video.videoWidth, bounds.height / video.videoHeight);
+  if (scale <= 0) return null;
+  const width = video.videoWidth * scale;
+  const height = video.videoHeight * scale;
+  const left = bounds.left + (bounds.width - width) / 2;
+  const top = bounds.top + (bounds.height - height) / 2;
+  const x = (event.clientX - left) / width;
+  const y = (event.clientY - top) / height;
+  if (!clamp && (x < 0 || x > 1 || y < 0 || y > 1)) return null;
+  const fraction = (n) => Math.max(0, Math.min(1, n));
+  return {
+    x: Math.round(fraction(x) * 65535), y: Math.round(fraction(y) * 65535),
+    localX: left - bounds.left + fraction(x) * width,
+    localY: top - bounds.top + fraction(y) * height,
+  };
+}
+
+function showContact(point) {
+  marker.style.left = point.localX + "px";
+  marker.style.top = point.localY + "px";
+  marker.hidden = false;
+}
+
+screenInput.addEventListener("pointerdown", (event) => {
+  if (!active() || locked || screenContact || lookContact) return;
+  const point = screenPoint(event);
+  if (!point) return;
+  if (screenMode === "look") {
+    startLook(event, screenInput);
+    return;
+  }
+  const button = event.pointerType === "touch" ? 0 : event.button;
+  if (button < 0 || button > 4) return;
+  event.preventDefault();
+  const identity = "b:" + button;
+  if (!hold(identity, event.pointerId, point)) return;
+  capturePointer(screenInput, event.pointerId);
+  screenContact = {id: event.pointerId, identity, point};
+  screenInput.classList.add("held");
+  showContact(point);
+});
+document.addEventListener("pointermove", (event) => {
+  if (!active() || locked || screenMode !== "touch" || event.pointerId !== screenContact?.id) return;
+  const point = screenPoint(event, true);
+  if (!point) return;
+  screenContact.point = point;
+  showContact(point);
+  queuePosition(point);
+});
+screenInput.addEventListener("pointermove", (event) => {
+  if (!active() || locked || screenMode !== "touch" || screenContact || lookContact || event.pointerType !== "mouse") return;
+  const point = screenPoint(event);
+  if (point) queuePosition(point);
+});
+
+for (const mode of ["touch", "look"]) {
+  $("screen-" + mode).addEventListener("click", () => {
+    if (!active() || mode === screenMode) return;
+    screenMode = mode;
+    if (locked) document.exitPointerLock();
+    resetInput(session);
+    updateScreen();
+  });
+}
 
 $("pointer-lock").addEventListener("click", async () => {
   if (!active()) return;
@@ -448,15 +708,21 @@ $("pointer-lock").addEventListener("click", async () => {
     document.exitPointerLock();
     return;
   }
-  if (!look.requestPointerLock) {
+  const target = videoAvailable() ? screenInput : look;
+  if (!target.requestPointerLock) {
     $("look-indicator").textContent = "浏览器不支持锁定，可拖动此区域";
     return;
   }
+  if (target === screenInput && screenMode !== "look") {
+    screenMode = "look";
+    resetInput(session);
+    updateScreen();
+  }
   try {
-    await look.requestPointerLock({unadjustedMovement: true});
+    await target.requestPointerLock({unadjustedMovement: true});
   } catch {
-    if (!active()) return;
-    try { await look.requestPointerLock(); } catch {
+    if (!session) return;
+    try { await target.requestPointerLock(); } catch {
       $("look-indicator").textContent = "锁定失败，可拖动此区域";
     }
   }
@@ -466,8 +732,13 @@ document.addEventListener("pointerlockerror", () => {
 });
 document.addEventListener("pointerlockchange", () => {
   const wasLocked = locked;
-  locked = document.pointerLockElement === look;
-  look.dataset.locked = String(locked);
+  locked = [look, screenInput].includes(document.pointerLockElement);
+  if (locked && !session) {
+    document.exitPointerLock();
+    return;
+  }
+  look.dataset.locked = String(document.pointerLockElement === look);
+  screenInput.dataset.locked = String(document.pointerLockElement === screenInput);
   $("pointer-lock").setAttribute("aria-pressed", String(locked));
   $("look-indicator").textContent = locked ? "已锁定 · 按 Esc 退出" : "左手按住移动键，右手滑动视角。";
   if (wasLocked && !locked && session) resetInput(session);
@@ -483,8 +754,7 @@ document.addEventListener("mousedown", (event) => {
 document.addEventListener("mouseup", (event) => {
   release("b:" + event.button, "physical-mouse");
 });
-look.addEventListener("contextmenu", (event) => event.preventDefault());
-look.addEventListener("wheel", (event) => {
+function scrollMouse(event) {
   if (!active()) return;
   event.preventDefault();
   const mode = event.deltaMode;
@@ -495,7 +765,11 @@ look.addEventListener("wheel", (event) => {
   data.setInt32(2, delta(event.deltaX), true);
   data.setInt32(6, delta(-event.deltaY), true);
   sendControl(session, bytes);
-}, {passive: false});
+}
+for (const surface of [look, screenInput]) {
+  surface.addEventListener("contextmenu", (event) => event.preventDefault());
+  surface.addEventListener("wheel", scrollMouse, {passive: false});
+}
 
 document.addEventListener("keydown", (event) => {
   if (!active() || !keyBytes.has(event.code)) return;
@@ -511,12 +785,16 @@ document.addEventListener("keyup", (event) => {
   }
 });
 window.addEventListener("blur", () => {
-  if (session?.epoch) resetInput(session);
+  if (session?.ready && (owners.size || lookContact || screenContact || locked)) resetInput(session);
 });
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden && session?.epoch) resetInput(session);
+  const s = session;
+  if (!s?.epoch) return;
+  if (document.hidden) resetInput(s);
+  else heartbeat(s);
 });
 window.addEventListener("pagehide", () => {
+  clearTimeout(reconnectTimer);
   if (session) closeSession(session, "已离开控制页面。");
 });
 setStatus("idle", "等待配对");
@@ -524,6 +802,9 @@ fetch("/api/info", {cache: "no-store"})
   .then((response) => response.ok ? response.json() : {})
   .then((info) => {
     hostInfo = info;
-    if (info.video === false) $("video-empty").querySelector("p").textContent = "主机已关闭视频，键鼠仍可用";
+    $("video-mode-status").textContent = info.video === false ? "无画面" :
+      info.testPattern ? "彩色测试图" : info.video ? "实时桌面" : "等待画面";
+    if (info.video === false) showVideoPlaceholder("主机已关闭视频，键鼠仍可用");
+    if (session?.ready) readyStatus(session);
   })
   .catch(() => {});

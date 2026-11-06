@@ -38,7 +38,9 @@ func (h *hostService) handler(assets fs.FS) http.Handler {
 	mux.HandleFunc("POST /api/offer", h.offer)
 	mux.HandleFunc("GET /api/info", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]bool{"video": h.cfg.video, "dryRun": h.cfg.dryRun})
+		_ = json.NewEncoder(w).Encode(map[string]bool{
+			"video": h.cfg.video, "dryRun": h.cfg.dryRun, "testPattern": h.cfg.capture.TestPattern,
+		})
 	})
 	mux.Handle("GET /", http.FileServerFS(assets))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -213,7 +215,11 @@ func (h *hostService) answerOffer(
 	peer.OnDataChannel(session.bindChannel)
 	peer.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
 		switch state {
-		case webrtc.PeerConnectionStateDisconnected, webrtc.PeerConnectionStateFailed, webrtc.PeerConnectionStateClosed:
+		case webrtc.PeerConnectionStateDisconnected:
+			// ICE may recover without renegotiation. The inactivity watchdog
+			// still closes the bridge and releases inputs if traffic stops.
+			log.Print("WebRTC interrupted; waiting briefly for the controller")
+		case webrtc.PeerConnectionStateFailed, webrtc.PeerConnectionStateClosed:
 			session.stop("WebRTC " + state.String())
 		}
 	})

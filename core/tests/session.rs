@@ -7,6 +7,8 @@ enum Event {
     Key(KeyCode, bool),
     Button(MouseButton, bool),
     Move(i32, i32),
+    Position(u16, u16),
+    PointerButton(u16, u16, MouseButton, bool),
     Wheel(i32, i32),
 }
 
@@ -41,6 +43,20 @@ impl InputInjector for Recorder {
 
     fn move_relative(&mut self, dx: i32, dy: i32) -> Result<(), Self::Error> {
         self.record(Event::Move(dx, dy))
+    }
+
+    fn position_absolute(&mut self, x: u16, y: u16) -> Result<(), Self::Error> {
+        self.record(Event::Position(x, y))
+    }
+
+    fn position_button(
+        &mut self,
+        x: u16,
+        y: u16,
+        button: MouseButton,
+        down: bool,
+    ) -> Result<(), Self::Error> {
+        self.record(Event::PointerButton(x, y, button, down))
     }
 
     fn wheel(&mut self, dx: i32, dy: i32) -> Result<(), Self::Error> {
@@ -203,6 +219,74 @@ fn a_new_epoch_releases_held_inputs_and_isolates_late_motion() {
             Event::Key(KeyW, false),
             Event::Key(ShiftLeft, false),
             Event::Move(4, 1),
+        ]
+    );
+}
+
+#[test]
+fn a_click_keeps_its_anchor_when_motion_arrives_out_of_order() {
+    use MouseButton::Left;
+
+    let mut session = start(Recorder::default());
+    let position = |seq, x, y| Packet::Position {
+        epoch: 1,
+        seq,
+        x,
+        y,
+    };
+    let click = |seq, x, y, down| Packet::PointerButton {
+        epoch: 1,
+        seq,
+        x,
+        y,
+        button: Left,
+        down,
+    };
+
+    // Drag motion can arrive before the reliable button-down.
+    assert_eq!(apply(&mut session, position(3, 300, 300)), Outcome::Applied);
+    assert_eq!(
+        apply(&mut session, click(1, 100, 100, true)),
+        Outcome::Applied
+    );
+    assert_eq!(apply(&mut session, position(2, 200, 200)), Outcome::Ignored);
+    assert_eq!(apply(&mut session, motion(1, 2, 1, 1)), Outcome::Ignored);
+    assert_eq!(apply(&mut session, position(4, 400, 400)), Outcome::Applied);
+    assert_eq!(
+        apply(&mut session, click(6, 600, 600, false)),
+        Outcome::Applied
+    );
+    // A delayed drag packet cannot move the pointer back after the release.
+    assert_eq!(apply(&mut session, position(5, 500, 500)), Outcome::Ignored);
+
+    apply(&mut session, click(7, 700, 700, true));
+    apply(&mut session, Packet::Reset { epoch: 2 });
+    assert_eq!(
+        apply(&mut session, click(8, 800, 800, true)),
+        Outcome::Ignored
+    );
+    assert_eq!(
+        apply(
+            &mut session,
+            Packet::Position {
+                epoch: 2,
+                seq: 0,
+                x: 0,
+                y: u16::MAX,
+            }
+        ),
+        Outcome::Applied
+    );
+    assert_eq!(
+        session.injector().attempts,
+        [
+            Event::Position(300, 300),
+            Event::PointerButton(100, 100, Left, true),
+            Event::Position(400, 400),
+            Event::PointerButton(600, 600, Left, false),
+            Event::PointerButton(700, 700, Left, true),
+            Event::Button(Left, false),
+            Event::Position(0, u16::MAX),
         ]
     );
 }

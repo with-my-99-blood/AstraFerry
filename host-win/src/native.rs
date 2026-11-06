@@ -22,6 +22,8 @@ const MOUSEEVENTF_XDOWN: u32 = 0x0080;
 const MOUSEEVENTF_XUP: u32 = 0x0100;
 const MOUSEEVENTF_WHEEL: u32 = 0x0800;
 const MOUSEEVENTF_HWHEEL: u32 = 0x1000;
+const MOUSEEVENTF_VIRTUALDESK: u32 = 0x4000;
+const MOUSEEVENTF_ABSOLUTE: u32 = 0x8000;
 const XBUTTON1: u32 = 1;
 const XBUTTON2: u32 = 2;
 
@@ -151,6 +153,22 @@ impl InputInjector for SendInputInjector {
         Ok(())
     }
 
+    fn position_absolute(&mut self, x: u16, y: u16) -> Result<(), Self::Error> {
+        submit(&mut [absolute_event(x, y)])
+    }
+
+    fn position_button(
+        &mut self,
+        x: u16,
+        y: u16,
+        button: MouseButton,
+        down: bool,
+    ) -> Result<(), Self::Error> {
+        // Keep the move and click adjacent in the Windows input stream. If
+        // only the first event was inserted, the button state is unchanged.
+        submit(&mut [absolute_event(x, y), button_event(button, down)])
+    }
+
     fn wheel(&mut self, dx: i32, dy: i32) -> Result<(), Self::Error> {
         match wheel_events(dx, dy) {
             // Move both axes in one call while keeping distinct mouseData fields.
@@ -247,6 +265,15 @@ fn relative_event(dx: i32, dy: i32) -> Option<Input> {
     // Without ABSOLUTE, dx/dy are deltas. Leave Windows' WM_MOUSEMOVE
     // coalescing enabled so high-rate motion does not flood the target queue.
     (dx != 0 || dy != 0).then(|| mouse_event(MOUSEEVENTF_MOVE, dx, dy, 0))
+}
+
+fn absolute_event(x: u16, y: u16) -> Input {
+    mouse_event(
+        MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
+        i32::from(x),
+        i32::from(y),
+        0,
+    )
 }
 
 fn wheel_events(dx: i32, dy: i32) -> [Option<Input>; 2] {
@@ -434,6 +461,13 @@ mod tests {
         let relative = mouse(relative_event(12, -4).unwrap());
         assert_eq!((relative.dx, relative.dy, relative.flags), (12, -4, 1));
         assert!(relative_event(0, 0).is_none());
+    }
+
+    #[test]
+    fn absolute_position_uses_the_full_virtual_desktop_range() {
+        let absolute = mouse(absolute_event(0, u16::MAX));
+        assert_eq!((absolute.dx, absolute.dy), (0, 65535));
+        assert_eq!(absolute.flags, 0xC001);
     }
 
     #[test]

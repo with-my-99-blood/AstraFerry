@@ -131,6 +131,22 @@ impl InputInjector for TraceInjector {
         Ok(())
     }
 
+    fn position_absolute(&mut self, x: u16, y: u16) -> Result<(), Self::Error> {
+        eprintln!("dry-run position {x} {y}");
+        Ok(())
+    }
+
+    fn position_button(
+        &mut self,
+        x: u16,
+        y: u16,
+        button: MouseButton,
+        down: bool,
+    ) -> Result<(), Self::Error> {
+        eprintln!("dry-run pointer-button {x} {y} {button:?} {down}");
+        Ok(())
+    }
+
     fn wheel(&mut self, dx: i32, dy: i32) -> Result<(), Self::Error> {
         eprintln!("dry-run wheel {dx} {dy}");
         Ok(())

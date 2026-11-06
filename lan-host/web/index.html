@@ -50,21 +50,31 @@
 
     <div class="workspace">
       <section class="panel screen" aria-labelledby="screen-heading">
-        <div class="panel-bar">
+        <div class="panel-bar screen-bar">
           <div class="panel-title">
             <span class="section-index" aria-hidden="true">01</span>
             <h2 id="screen-heading">主机画面</h2>
           </div>
-          <span class="panel-note mono">DESKTOP</span>
+          <div class="screen-tools">
+            <span id="video-mode-status" class="panel-note">等待画面</span>
+            <div class="screen-modes" role="group" aria-label="画面操控方式">
+              <button id="screen-touch" type="button" aria-pressed="true" title="点按或拖动主机鼠标" disabled>触屏</button>
+              <button id="screen-look" type="button" aria-pressed="false" title="在画面上滑动以转动游戏视角" disabled>视角</button>
+            </div>
+          </div>
         </div>
         <div class="viewport">
           <video id="video" autoplay playsinline muted aria-label="Windows 主机画面"></video>
+          <div id="screen-input" data-mode="touch" data-enabled="false" role="group" aria-label="主机画面操控区">
+            <span id="screen-contact" class="screen-contact" aria-hidden="true" hidden></span>
+          </div>
           <div id="video-empty" class="video-empty">
             <svg width="44" height="35" viewBox="0 0 44 35" fill="none" aria-hidden="true">
               <rect x="2" y="2" width="40" height="24" rx="2" stroke="currentColor" stroke-width="1.5"/>
               <path d="M22 26v6m-7 1h14M17 14h10m-5-5v10" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/>
             </svg>
-            <p>等待主机画面</p>
+            <p id="video-status" role="status">等待主机画面</p>
+            <button id="video-play" class="quiet" type="button" hidden>播放画面</button>
           </div>
           <div class="frame-marks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         </div>

@@ -9,6 +9,17 @@ pub trait InputInjector {
     fn key(&mut self, code: KeyCode, down: bool) -> Result<(), Self::Error>;
     fn button(&mut self, button: MouseButton, down: bool) -> Result<(), Self::Error>;
     fn move_relative(&mut self, dx: i32, dy: i32) -> Result<(), Self::Error>;
+    fn position_absolute(&mut self, x: u16, y: u16) -> Result<(), Self::Error>;
+    fn position_button(
+        &mut self,
+        x: u16,
+        y: u16,
+        button: MouseButton,
+        down: bool,
+    ) -> Result<(), Self::Error> {
+        self.position_absolute(x, y)?;
+        self.button(button, down)
+    }
     fn wheel(&mut self, dx: i32, dy: i32) -> Result<(), Self::Error>;
 }
 
@@ -104,6 +115,8 @@ pub struct InputSession<I: InputInjector> {
     held: Vec<Held>,
     epoch: u32,
     motion: Option<MotionWindow>,
+    // A position supersedes older movement, including relative deltas.
+    motion_floor: Option<u32>,
     closed: bool,
 }
 
@@ -114,6 +127,7 @@ impl<I: InputInjector> InputSession<I> {
             held: Vec::new(),
             epoch: 0,
             motion: None,
+            motion_floor: None,
             closed: false,
         }
     }
@@ -156,10 +170,14 @@ impl<I: InputInjector> InputSession<I> {
                 }
                 self.epoch = epoch;
                 self.motion = None;
+                self.motion_floor = None;
                 Ok(Outcome::Applied)
             }
             Packet::Move { epoch, seq, dx, dy } => {
-                if self.epoch == 0 || epoch != self.epoch {
+                if self.epoch == 0
+                    || epoch != self.epoch
+                    || self.motion_floor.is_some_and(|floor| seq <= floor)
+                {
                     return Ok(Outcome::Ignored);
                 }
                 let Some(window) = MotionWindow::accept(self.motion, seq) else {
@@ -172,9 +190,49 @@ impl<I: InputInjector> InputSession<I> {
                 self.motion = Some(window);
                 Ok(Outcome::Applied)
             }
+            Packet::Position { epoch, seq, x, y } => {
+                if self.epoch == 0
+                    || epoch != self.epoch
+                    || self.motion_floor.is_some_and(|floor| seq <= floor)
+                    || self.motion.is_some_and(|window| seq <= window.highest)
+                {
+                    return Ok(Outcome::Ignored);
+                }
+                let result = self.injector.position_absolute(x, y);
+                self.check_injection(result)?;
+                self.motion_floor = Some(seq);
+                Ok(Outcome::Applied)
+            }
             _ if self.epoch == 0 => Err(SessionError::AwaitingReset),
-            Packet::Key { code, down } => self.transition(Held::Key(code), down),
-            Packet::Button { button, down } => self.transition(Held::Button(button), down),
+            Packet::Key { code, down } => {
+                self.transition(Held::Key(code), down, |injector| injector.key(code, down))
+            }
+            Packet::Button { button, down } => {
+                self.transition(Held::Button(button), down, |injector| {
+                    injector.button(button, down)
+                })
+            }
+            Packet::PointerButton {
+                epoch,
+                seq,
+                x,
+                y,
+                button,
+                down,
+            } => {
+                if epoch != self.epoch {
+                    return Ok(Outcome::Ignored);
+                }
+                // Control ordering defines the button state. A newer position may
+                // arrive first, but the transition still belongs at its anchor.
+                let outcome = self.transition(Held::Button(button), down, |injector| {
+                    injector.position_button(x, y, button, down)
+                })?;
+                if outcome == Outcome::Applied {
+                    self.motion_floor = Some(self.motion_floor.map_or(seq, |floor| floor.max(seq)));
+                }
+                Ok(outcome)
+            }
             Packet::Wheel { dx, dy } => {
                 if dx == 0 && dy == 0 {
                     return Ok(Outcome::Ignored);
@@ -193,12 +251,17 @@ impl<I: InputInjector> InputSession<I> {
         self.release_held()
     }
 
-    fn transition(&mut self, held: Held, down: bool) -> Result<Outcome, SessionError<I::Error>> {
+    fn transition(
+        &mut self,
+        held: Held,
+        down: bool,
+        inject: impl FnOnce(&mut I) -> Result<(), I::Error>,
+    ) -> Result<Outcome, SessionError<I::Error>> {
         let index = self.held.iter().position(|item| *item == held);
         if index.is_some() == down {
             return Ok(Outcome::Ignored);
         }
-        let result = held.inject(&mut self.injector, down);
+        let result = inject(&mut self.injector);
         self.check_injection(result)?;
         if let Some(index) = index {
             self.held.remove(index);

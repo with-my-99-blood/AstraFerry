@@ -1,6 +1,6 @@
 # 远程互联
 
-这是一个 Windows 局域网远程控制原型。手机横屏时可以左手按住 WASD、Shift 或空格，右手滑动视角。平板和 PC 使用同一个网页，桌面浏览器还可以锁定鼠标。屏幕键盘包含 F1–F24、小键盘、左右修饰键和常用组合键。
+这是一个 Windows 局域网远程控制原型。画面栏的 **触屏** 模式可以直接点按或拖动主机鼠标，**视角** 模式可以在画面上滑动以转动镜头。手机横屏时可以左手按住 WASD、Shift 或空格，右手用画面或独立触控区转动视角。平板和 PC 使用同一个网页，桌面浏览器还可以锁定鼠标。屏幕键盘包含 F1–F24、小键盘、左右修饰键和常用组合键。
 
 ## 启动 Windows 主机
 
@@ -18,7 +18,7 @@
   .\dist\remote-input-host.exe --listen 192.168.1.23:8765
   ```
 
-  视频需要带 `gdigrab` 采集和 `libvpx` 编码的 FFmpeg。将 `ffmpeg.exe` 放在主机程序旁边、加入 PATH，或用 `--ffmpeg <路径>` 指定。从 [FFmpeg 官方下载页](https://ffmpeg.org/download.html#build-windows)可进入 Windows 构建下载。仅使用键鼠时，添加 `--no-video`。同时演练视频和键鼠时，添加 `--dry-run --test-pattern`。
+  视频需要带 `gdigrab` 采集和 `libvpx` 编码的 FFmpeg。将 `ffmpeg.exe` 放在主机程序旁边、加入 PATH，或用 `--ffmpeg <路径>` 指定。仅使用键鼠时，添加 `--no-video`。`--dry-run --test-pattern` 会显示彩色测试图。要看实时桌面，请按上面的命令启动。[FFmpeg 官方下载页](https://ffmpeg.org/download.html#build-windows)
 
 配对后，把 Windows 上要操控的程序切到前台。网页上的 **断开** 或主机终端的 **Ctrl+C** 会结束会话并释放远程按住的键和按钮。若手机无法打开页面，先确认使用的是电脑的 Wi-Fi 或有线网卡地址，再检查 Windows 专用网络防火墙和路由器的设备隔离设置。屏幕录制会采集 Windows 虚拟桌面，可能包含多台显示器。
 
