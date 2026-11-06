@@ -42,14 +42,23 @@ func TestRepeatedInputDenialWaitsForForegroundChange(t *testing.T) {
 	gate := desktopGate{state: desktopAvailable}
 	now := time.Now()
 	app := desktopSnapshot{state: desktopAvailable, window: 1}
-	for range 3 {
+	retryDelays := []int{150, 300, 450, 450, 450}
+	for _, delayMillis := range retryDelays {
+		retry := time.Duration(delayMillis) * time.Millisecond
 		gate.reject(app, now)
-		if gate.state != desktopBlocked {
-			t.Fatal("SendInput denial did not pause control")
+		gate.observe(app, now.Add(retry-time.Millisecond))
+		if gate.state != desktopBlocked || !gate.waiting {
+			t.Fatal("SendInput denial did not pause control before retry")
 		}
-		now = now.Add(5 * time.Second)
+		now = now.Add(retry)
 		gate.observe(app, now)
+		if gate.state != desktopAvailable || !gate.waiting || gate.resumeSeen {
+			t.Fatal("transient SendInput denial did not promptly request an ordered resume")
+		}
 	}
+	gate.reject(app, now)
+	now = now.Add(5 * time.Second)
+	gate.observe(app, now)
 	if gate.state != desktopBlocked {
 		t.Fatal("host kept retrying input into a repeatedly denied foreground")
 	}

@@ -59,3 +59,5 @@ PC 网页使用 [Pointer Lock](https://www.w3.org/TR/pointerlock/) 获取 `movem
 局域网原型在控制通道另用文本消息同步会话。主机成功处理 Reset 后回复 `{"type":"ready","epoch":1}`（epoch 与 Reset 一致）。重发当前 epoch 的 Reset 只补发确认。客户端每秒发送 `ping`，主机回复 `pong`。收到心跳或有效输入均可维持会话，持续静默时主机会释放输入。客户端可发送 `bye` 请求主动断开。这些文本消息与上表的输入二进制包分开处理。WebRTC 通道设置见 [W3C WebRTC](https://www.w3.org/TR/webrtc/#dom-rtcdatachannelinit)。
 
 当 Windows 暂停远程输入时，主机发送 `{"type":"desktop","state":"protected"}`、`"elevated"` 或 `"blocked"`，分别表示安全桌面或锁屏、前台窗口权限高于主机、Windows 暂时拒绝注入。客户端清空本地按住的键和触点，暂停发送输入，继续心跳。恢复消息 `{"type":"desktop","state":"available","resume":1}` 带本次恢复序号，客户端依次发送 `desktop-ready:1` 和更高 epoch 的 Reset。主机丢弃暂停前在途的输入，只在释放旧状态并确认新 epoch 后恢复。画面捕获暂不可用或恢复时，主机可发送 `{"type":"video","state":"unavailable"}` 或 `"available"`。
+
+会话能力由主机声明。开启 `audio` 时，控制端可协商 WebRTC Opus 接收轨道，音频和视频使用同一媒体流。开启 `privacy` 时，配对后可在控制通道发送 `privacy-on` 和 `privacy-off`，主机返回 `{"type":"privacy","state":"on"}`、`"off"` 或 `"unavailable"`。开启 `game` 时，控制端可发送 `launch-game`，仅能启动本机已选定的程序。返回状态为 `started`、`running`、`failed` 或 `unavailable`。这些命令不携带可执行文件路径、参数或系统凭据。

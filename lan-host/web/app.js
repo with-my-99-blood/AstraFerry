@@ -88,22 +88,35 @@ function setStatus(state, message) {
     desktop === "blocked" ? "Windows 暂停接收键鼠。可在电脑上切换窗口后重试。" : "";
   inputPausedNote.textContent = notice;
   inputPausedNote.hidden = !notice;
+  updateSessionTools();
   updateScreen();
 }
 
 function videoAvailable() {
-  return Boolean(video.srcObject && !video.paused && video.videoWidth && video.readyState >= 2);
+  return Boolean(session?.videoTrack && video.srcObject && !video.paused && video.videoWidth && video.readyState >= 2);
 }
 
 function updateScreen() {
-  const enabled = active() && videoAvailable() && !session.awaitingDesktopFrame && !session.videoUnavailable;
+  const hasPicture = Boolean(session?.videoTrack && video.srcObject && video.videoWidth && !session.videoUnavailable);
+  const directAim = screenMode === "look" && hasPicture;
+  const frameReady = videoAvailable() && !session?.awaitingDesktopFrame;
+  const enabled = active() && hasPicture &&
+    (frameReady || (directAim && session.awaitingDesktopFrame));
   screenInput.dataset.enabled = String(enabled);
   screenInput.dataset.mode = screenMode;
+  $("console").dataset.directAim = String(directAim);
   for (const mode of ["touch", "look"]) {
     const button = $("screen-" + mode);
-    button.disabled = !enabled;
+    button.disabled = !active() || !hasPicture;
     button.setAttribute("aria-pressed", String(mode === screenMode));
   }
+  updateLookHint();
+}
+
+function updateLookHint() {
+  $("look-indicator").textContent = locked ? "鼠标已锁定 · 按 Esc 退出" :
+    screenMode === "look" && $("console").dataset.directAim === "true" ?
+      "视角已锁定 · 直接滑动画面转镜头" : "左手按住移动键，右手滑动视角。";
 }
 
 function frame(opcode, size) {
@@ -163,7 +176,8 @@ function sendControl(s, message) {
 }
 
 function active() {
-  return session?.ready === true && session.desktopState === "available" && !session.transportInterrupted;
+  return session?.ready === true && session.desktopState === "available" && !session.transportInterrupted &&
+    $("console").dataset.layoutEditing !== "true";
 }
 
 function keyPacket(code, down) {
@@ -324,6 +338,8 @@ function closeSession(s, message, state = "idle") {
   hideTextEntry(true);
   if ([look, screenInput].includes(document.pointerLockElement)) document.exitPointerLock();
   video.srcObject = null;
+  video.muted = true;
+  showSessionMenu(false);
   showVideoPlaceholder(hostInfo.video === false ? "主机已关闭视频，键鼠仍可用" : "等待主机画面");
   updateVideoMode(hostInfo);
   setStatus(state, message);
@@ -365,7 +381,7 @@ function showRecoveredVideo(s) {
   s.awaitingDesktopFrame = false;
   cancelDesktopFrame(s);
   videoEmpty.hidden = true;
-  updateScreen();
+  readyStatus(s);
 }
 
 function waitForDesktopFrame(s) {
@@ -409,7 +425,6 @@ function updateDesktopState(s, state, resume) {
   s.desktopResume = undefined;
   clearTimeout(s.connectTimer);
   clearLocalInput();
-  if (locked) document.exitPointerLock();
   setStatus("connected", desktopStatus[state]);
 }
 
@@ -421,9 +436,109 @@ function updateVideoMode(info) {
 function playVideo(s) {
   if (session !== s || !video.srcObject) return;
   video.play().catch(() => {
-    if (session === s) showVideoPlaceholder("浏览器暂停了自动播放", true);
+    if (session !== s) return;
+    if (!video.muted) {
+      video.muted = true;
+      s.audioEnabled = false;
+      featureStatus("点「开启手机声音」继续播放声音。");
+      updateSessionTools();
+      playVideo(s);
+    } else if (s.hostInfo.video !== false) {
+      showVideoPlaceholder("浏览器暂停了自动播放", true);
+    }
   });
 }
+
+function featureStatus(message) {
+  $("session-feature-status").textContent = message;
+}
+
+function showSessionMenu(show) {
+  $("session-menu").hidden = !show;
+  $("session-tools").setAttribute("aria-expanded", String(show));
+  if (show) updateSessionTools();
+  if (!show && session?.confirming) {
+    session.confirming = undefined;
+    featureStatus("");
+    updateSessionTools();
+  }
+  if (!show && !session) featureStatus("");
+}
+
+function updateSessionTools() {
+  const s = session;
+  const info = s?.hostInfo;
+  const tools = $("session-tools");
+  tools.hidden = !(info?.audio || info?.privacy || info?.game);
+  if (tools.hidden) showSessionMenu(false);
+  const audio = $("audio-toggle");
+  audio.hidden = !info?.audio;
+  audio.disabled = !s?.audioTrack || s.audioUnavailable === true;
+  audio.textContent = s?.audioEnabled ? "关闭手机声音" : "开启手机声音";
+  audio.setAttribute("aria-pressed", String(Boolean(s?.audioEnabled)));
+  const privacy = $("privacy-toggle");
+  privacy.hidden = !info?.privacy;
+  privacy.disabled = Boolean(s?.privacyPending) || (!s?.privacyOn && (!active() || !videoAvailable()));
+  privacy.textContent = s?.privacyPending ? "正在切换隐私屏…" :
+    s?.privacyOn ? "关闭电脑隐私屏" :
+    s?.confirming === "privacy" ? "确认让电脑黑屏" : "开启电脑隐私屏";
+  privacy.setAttribute("aria-pressed", String(Boolean(s?.privacyOn)));
+  const game = $("launch-game");
+  game.hidden = !info?.game;
+  game.disabled = !active() || Boolean(s?.gamePending);
+  game.textContent = s?.confirming === "game" ? "确认启动游戏" : "启动已授权游戏";
+}
+
+$("session-tools").addEventListener("click", () => showSessionMenu($("session-menu").hidden));
+$("session-menu-close").addEventListener("click", () => showSessionMenu(false));
+$("audio-toggle").addEventListener("click", () => {
+  const s = session;
+  if (!s?.audioTrack || s.audioUnavailable) return;
+  s.audioEnabled = !s.audioEnabled;
+  video.muted = !s.audioEnabled;
+  featureStatus(s.audioEnabled ? "正在播放主机声音。" : "手机声音已关闭。");
+  updateSessionTools();
+  if (s.audioEnabled) playVideo(s);
+});
+$("privacy-toggle").addEventListener("click", () => {
+  const s = session;
+  if (!s?.hostInfo?.privacy || s.privacyPending || (!s.privacyOn && !active())) return;
+  if (!s.privacyOn && s.confirming !== "privacy") {
+    s.confirming = "privacy";
+    featureStatus("确认后电脑显示器会变黑。可在手机关闭，或在电脑按 Esc。");
+    updateSessionTools();
+    return;
+  }
+  s.confirming = undefined;
+  if (sendControl(s, s.privacyOn ? "privacy-off" : "privacy-on")) {
+    s.privacyPending = true;
+    updateSessionTools();
+  }
+});
+$("launch-game").addEventListener("click", () => {
+  const s = session;
+  if (!s?.hostInfo?.game || !active() || s.gamePending) return;
+  if (s.confirming !== "game") {
+    s.confirming = "game";
+    featureStatus("只会启动你在电脑上选定的游戏。");
+    updateSessionTools();
+    return;
+  }
+  s.confirming = undefined;
+  if (sendControl(s, "launch-game")) {
+    s.gamePending = true;
+    featureStatus("正在向主机发送启动请求…");
+    updateSessionTools();
+  }
+});
+document.addEventListener("remote-layout-edit", (event) => {
+  const s = session;
+  if (event.detail?.editing) {
+    showSessionMenu(false);
+    if (s?.ready) resetInput(s);
+  }
+  if (s) readyStatus(s);
+});
 
 function waitForCandidates(pc, signal, timeout) {
   if (pc.iceGatheringState === "complete") return Promise.resolve();
@@ -485,6 +600,7 @@ async function connect(token, attempt = 0) {
     const claim = rendezvous ? await claimInvite(s) : null;
     if (session !== s) return;
     s.hostInfo = claim || hostInfo;
+    s.audioEnabled = s.hostInfo.audio === true;
     if (claim) {
       pairCode.value = "";
       s.token = "";
@@ -496,6 +612,7 @@ async function connect(token, attempt = 0) {
     s.motion = pc.createDataChannel(motionLabel, {ordered: false, maxRetransmits: 0});
     listenForPeer(s);
     pc.addTransceiver("video", {direction: "recvonly"});
+    if (s.hostInfo.audio) pc.addTransceiver("audio", {direction: "recvonly"});
     await pc.setLocalDescription(await pc.createOffer());
     await waitForCandidates(pc, s.abort.signal, rendezvous ? 14000 : 8000);
     const response = await fetch(rendezvous ? "/api/relay/offer" : "/api/offer", {
@@ -523,13 +640,31 @@ function listenForPeer(s) {
   const pc = s.pc;
   pc.addEventListener("track", ({track}) => {
     if (session !== s) return;
-    video.srcObject = new MediaStream([track]);
+    if (!s.media) s.media = new MediaStream();
+    s.media.addTrack(track);
+    if (video.srcObject !== s.media) video.srcObject = s.media;
+    if (track.kind === "audio") {
+      s.audioTrack = track;
+      video.muted = !s.audioEnabled;
+      updateSessionTools();
+      playVideo(s);
+      track.addEventListener("ended", () => {
+        if (session !== s) return;
+        s.media.removeTrack(track);
+        s.audioTrack = null;
+        featureStatus("主机声音已结束。");
+        updateSessionTools();
+      });
+      return;
+    }
+    s.videoTrack = track;
     showVideoPlaceholder("正在接收主机画面…", true);
     playVideo(s);
     track.addEventListener("ended", () => {
       if (session !== s) return;
       if (screenContact || lookContact?.surface === screenInput || document.pointerLockElement === screenInput) resetInput(s);
-      video.srcObject = null;
+      s.media.removeTrack(track);
+      s.videoTrack = null;
       showVideoPlaceholder("主机画面已结束");
       updateScreen();
     });
@@ -587,6 +722,27 @@ function listenForPeer(s) {
       }
       return;
     }
+    if (response?.type === "audio") {
+      s.audioUnavailable = response.state === "unavailable";
+      featureStatus(s.audioUnavailable ? "主机声音暂不可用。" : "主机声音正在恢复。");
+      updateSessionTools();
+      return;
+    }
+    if (response?.type === "privacy") {
+      s.privacyPending = false;
+      s.privacyOn = response.state === "on";
+      featureStatus(s.privacyOn ? "电脑隐私屏已开启。在电脑按 Esc 也可退出。" :
+        response.state === "unavailable" ? "此电脑暂无法开启隐私屏。" : "电脑隐私屏已关闭。");
+      updateSessionTools();
+      return;
+    }
+    if (response?.type === "game") {
+      s.gamePending = false;
+      featureStatus(response.state === "started" ? "游戏已启动。" :
+        response.state === "running" ? "游戏已经在运行。" : "无法启动，请在电脑上检查已授权的游戏。");
+      updateSessionTools();
+      return;
+    }
     if (response?.type === "ready" && s.desktopState === "available" &&
         response.epoch === s.epoch && s.epoch !== 0) {
       if (s.ready) return;
@@ -635,6 +791,7 @@ function readyStatus(s) {
   if (s.desktopState !== "available") setStatus("connected", desktopStatus[s.desktopState]);
   else if (s.transportInterrupted) setStatus("connected", "网络波动 · 等待恢复控制");
   else if (!s.ready) setStatus("connected", "正在恢复控制…");
+  else if (s.awaitingDesktopFrame) setStatus("connected", "键鼠已恢复 · 等待画面");
   else setStatus("connected", s.hostInfo.dryRun ? "已连接 · 演练模式" : "已连接 · 键鼠可用");
 }
 
@@ -704,10 +861,11 @@ $("disconnect").addEventListener("click", () => {
   closeSession(s, "已断开。");
 });
 video.addEventListener("playing", () => {
-  if (!video.srcObject || session?.desktopState === "protected" || session?.videoUnavailable) return;
+  if (!session?.videoTrack || session.desktopState === "protected" || session.videoUnavailable) return;
   clearTimeout(session?.videoTimer);
   if (!session?.awaitingDesktopFrame) {
     videoEmpty.hidden = true;
+    updateSessionTools();
     updateScreen();
   }
 });
@@ -911,13 +1069,13 @@ function showContact(point) {
 }
 
 screenInput.addEventListener("pointerdown", (event) => {
-  if (!active() || locked || screenContact || lookContact) return;
-  const point = screenPoint(event);
-  if (!point) return;
+  if (screenInput.dataset.enabled !== "true" || !active() || locked || screenContact || lookContact) return;
   if (screenMode === "look") {
     startLook(event, screenInput);
     return;
   }
+  const point = screenPoint(event);
+  if (!point) return;
   const button = event.pointerType === "touch" ? 0 : event.button;
   if (button < 0 || button > 4) return;
   event.preventDefault();
@@ -937,7 +1095,8 @@ document.addEventListener("pointermove", (event) => {
   queuePosition(point);
 });
 screenInput.addEventListener("pointermove", (event) => {
-  if (!active() || locked || screenMode !== "touch" || screenContact || lookContact || event.pointerType !== "mouse") return;
+  if (screenInput.dataset.enabled !== "true" || !active() || locked || screenMode !== "touch" ||
+      screenContact || lookContact || event.pointerType !== "mouse") return;
   const point = screenPoint(event);
   if (point) queuePosition(point);
 });
@@ -958,7 +1117,7 @@ $("pointer-lock").addEventListener("click", async () => {
     document.exitPointerLock();
     return;
   }
-  const target = videoAvailable() ? screenInput : look;
+  const target = videoAvailable() || $("console").dataset.directAim === "true" ? screenInput : look;
   if (!target.requestPointerLock) {
     $("look-indicator").textContent = "浏览器不支持锁定，可拖动此区域";
     return;
@@ -990,7 +1149,8 @@ document.addEventListener("pointerlockchange", () => {
   look.dataset.locked = String(document.pointerLockElement === look);
   screenInput.dataset.locked = String(document.pointerLockElement === screenInput);
   $("pointer-lock").setAttribute("aria-pressed", String(locked));
-  $("look-indicator").textContent = locked ? "已锁定 · 按 Esc 退出" : "左手按住移动键，右手滑动视角。";
+  $("pointer-lock").textContent = locked ? "解除锁定" : "锁定鼠标";
+  updateLookHint();
   if (wasLocked && !locked && session) resetInput(session);
 });
 document.addEventListener("mousemove", (event) => {

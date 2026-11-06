@@ -42,4 +42,8 @@ $launcher = Join-Path $output 'remote-input.exe'
 & $csc /nologo /codepage:65001 /target:winexe /optimize+ /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$launcher" (Join-Path $root 'launcher\Program.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Windows launcher build failed' }
 
+$privacy = Join-Path $output 'remote-input-privacy.exe'
+& $csc /nologo /codepage:65001 /target:winexe /optimize+ /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$privacy" (Join-Path $root 'privacy-win\Program.cs')
+if ($LASTEXITCODE -ne 0) { throw 'Windows privacy screen build failed' }
+
 Write-Host "Windows launcher and host components are in $output"

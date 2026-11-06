@@ -7,8 +7,10 @@
   <title>远程互联 · 操控台</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./layout.css">
   <script src="./app.js" defer></script>
   <script src="./controls.js" defer></script>
+  <script src="./layout.js" defer></script>
 </head>
 <body data-state="idle">
   <main id="console" class="console">
@@ -61,7 +63,7 @@
             <span id="video-mode-status" class="panel-note">等待画面</span>
             <div class="screen-modes" role="group" aria-label="画面操控方式">
               <button id="screen-touch" type="button" aria-pressed="true" title="点按或拖动主机鼠标" disabled>触屏</button>
-              <button id="screen-look" type="button" aria-pressed="false" title="在画面上滑动以转动游戏视角" disabled>视角</button>
+              <button id="screen-look" type="button" aria-pressed="false" aria-label="锁定视角" title="锁定视角后，直接滑动画面转镜头" disabled>锁视角</button>
             </div>
             <button id="fullscreen-game-toggle" class="quiet screen-action immersive-action" type="button" aria-pressed="false" title="显示游戏按键" aria-label="显示游戏按键">
               <svg viewBox="0 0 20 16" width="18" height="15" fill="none" aria-hidden="true">
@@ -69,6 +71,12 @@
                 <path d="M6 5v4M4 7h4m5-.6h.1m2.7 1.4h.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
               </svg>
               <span>游戏键</span>
+            </button>
+            <button id="fullscreen-layout-toggle" class="quiet screen-action immersive-action" type="button" aria-controls="layout-panel" aria-expanded="false" title="自定义游戏按键" aria-label="自定义游戏按键">
+              <svg viewBox="0 0 18 18" width="17" height="17" fill="none" aria-hidden="true">
+                <path d="M3 3h5v5H3zm7 0h5v5h-5zM3 10h5v5H3zm8.5 1.5 2-2 2 2-2 2z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
+              </svg>
+              <span>布局</span>
             </button>
             <button id="fullscreen-keyboard-toggle" class="quiet screen-action immersive-action" type="button" aria-controls="keyboard-panel" aria-expanded="false" title="键盘" aria-label="键盘">
               <svg viewBox="0 0 20 16" width="17" height="14" fill="none" aria-hidden="true">
@@ -91,12 +99,14 @@
                 <path d="M2.5 6.5h4v-4m9 4h-4v-4m-9 9h4v4m9-4h-4v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
               </svg>
             </button>
+            <button id="session-tools" class="quiet screen-action" type="button" aria-controls="session-menu" aria-expanded="false" aria-label="会话选项" title="会话选项" hidden>⋯</button>
           </div>
         </div>
         <div class="viewport">
           <video id="video" autoplay playsinline muted aria-label="Windows 主机画面"></video>
           <div id="screen-input" data-mode="touch" data-enabled="false" role="group" aria-label="主机画面操控区">
             <span id="screen-contact" class="screen-contact" aria-hidden="true" hidden></span>
+            <span class="aim-reticle" aria-hidden="true"></span>
           </div>
           <div id="video-empty" class="video-empty">
             <svg width="44" height="35" viewBox="0 0 44 35" fill="none" aria-hidden="true">
@@ -107,6 +117,16 @@
             <button id="video-play" class="quiet" type="button" hidden>播放画面</button>
           </div>
           <p id="input-paused-note" class="input-paused-note" hidden></p>
+          <div id="session-menu" class="session-feature-menu" role="group" aria-label="会话选项" hidden>
+            <div class="session-feature-header">
+              <strong>会话选项</strong>
+              <button id="session-menu-close" class="quiet" type="button">收起</button>
+            </div>
+            <button id="audio-toggle" class="quiet" type="button" aria-pressed="false" hidden>开启手机声音</button>
+            <button id="privacy-toggle" class="quiet" type="button" aria-pressed="false" hidden>开启电脑隐私屏</button>
+            <button id="launch-game" class="quiet" type="button" hidden>启动已授权游戏</button>
+            <p id="session-feature-status" role="status" aria-live="polite"></p>
+          </div>
           <div class="frame-marks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         </div>
       </section>
@@ -160,6 +180,28 @@
         </div>
       </section>
     </div>
+
+    <div id="fullscreen-layout-layer" class="layout-layer" role="group" aria-label="自定义游戏按键" hidden></div>
+    <section id="layout-panel" class="layout-panel panel" aria-labelledby="layout-title" tabindex="-1" hidden>
+      <header class="layout-header">
+        <div>
+          <p class="layout-kicker">编辑中 · 远程输入暂停</p>
+          <h2 id="layout-title">全屏按键布局</h2>
+        </div>
+        <button id="layout-save" class="primary" type="button">保存</button>
+      </header>
+      <p class="layout-hint">拖动按键调整位置。点按后可更改它发送的键。</p>
+      <div class="layout-binding">
+        <label for="layout-binding">按键</label>
+        <select id="layout-binding" aria-label="所选按键发送的键"></select>
+        <button id="layout-remove" class="quiet danger" type="button">移除</button>
+      </div>
+      <div class="layout-actions">
+        <button id="layout-add" class="quiet" type="button">＋ 加键</button>
+        <button id="layout-reset" class="quiet" type="button">恢复默认</button>
+        <button id="layout-cancel" class="quiet" type="button">取消</button>
+      </div>
+    </section>
 
     <section id="keyboard-panel" class="panel keyboard-panel" aria-labelledby="keyboard-heading" hidden>
       <div class="panel-bar">

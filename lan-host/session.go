@@ -21,8 +21,11 @@ const (
 )
 
 const (
-	maxPacket         = 18
-	controllerSilence = 7 * time.Second
+	maxPacket            = 18
+	controllerSilence    = 7 * time.Second
+	desktopProbeInterval = 150 * time.Millisecond
+	maxDesktopRetryDelay = 450 * time.Millisecond
+	maxDesktopDenials    = 6
 )
 
 type inputFrame struct {
@@ -73,7 +76,7 @@ func (g *desktopGate) observe(snapshot desktopSnapshot, now time.Time) {
 		g.failures = 0
 	}
 	if state == desktopAvailable && g.failures > 0 &&
-		(g.failures >= 3 || now.Before(g.retryAfter)) {
+		(g.failures >= maxDesktopDenials || now.Before(g.retryAfter)) {
 		state = desktopBlocked
 	}
 	if g.state == state {
@@ -95,7 +98,10 @@ func (g *desktopGate) reject(snapshot desktopSnapshot, now time.Time) {
 		}
 		g.failedWindow = snapshot.window
 		g.failures++
-		g.retryAfter = now.Add(time.Duration(g.failures) * 750 * time.Millisecond)
+		// Retry a fresh Reset promptly when Windows has just changed focus.
+		// Repeated denials still require a different foreground window.
+		retryDelay := min(time.Duration(g.failures)*desktopProbeInterval, maxDesktopRetryDelay)
+		g.retryAfter = now.Add(retryDelay)
 	}
 	g.observe(snapshot, now)
 }
@@ -120,18 +126,22 @@ type controllerSession struct {
 	done   chan struct{}
 	peer   *webrtc.PeerConnection
 	video  func(context.Context) error
+	audio  func(context.Context) error
 
-	channelsMu  sync.Mutex
-	channels    [2]*webrtc.DataChannel
-	ready       chan struct{}
-	sendMu      sync.Mutex
-	control     chan inputFrame
-	motion      chan inputFrame
-	created     time.Time
-	lastContact atomic.Int64
-	inFlight    atomic.Int64
-	live        atomic.Bool
-	desktopWait atomic.Bool
+	channelsMu     sync.Mutex
+	channels       [2]*webrtc.DataChannel
+	ready          chan struct{}
+	sendMu         sync.Mutex
+	control        chan inputFrame
+	motion         chan inputFrame
+	created        time.Time
+	lastContact    atomic.Int64
+	inFlight       atomic.Int64
+	live           atomic.Bool
+	desktopWait    atomic.Bool
+	lastVideoFrame atomic.Int64
+	privacyMu      sync.Mutex
+	privacyLease   *privacyLease
 }
 
 func newControllerSession(h *hostService) *controllerSession {
@@ -236,6 +246,19 @@ func (s *controllerSession) onMessage(lane byte, channel *webrtc.DataChannel, me
 			s.sendText(channel, "pong")
 		case "bye":
 			s.stop("controller disconnected")
+		case "launch-game":
+			if s.live.Load() && !s.desktopWait.Load() {
+				go func() {
+					state := s.host.cfg.game.launch(s.ctx)
+					s.sendText(channel, fmt.Sprintf(`{"type":"game","state":"%s"}`, state))
+				}()
+			} else {
+				s.sendText(channel, `{"type":"game","state":"unavailable"}`)
+			}
+		case "privacy-on":
+			s.setPrivacy(true)
+		case "privacy-off":
+			s.setPrivacy(false)
 		default:
 			text, marker := strings.CutPrefix(string(message.Data), "desktop-ready:")
 			value, err := strconv.ParseUint(text, 10, 32)
@@ -322,33 +345,40 @@ func (s *controllerSession) run() {
 		s.stop("input bridge could not start")
 		return
 	}
-	var video desktopVideo
+	var video, sound desktopMedia
 	defer func() {
 		s.cancel(nil)
+		s.closePrivacy()
 		_ = s.peer.Close()
 		if err := bridge.close(); err != nil {
 			s.host.quarantine(err)
 		}
 		video.close()
+		sound.close()
 	}()
 	gate := desktopGate{state: desktopAvailable, announcedState: desktopAvailable}
 	probe := func() desktopSnapshot { return desktopSnapshot{state: desktopAvailable} }
 	if !s.host.cfg.dryRun {
 		probe = newDesktopProbe()
 	}
-	tick := time.NewTicker(150 * time.Millisecond)
+	tick := time.NewTicker(desktopProbeInterval)
 	defer tick.Stop()
 	gate.observe(probe(), time.Now())
 	var activeEpoch uint32
 	for s.ctx.Err() == nil {
 		s.reportDesktop(&gate)
+		if s.host.cfg.privacyHelper != "" && (gate.state == desktopProtected || !s.videoFresh()) {
+			s.stopPrivacy()
+		}
+		mediaAllowed := gate.state != desktopProtected &&
+			s.channels[controlLane].ReadyState() == webrtc.DataChannelStateOpen
 		if s.video != nil {
 			// An elevated window can still be viewed. The protected desktop
 			// itself must stay out of the stream.
-			viewable := gate.state != desktopProtected &&
-				s.channels[controlLane].ReadyState() == webrtc.DataChannelStateOpen &&
-				(s.live.Load() || gate.state != desktopAvailable)
-			video.update(s, viewable)
+			video.update(s, mediaAllowed && (s.live.Load() || gate.state != desktopAvailable), "video", s.video)
+		}
+		if s.audio != nil {
+			sound.update(s, mediaAllowed && s.live.Load(), "audio", s.audio)
 		}
 		frame, ok := s.nextFrame(bridge.done, tick.C)
 		if !ok || s.ctx.Err() != nil {
@@ -431,7 +461,7 @@ func (s *controllerSession) reportDesktop(gate *desktopGate) {
 	}
 }
 
-type desktopVideo struct {
+type desktopMedia struct {
 	cancel  context.CancelFunc
 	done    <-chan error
 	stopped bool
@@ -439,7 +469,7 @@ type desktopVideo struct {
 	resume  bool
 }
 
-func (v *desktopVideo) update(s *controllerSession, wanted bool) {
+func (v *desktopMedia) update(s *controllerSession, wanted bool, kind string, run func(context.Context) error) {
 	if !wanted {
 		if v.cancel != nil && !v.stopped {
 			v.stopped, v.resume = true, true
@@ -453,9 +483,12 @@ func (v *desktopVideo) update(s *controllerSession, wanted bool) {
 			v.cancel()
 			v.cancel, v.done = nil, nil
 			if !v.stopped && s.ctx.Err() == nil {
-				log.Printf("capture stopped: %v", err)
+				log.Printf("%s capture stopped: %v", kind, err)
 				v.failed, v.resume = true, true
-				s.sendText(s.channels[controlLane], `{"type":"video","state":"unavailable"}`)
+				if kind == "video" {
+					s.stopPrivacy()
+				}
+				s.sendText(s.channels[controlLane], fmt.Sprintf(`{"type":"%s","state":"unavailable"}`, kind))
 			}
 		default:
 		}
@@ -464,15 +497,15 @@ func (v *desktopVideo) update(s *controllerSession, wanted bool) {
 		ctx, cancel := context.WithCancel(s.ctx)
 		done := make(chan error, 1)
 		v.cancel, v.done, v.stopped = cancel, done, false
-		go func() { done <- s.video(ctx) }()
+		go func() { done <- run(ctx) }()
 		if v.resume {
 			v.resume = false
-			s.sendText(s.channels[controlLane], `{"type":"video","state":"available"}`)
+			s.sendText(s.channels[controlLane], fmt.Sprintf(`{"type":"%s","state":"available"}`, kind))
 		}
 	}
 }
 
-func (v *desktopVideo) close() {
+func (v *desktopMedia) close() {
 	if v.cancel != nil {
 		v.cancel()
 		<-v.done

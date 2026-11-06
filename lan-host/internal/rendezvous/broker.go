@@ -57,6 +57,9 @@ type HostInfo struct {
 	Video       bool `json:"video"`
 	DryRun      bool `json:"dryRun"`
 	TestPattern bool `json:"testPattern"`
+	Game        bool `json:"game"`
+	Audio       bool `json:"audio"`
+	Privacy     bool `json:"privacy"`
 }
 
 type Registration struct {

@@ -39,6 +39,7 @@ namespace RemoteInput
         private static readonly Color Green = Color.FromArgb(168, 214, 150);
         private static readonly Color Red = Color.FromArgb(244, 154, 131);
         private const string EnrollmentVariable = "REMOTE_INPUT_ENROLLMENT_KEY";
+        private const string GameVariable = "REMOTE_INPUT_GAME";
         private const string PagePrefix = "控制页面  ";
         private const string LanCodePrefix = "配对令牌  ";
         private const string InvitePrefix = "跨网配对码  ";
@@ -50,6 +51,11 @@ namespace RemoteInput
         private readonly TextBox relay = TextField();
         private readonly TextBox enrollment = TextField();
         private readonly CheckBox demo = new CheckBox();
+        private readonly CheckBox audio = new CheckBox();
+        private readonly CheckBox privacy = new CheckBox();
+        private readonly TextBox game = TextField();
+        private readonly Button chooseGame = ActionButton("选择游戏", false);
+        private readonly Button clearGame = ActionButton("清除", false);
         private readonly Label modeTip = Caption("");
         private readonly Label state = Caption("");
         private readonly Label note = Caption("");
@@ -75,7 +81,7 @@ namespace RemoteInput
         {
             Text = "远程互联 · Windows 主机";
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(658, 635);
+            ClientSize = new Size(658, 720);
             MinimumSize = new Size(642, 661);
             BackColor = Background;
             ForeColor = Ink;
@@ -170,6 +176,18 @@ namespace RemoteInput
             demo.AutoSize = true;
             demo.ForeColor = Ink;
             AddRow(setup, Row(demo, Caption("使用模拟键鼠，装有 FFmpeg 时显示测试画面。")), 0);
+            audio.Text = "同传电脑声音";
+            privacy.Text = "允许开启隐私屏";
+            audio.AutoSize = privacy.AutoSize = true;
+            audio.ForeColor = privacy.ForeColor = Ink;
+            AddRow(setup, Row(audio, privacy), 5);
+            if (administrator)
+            {
+                game.ReadOnly = true;
+                game.AccessibleName = "本机已授权的游戏程序";
+                AddRow(setup, FieldRow(game, chooseGame, clearGame), 4);
+                AddRow(setup, Caption("选定游戏后，已配对的手机可以确认启动这个程序。"), 0);
+            }
             AddRow(body, setup, 12);
 
             var pairing = StackPanel(Panel, new Padding(14, 12, 14, 12));
@@ -199,6 +217,21 @@ namespace RemoteInput
             lanMode.CheckedChanged += delegate { UpdateMode(); };
             remoteMode.CheckedChanged += delegate { UpdateMode(); };
             refresh.Click += delegate { RefreshAddresses(); };
+            demo.CheckedChanged += delegate { UpdateButtons(); };
+            chooseGame.Click += delegate
+            {
+                using (var dialog = new OpenFileDialog
+                {
+                    Title = "选择要授权远程启动的游戏",
+                    Filter = "Windows 程序 (*.exe)|*.exe",
+                    CheckFileExists = true,
+                })
+                {
+                    if (dialog.ShowDialog(this) == DialogResult.OK)
+                        game.Text = dialog.FileName;
+                }
+            };
+            clearGame.Click += delegate { game.Clear(); };
             start.Click += delegate { StartHost(); };
             stop.Click += delegate { StopHost(); };
             elevate.Click += delegate { RestartElevated(); };
@@ -336,6 +369,17 @@ namespace RemoteInput
                 if (File.Exists(Path.Combine(directory, "ffmpeg.exe")))
                     arguments += " --test-pattern";
             }
+            if (audio.Checked)
+                arguments += " --audio";
+            if (privacy.Checked && !demo.Checked)
+            {
+                if (!File.Exists(Path.Combine(directory, "remote-input-privacy.exe")))
+                {
+                    ShowError("请把隐私屏组件放到启动器同一文件夹。");
+                    return;
+                }
+                arguments += " --privacy";
+            }
 
             // The arguments above contain only a validated origin, a private
             // IPv4 address, or literal flags. The enrollment key never enters
@@ -352,8 +396,11 @@ namespace RemoteInput
                 StandardErrorEncoding = Encoding.UTF8,
             };
             options.EnvironmentVariables.Remove(EnrollmentVariable);
+            options.EnvironmentVariables.Remove(GameVariable);
             if (remote)
                 options.EnvironmentVariables[EnrollmentVariable] = enrollment.Text.Trim();
+            if (administrator && !demo.Checked && game.TextLength != 0)
+                options.EnvironmentVariables[GameVariable] = game.Text;
 
             var child = new Process { StartInfo = options };
             child.OutputDataReceived += delegate(object sender, DataReceivedEventArgs e)
@@ -384,6 +431,7 @@ namespace RemoteInput
             finally
             {
                 options.EnvironmentVariables.Remove(EnrollmentVariable);
+                options.EnvironmentVariables.Remove(GameVariable);
                 enrollment.Clear();
             }
 
@@ -662,6 +710,8 @@ namespace RemoteInput
             elevate.Enabled = idle && !administrator;
             lanMode.Enabled = remoteMode.Enabled = addresses.Enabled = port.Enabled =
                 relay.Enabled = enrollment.Enabled = refresh.Enabled = demo.Enabled = idle;
+            audio.Enabled = idle;
+            privacy.Enabled = chooseGame.Enabled = clearGame.Enabled = idle && !demo.Checked;
             copyCode.Enabled = !stopping && pairCode.TextLength != 0;
             copyUrl.Enabled = !stopping && pageUrl.TextLength != 0;
             open.Enabled = copyUrl.Enabled && !administrator;

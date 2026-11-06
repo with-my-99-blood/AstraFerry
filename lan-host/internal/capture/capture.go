@@ -26,6 +26,7 @@ type Config struct {
 	Width       int
 	BitrateKbps int
 	TestPattern bool
+	OnFrame     func()
 }
 
 // Prepare validates video options and resolves FFmpeg at host startup.
@@ -111,7 +112,11 @@ func AddTrack(pc *webrtc.PeerConnection, config Config) (func(context.Context) e
 				}
 				firstFrame = false
 				lastFrame = now
-				return track.WriteSample(media.Sample{Data: frame, Duration: duration})
+				err := track.WriteSample(media.Sample{Data: frame, Duration: duration})
+				if err == nil && config.OnFrame != nil {
+					config.OnFrame()
+				}
+				return err
 			})
 		})
 	}, nil

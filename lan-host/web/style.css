@@ -337,6 +337,37 @@ body[data-state="connected"] .pairing { display: none; }
   content: "";
 }
 
+.aim-reticle {
+  display: none;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 26px;
+  height: 26px;
+  transform: translate(-50%, -50%);
+  border: 1px solid #ffca70b3;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #141614c4;
+  pointer-events: none;
+}
+
+.aim-reticle::before, .aim-reticle::after {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  background: var(--accent-high);
+  content: "";
+}
+
+.aim-reticle::before { width: 12px; height: 1px; }
+.aim-reticle::after { width: 1px; height: 12px; }
+
+#screen-input[data-mode="look"][data-enabled="true"] .aim-reticle { display: block; }
+#screen-input[data-mode="look"][data-enabled="true"] ~ .video-empty { pointer-events: none; }
+#screen-input[data-mode="look"][data-enabled="true"] ~ .video-empty button { pointer-events: auto; }
+#console[data-direct-aim="true"] #look-zone { display: none; }
+#console[data-direct-aim="true"] .aiming { align-content: end; grid-template-rows: auto; }
+
 .video-empty {
   z-index: 2;
   display: grid;
@@ -373,6 +404,27 @@ body[data-state="connected"] .pairing { display: none; }
 }
 
 #console[data-immersive="true"] .input-paused-note { top: 62px; }
+
+.session-feature-menu {
+  position: absolute;
+  z-index: 5;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  gap: 6px;
+  width: min(232px, calc(100% - 20px));
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  box-shadow: 0 4px 20px #0008;
+}
+
+#console[data-immersive="true"] .session-feature-menu { top: 54px; }
+.session-feature-header { display: flex; align-items: center; justify-content: space-between; }
+.session-feature-menu .quiet { min-height: 34px; }
+.session-feature-menu p { font-size: 12px; color: var(--muted); }
+.session-feature-menu p:empty { display: none; }
 
 .frame-marks { z-index: 3; pointer-events: none; }
 .frame-marks i {
@@ -825,6 +877,8 @@ body[data-state="connected"] .pairing { display: none; }
 
 @media (max-width: 365px) {
   #console[data-immersive="true"] #video-mode-status { display: none; }
+  #console[data-immersive="true"] .screen-bar .panel-title { display: none; }
+  #console[data-immersive="true"] .screen-tools { margin-inline-start: auto; }
   #console[data-immersive="true"] .keyboard-panel .section-index { display: none; }
 }
 

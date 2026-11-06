@@ -113,9 +113,7 @@ func runRemote(ctx context.Context, cfg config, address string) error {
 			return errors.New("input release uncertain; restart host before pairing again")
 		}
 		var invite invitation
-		status, err := broker.post(ctx, "register", enrollment, map[string]bool{
-			"video": cfg.video, "dryRun": cfg.dryRun, "testPattern": cfg.capture.TestPattern,
-		}, &invite)
+		status, err := broker.post(ctx, "register", enrollment, cfg.hostInfo(), &invite)
 		if err == nil && status == http.StatusUnauthorized {
 			return errors.New("rendezvous rejected the host key")
 		}
@@ -167,7 +165,7 @@ func (h *hostService) serveRemoteOffer(ctx context.Context, broker brokerClient,
 	reject := func() {
 		_, _ = broker.post(ctx, "answer", hostToken, map[string]string{"error": "failed"}, nil)
 	}
-	if !validOffer(&pending.Offer, h.cfg.video) {
+	if !validOffer(&pending.Offer, h.cfg.video, h.cfg.audio != nil) {
 		reject()
 		return errors.New("rendezvous provided an invalid offer")
 	}

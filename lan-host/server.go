@@ -38,9 +38,7 @@ func (h *hostService) handler(assets fs.FS) http.Handler {
 	mux.HandleFunc("POST /api/offer", h.offer)
 	mux.HandleFunc("GET /api/info", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]bool{
-			"video": h.cfg.video, "dryRun": h.cfg.dryRun, "testPattern": h.cfg.capture.TestPattern,
-		})
+		_ = json.NewEncoder(w).Encode(h.cfg.hostInfo())
 	})
 	mux.Handle("GET /", http.FileServerFS(assets))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -60,6 +58,13 @@ func (h *hostService) handler(assets fs.FS) http.Handler {
 		}
 		mux.ServeHTTP(w, r)
 	})
+}
+
+func (cfg config) hostInfo() map[string]bool {
+	return map[string]bool{
+		"video": cfg.video, "dryRun": cfg.dryRun, "testPattern": cfg.capture.TestPattern,
+		"game": cfg.game != nil, "audio": cfg.audio != nil, "privacy": cfg.privacyHelper != "",
+	}
 }
 
 func (h *hostService) acceptsAuthority(host string) bool {
@@ -134,7 +139,7 @@ func (h *hostService) offer(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	if err := decoder.Decode(new(any)); err != io.EOF || !validOffer(&offer, h.cfg.video) {
+	if err := decoder.Decode(new(any)); err != io.EOF || !validOffer(&offer, h.cfg.video, h.cfg.audio != nil) {
 		http.Error(w, "invalid WebRTC offer", http.StatusBadRequest)
 		return
 	}
@@ -167,7 +172,7 @@ func (h *hostService) offer(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func validOffer(offer *webrtc.SessionDescription, videoRequired bool) bool {
+func validOffer(offer *webrtc.SessionDescription, videoRequired, audioRequired bool) bool {
 	if offer.Type != webrtc.SDPTypeOffer || len(offer.SDP) == 0 || len(offer.SDP) > 80<<10 {
 		return false
 	}
@@ -175,7 +180,7 @@ func validOffer(offer *webrtc.SessionDescription, videoRequired bool) bool {
 	if err != nil {
 		return false
 	}
-	var applications, videos int
+	var applications, videos, audios int
 	for _, media := range parsed.MediaDescriptions {
 		switch media.MediaName.Media {
 		case "application":
@@ -183,8 +188,12 @@ func validOffer(offer *webrtc.SessionDescription, videoRequired bool) bool {
 			if media.MediaName.Port.Value == 0 {
 				return false
 			}
-		case "video":
-			videos++
+		case "video", "audio":
+			if media.MediaName.Media == "video" {
+				videos++
+			} else {
+				audios++
+			}
 			if _, receiveOnly := media.Attribute("recvonly"); !receiveOnly || media.MediaName.Port.Value == 0 {
 				return false
 			}
@@ -192,7 +201,8 @@ func validOffer(offer *webrtc.SessionDescription, videoRequired bool) bool {
 			return false
 		}
 	}
-	return applications == 1 && videos <= 1 && (!videoRequired || videos == 1)
+	return applications == 1 && videos <= 1 && audios <= 1 &&
+		(!videoRequired || videos == 1) && (!audioRequired || audios == 1)
 }
 
 type peerRoute struct {
@@ -249,7 +259,15 @@ func (h *hostService) answerOffer(
 		return nil, http.StatusBadRequest, err
 	}
 	if h.cfg.video {
-		session.video, err = capture.AddTrack(peer, h.cfg.capture)
+		cfg := h.cfg.capture
+		cfg.OnFrame = func() { session.lastVideoFrame.Store(int64(time.Since(session.created))) }
+		session.video, err = capture.AddTrack(peer, cfg)
+		if err != nil {
+			return nil, http.StatusInternalServerError, err
+		}
+	}
+	if h.cfg.audio != nil {
+		session.audio, err = h.cfg.audio.AddTrack(peer)
 		if err != nil {
 			return nil, http.StatusInternalServerError, err
 		}

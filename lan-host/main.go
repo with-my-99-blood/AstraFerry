@@ -19,18 +19,22 @@ import (
 	"path/filepath"
 	"time"
 
+	"remoteinput/lan-host/internal/audio"
 	"remoteinput/lan-host/internal/capture"
 	"remoteinput/lan-host/web"
 )
 
 type config struct {
-	listen  string
-	bridge  string
-	dryRun  bool
-	video   bool
-	tlsCert string
-	tlsKey  string
-	capture capture.Config
+	listen        string
+	bridge        string
+	dryRun        bool
+	video         bool
+	tlsCert       string
+	tlsKey        string
+	capture       capture.Config
+	game          *localGame
+	audio         *audio.Config
+	privacyHelper string
 }
 
 func main() {
@@ -42,13 +46,19 @@ func main() {
 
 func run() error {
 	var cfg config
-	var noVideo, stopOnStdin bool
+	var noVideo, stopOnStdin, audioOn, privacyOn bool
 	var relayURL string
+	var gamePath string
+	var audioDevice string
 	flag.StringVar(&cfg.listen, "listen", "127.0.0.1:8765", "bind to a private IPv4 address and port")
 	flag.StringVar(&cfg.bridge, "bridge", "", "path to remote-input-bridge.exe (default: next to host)")
 	flag.BoolVar(&cfg.dryRun, "dry-run", false, "process inputs without sending them to Windows")
 	flag.BoolVar(&noVideo, "no-video", false, "run without desktop capture")
 	flag.StringVar(&relayURL, "relay", "", "pair through this HTTPS rendezvous service instead of the LAN listener")
+	flag.StringVar(&gamePath, "game", os.Getenv("REMOTE_INPUT_GAME"), "locally authorized game executable (requires an already elevated host)")
+	flag.BoolVar(&audioOn, "audio", false, "send Windows output audio to the paired controller")
+	flag.StringVar(&audioDevice, "audio-device", "", "capture this Windows playback endpoint ID instead of the default")
+	flag.BoolVar(&privacyOn, "privacy", false, "allow the paired controller to enable local screen privacy")
 	flag.BoolVar(&stopOnStdin, "stop-on-stdin", false, "shut down when a supervising launcher closes stdin")
 	flag.StringVar(&cfg.tlsCert, "tls-cert", "", "HTTPS certificate PEM")
 	flag.StringVar(&cfg.tlsKey, "tls-key", "", "HTTPS private key PEM")
@@ -83,15 +93,38 @@ func run() error {
 		return err
 	}
 	cfg.bridge = bridge
-	if cfg.video {
-		if cfg.capture.FFmpeg == "" {
-			if companion, err := exec.LookPath(filepath.Join(hostDirectory, "ffmpeg.exe")); err == nil {
-				cfg.capture.FFmpeg = companion
-			}
+	// Keep the selected executable out of child process environments.
+	_ = os.Unsetenv("REMOTE_INPUT_GAME")
+	if gamePath != "" && !cfg.dryRun {
+		cfg.game, err = prepareGame(gamePath)
+		if err != nil {
+			return err
 		}
+	}
+	if (cfg.video || audioOn) && cfg.capture.FFmpeg == "" {
+		if companion, err := exec.LookPath(filepath.Join(hostDirectory, "ffmpeg.exe")); err == nil {
+			cfg.capture.FFmpeg = companion
+		}
+	}
+	if cfg.video {
 		cfg.capture, err = cfg.capture.Prepare()
 		if err != nil {
 			return err
+		}
+	}
+	if audioOn && (!cfg.dryRun || cfg.capture.TestPattern) {
+		configuration, err := (audio.Config{
+			FFmpeg: cfg.capture.FFmpeg, DeviceID: audioDevice, TestPattern: cfg.capture.TestPattern,
+		}).Prepare()
+		if err != nil {
+			return err
+		}
+		cfg.audio = &configuration
+	}
+	if privacyOn && cfg.video && !cfg.dryRun && !cfg.capture.TestPattern {
+		cfg.privacyHelper, err = exec.LookPath(filepath.Join(hostDirectory, "remote-input-privacy.exe"))
+		if err != nil {
+			return fmt.Errorf("privacy helper not found: %w", err)
 		}
 	}
 
