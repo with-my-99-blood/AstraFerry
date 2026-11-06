@@ -4,12 +4,11 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/tls"
-	"embed"
 	"encoding/base64"
 	"errors"
 	"flag"
 	"fmt"
-	"io/fs"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -21,10 +20,8 @@ import (
 	"time"
 
 	"remoteinput/lan-host/internal/capture"
+	"remoteinput/lan-host/web"
 )
-
-//go:embed web
-var embedded embed.FS
 
 type config struct {
 	listen  string
@@ -45,11 +42,14 @@ func main() {
 
 func run() error {
 	var cfg config
-	var noVideo bool
+	var noVideo, stopOnStdin bool
+	var relayURL string
 	flag.StringVar(&cfg.listen, "listen", "127.0.0.1:8765", "bind to a private IPv4 address and port")
 	flag.StringVar(&cfg.bridge, "bridge", "", "path to remote-input-bridge.exe (default: next to host)")
 	flag.BoolVar(&cfg.dryRun, "dry-run", false, "process inputs without sending them to Windows")
 	flag.BoolVar(&noVideo, "no-video", false, "run without desktop capture")
+	flag.StringVar(&relayURL, "relay", "", "pair through this HTTPS rendezvous service instead of the LAN listener")
+	flag.BoolVar(&stopOnStdin, "stop-on-stdin", false, "shut down when a supervising launcher closes stdin")
 	flag.StringVar(&cfg.tlsCert, "tls-cert", "", "HTTPS certificate PEM")
 	flag.StringVar(&cfg.tlsKey, "tls-key", "", "HTTPS private key PEM")
 	flag.StringVar(&cfg.capture.FFmpeg, "ffmpeg", "", "path to FFmpeg (default: next to host, then PATH)")
@@ -95,15 +95,23 @@ func run() error {
 		}
 	}
 
+	lifetime, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer cancel()
+	if stopOnStdin {
+		go func() {
+			_, _ = io.Copy(io.Discard, os.Stdin)
+			cancel()
+		}()
+	}
+	if relayURL != "" {
+		return runRemote(lifetime, cfg, relayURL)
+	}
+
 	pairing := make([]byte, 24)
 	if _, err := rand.Read(pairing); err != nil {
 		return fmt.Errorf("generate pairing token: %w", err)
 	}
 	token := base64.RawURLEncoding.EncodeToString(pairing)
-	assets, err := fs.Sub(embedded, "web")
-	if err != nil {
-		return err
-	}
 	scheme := "http"
 	var tlsConfig *tls.Config
 	if cfg.tlsCert != "" {
@@ -121,14 +129,12 @@ func run() error {
 	}
 	defer listener.Close()
 
-	lifetime, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer cancel()
 	service := &hostService{
 		cfg: cfg, bindIP: addr.Addr(), authority: listener.Addr().String(),
 		scheme: scheme, token: token, lifetime: lifetime,
 	}
 	httpServer := &http.Server{
-		Handler: service.handler(assets), TLSConfig: tlsConfig,
+		Handler: service.handler(web.Assets), TLSConfig: tlsConfig,
 		ReadTimeout: 5 * time.Second, WriteTimeout: 14 * time.Second,
 		IdleTimeout: 20 * time.Second, MaxHeaderBytes: 8 << 10,
 	}

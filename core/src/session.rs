@@ -1,4 +1,4 @@
-use crate::{KeyCode, Lane, MouseButton, Packet, ProtocolError};
+use crate::{KeyCode, Lane, MouseButton, Packet, ProtocolError, TextPayload};
 use std::fmt;
 
 /// Backend for one interactive desktop. An error from a key or button operation
@@ -7,6 +7,8 @@ pub trait InputInjector {
     type Error;
 
     fn key(&mut self, code: KeyCode, down: bool) -> Result<(), Self::Error>;
+    /// Inject committed text without changing any tracked physical key state.
+    fn text(&mut self, text: TextPayload) -> Result<(), Self::Error>;
     fn button(&mut self, button: MouseButton, down: bool) -> Result<(), Self::Error>;
     fn move_relative(&mut self, dx: i32, dy: i32) -> Result<(), Self::Error>;
     fn position_absolute(&mut self, x: u16, y: u16) -> Result<(), Self::Error>;
@@ -206,6 +208,11 @@ impl<I: InputInjector> InputSession<I> {
             _ if self.epoch == 0 => Err(SessionError::AwaitingReset),
             Packet::Key { code, down } => {
                 self.transition(Held::Key(code), down, |injector| injector.key(code, down))
+            }
+            Packet::Text { text } => {
+                let result = self.injector.text(text);
+                self.check_injection(result)?;
+                Ok(Outcome::Applied)
             }
             Packet::Button { button, down } => {
                 self.transition(Held::Button(button), down, |injector| {

@@ -9,8 +9,9 @@ const videoEmpty = $("video-empty");
 const videoStatus = $("video-status");
 const videoPlay = $("video-play");
 const pairCode = $("pair-code");
-const keyPanel = $("keyboard-panel");
-const keyToggle = $("keyboard-toggle");
+const textForm = $("text-entry");
+const textDraft = $("text-draft");
+const textStatus = $("text-status");
 const controlLabel = "input-control-v1";
 const motionLabel = "input-motion-v1";
 const maxDelta = 32767;
@@ -65,6 +66,7 @@ let yPending = 0;
 let positionPending;
 let motionFrame = 0;
 let hostInfo = {};
+let composingText = false;
 
 function setStatus(state, message) {
   document.body.dataset.state = state;
@@ -73,6 +75,8 @@ function setStatus(state, message) {
   $("disconnect").disabled = state !== "connecting" && state !== "connected";
   pairCode.disabled = $("connect").disabled;
   $("pointer-lock").disabled = !active();
+  $("text-toggle").disabled = !active();
+  $("text-send").disabled = !active();
   updateScreen();
 }
 
@@ -151,16 +155,18 @@ function active() {
   return session?.ready === true && !session.transportInterrupted;
 }
 
+function keyPacket(code, down) {
+  const key = keyBytes.get(code);
+  const bytes = frame(2, 3 + key.length);
+  bytes[2] = Number(down);
+  bytes.set(key, 3);
+  return bytes;
+}
+
 function sendTransition(identity, down, point) {
   if (!active()) return false;
   const id = identity.slice(2);
-  if (identity.startsWith("k:")) {
-    const key = keyBytes.get(id);
-    const bytes = frame(2, 3 + key.length);
-    bytes[2] = Number(down);
-    bytes.set(key, 3);
-    return sendControl(session, bytes);
-  }
+  if (identity.startsWith("k:")) return sendControl(session, keyPacket(id, down));
   if (point) {
     const s = session;
     const seq = takeSequence(s);
@@ -297,17 +303,20 @@ function closeSession(s, message, state = "idle") {
   clearTimeout(s.videoTimer);
   clearInterval(s.heartbeat);
   s.abort.abort();
-  s.pc.close();
+  s.pc?.close();
   clearLocalInput();
+  hideTextEntry(true);
   if ([look, screenInput].includes(document.pointerLockElement)) document.exitPointerLock();
   video.srcObject = null;
   showVideoPlaceholder(hostInfo.video === false ? "主机已关闭视频，键鼠仍可用" : "等待主机画面");
+  updateVideoMode(hostInfo);
   setStatus(state, message);
 }
 
 function loseConnection(s, message, retryable = true) {
   if (session !== s) return;
-  const retry = retryable && (s.everReady || s.attempt > 0) && s.attempt < 3 && !document.hidden;
+  const retry = !s.rendezvous && retryable && (s.everReady || s.attempt > 0) && s.attempt < 3 && !document.hidden;
+  if (s.rendezvous && s.everReady) message = "连接已断开，请用主机上的新配对码连接。";
   closeSession(s, message, "error");
   if (!retry) return;
   const attempt = s.attempt + 1;
@@ -324,6 +333,11 @@ function showVideoPlaceholder(message, canPlay = false) {
   videoEmpty.hidden = false;
 }
 
+function updateVideoMode(info) {
+  $("video-mode-status").textContent = info.video === false ? "无画面" :
+    info.testPattern ? "彩色测试图" : info.video ? "实时桌面" : "等待画面";
+}
+
 function playVideo(s) {
   if (session !== s || !video.srcObject) return;
   video.play().catch(() => {
@@ -331,10 +345,10 @@ function playVideo(s) {
   });
 }
 
-function waitForCandidates(pc, signal) {
+function waitForCandidates(pc, signal, timeout) {
   if (pc.iceGatheringState === "complete") return Promise.resolve();
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => finish(new Error("收集连接地址超时。")), 8000);
+    const timer = setTimeout(() => finish(new Error("收集连接地址超时。")), timeout);
     const check = () => {
       if (pc.iceGatheringState === "complete") finish();
     };
@@ -353,24 +367,79 @@ function waitForCandidates(pc, signal) {
   });
 }
 
+async function claimInvite(s) {
+  const response = await fetch("/api/relay/claim", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({invite: s.token}),
+    cache: "no-store",
+    signal: s.abort.signal,
+  });
+  if (response.status === 429) throw new Error("配对尝试过于频繁，请稍后再试。");
+  if ([400, 401, 404, 409, 410].includes(response.status)) {
+    throw new Error("配对码无效、已使用或过期，请查看主机上的新码。");
+  }
+  if (!response.ok) throw new Error("配对服务暂不可用。");
+  return response.json();
+}
+
 async function connect(token, attempt = 0) {
   if (session) return;
   if (!window.RTCPeerConnection) {
     setStatus("error", "当前浏览器不支持 WebRTC。");
     return;
   }
-  const pc = new RTCPeerConnection({iceServers: []});
+  const rendezvous = hostInfo.rendezvous === true;
   const s = {
-    pc, token, attempt, abort: new AbortController(), epoch: 0, seq: 0,
+    token, attempt, rendezvous, abort: new AbortController(), epoch: 0, seq: 0,
     ready: false, everReady: false, transportInterrupted: false,
-    control: pc.createDataChannel(controlLabel, {ordered: true}),
-    motion: pc.createDataChannel(motionLabel, {ordered: false, maxRetransmits: 0}),
     pongAt: performance.now(), tickAt: 0, resetAt: 0, resetSentAt: 0,
   };
   session = s;
   setStatus("connecting", attempt ? "正在重连 " + attempt + "/3" : "正在与 Windows 主机建立连接…");
-  s.connectTimer = setTimeout(() => loseConnection(s, "连接超时，请确认两台设备在同一网络。"), 15000);
+  s.connectTimer = setTimeout(() => loseConnection(s, rendezvous ?
+    "连接超时，请检查主机和配对服务。" : "连接超时，请确认两台设备在同一网络。"), rendezvous ? 48000 : 15000);
 
+  try {
+    const claim = rendezvous ? await claimInvite(s) : null;
+    if (session !== s) return;
+    s.hostInfo = claim || hostInfo;
+    if (claim) {
+      pairCode.value = "";
+      s.token = "";
+    }
+    updateVideoMode(s.hostInfo);
+    if (s.hostInfo.video === false) showVideoPlaceholder("主机已关闭视频，键鼠仍可用");
+    const pc = s.pc = new RTCPeerConnection({iceServers: claim?.iceServers || []});
+    s.control = pc.createDataChannel(controlLabel, {ordered: true});
+    s.motion = pc.createDataChannel(motionLabel, {ordered: false, maxRetransmits: 0});
+    listenForPeer(s);
+    pc.addTransceiver("video", {direction: "recvonly"});
+    await pc.setLocalDescription(await pc.createOffer());
+    await waitForCandidates(pc, s.abort.signal, rendezvous ? 14000 : 8000);
+    const response = await fetch(rendezvous ? "/api/relay/offer" : "/api/offer", {
+      method: "POST",
+      headers: {"Content-Type": "application/json", Authorization: "Bearer " + (claim?.ticket || token)},
+      body: JSON.stringify(pc.localDescription),
+      cache: "no-store",
+      signal: s.abort.signal,
+    });
+    s.offerStatus = response.status;
+    if (rendezvous && [401, 404, 409, 410].includes(response.status)) {
+      throw new Error("这次配对已失效，请使用主机上的新码。");
+    }
+    if (response.status === 401 || response.status === 403) throw new Error("配对被拒绝。请检查主机地址和配对码。");
+    if (response.status === 409) throw new Error("主机正被另一个会话控制。");
+    if (response.status === 503) throw new Error("主机暂不可用，请查看主机窗口。");
+    if (!response.ok) throw new Error("主机未能建立会话（" + response.status + "）。");
+    await pc.setRemoteDescription(await response.json());
+  } catch (error) {
+    loseConnection(s, error.message || "连接失败。", ![401, 403, 503].includes(s.offerStatus));
+  }
+}
+
+function listenForPeer(s) {
+  const pc = s.pc;
   pc.addEventListener("track", ({track}) => {
     if (session !== s) return;
     video.srcObject = new MediaStream([track]);
@@ -428,7 +497,7 @@ async function connect(token, attempt = 0) {
       clearTimeout(s.connectTimer);
       pairCode.value = "";
       readyStatus(s);
-      if (hostInfo.video !== false && !videoAvailable()) {
+      if (s.hostInfo.video !== false && !videoAvailable()) {
         clearTimeout(s.videoTimer);
         s.videoTimer = setTimeout(() => {
           if (session === s && !videoAvailable()) {
@@ -439,26 +508,6 @@ async function connect(token, attempt = 0) {
     }
   });
 
-  try {
-    pc.addTransceiver("video", {direction: "recvonly"});
-    await pc.setLocalDescription(await pc.createOffer());
-    await waitForCandidates(pc, s.abort.signal);
-    const response = await fetch("/api/offer", {
-      method: "POST",
-      headers: {"Content-Type": "application/json", Authorization: "Bearer " + token},
-      body: JSON.stringify(pc.localDescription),
-      cache: "no-store",
-      signal: s.abort.signal,
-    });
-    s.offerStatus = response.status;
-    if (response.status === 401 || response.status === 403) throw new Error("配对被拒绝。请检查主机地址和配对码。");
-    if (response.status === 409) throw new Error("主机正被另一个会话控制。");
-    if (response.status === 503) throw new Error("主机暂不可用，请查看主机终端。");
-    if (!response.ok) throw new Error("主机未能建立会话（" + response.status + "）。");
-    await pc.setRemoteDescription(await response.json());
-  } catch (error) {
-    loseConnection(s, error.message || "连接失败。", ![401, 403, 503].includes(s.offerStatus));
-  }
 }
 
 function heartbeat(s) {
@@ -484,28 +533,38 @@ function heartbeat(s) {
 
 function readyStatus(s) {
   if (s.transportInterrupted) setStatus("connected", "网络波动 · 等待恢复控制");
-  else setStatus("connected", hostInfo.dryRun ? "已连接 · 演练模式" : "已连接 · 键鼠可用");
+  else setStatus("connected", s.hostInfo.dryRun ? "已连接 · 演练模式" : "已连接 · 键鼠可用");
 }
 
-for (const row of keyboardRows) {
-  const group = document.createElement("div");
-  group.className = "keyboard-row";
-  for (const code of row) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "key";
-    button.dataset.key = code;
-    button.textContent = keyNames[code] ?? code.replace(/^(Key|Digit)/, "").replace(/^Numpad/, "小键 ");
-    if (/^(Shift|Control|Alt|Meta)(Left|Right)$/.test(code)) {
-      button.classList.add("modifier");
-      button.dataset.sticky = "true";
-      button.setAttribute("aria-pressed", "false");
-    }
-    if (code === "Space" || code === "Backspace") button.classList.add("wide");
-    group.append(button);
+function createKeyButton(code) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "key";
+  button.dataset.key = code;
+  button.textContent = keyNames[code] ?? code.replace(/^(Key|Digit)/, "").replace(/^Numpad/, "小键 ");
+  if (/^(Shift|Control|Alt|Meta)(Left|Right)$/.test(code)) {
+    button.classList.add("modifier");
+    button.dataset.sticky = "true";
+    button.setAttribute("aria-pressed", "false");
   }
-  $("keyboard-keys").append(group);
+  if (code === "Space" || code === "Backspace") button.classList.add("wide");
+  return button;
 }
+
+function appendKeyboardRows(container, rows) {
+  for (const row of rows) {
+    const group = document.createElement("div");
+    group.className = "keyboard-row";
+    for (const code of row) group.append(createKeyButton(code));
+    container.append(group);
+  }
+}
+
+appendKeyboardRows($("compact-keys"), [
+  ["Escape", "Tab", "Backspace", "Enter", "ControlLeft", "ShiftLeft", "AltLeft", "MetaLeft"],
+  ["F1", "F2", "F3", "F4"],
+]);
+appendKeyboardRows($("keyboard-keys"), keyboardRows);
 shortcutKeys.forEach(([label, ...codes]) => {
   const button = document.createElement("button");
   button.type = "button";
@@ -514,11 +573,15 @@ shortcutKeys.forEach(([label, ...codes]) => {
   $("shortcuts").append(button);
 });
 
-$("pair-form").addEventListener("submit", (event) => {
+$("pair-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const token = pairCode.value.trim();
-  if (!/^[A-Za-z0-9_-]{32}$/.test(token)) {
-    setStatus("error", "请粘贴主机窗口显示的 32 位配对码。");
+  await infoReady;
+  if (session || reconnectTimer) return;
+  const rendezvous = hostInfo.rendezvous === true;
+  const token = rendezvous ? pairCode.value.toUpperCase().replace(/[\s-]/g, "") : pairCode.value.trim();
+  const valid = rendezvous ? /^[A-Z0-9]{12}$/.test(token) : /^[A-Za-z0-9_-]{32}$/.test(token);
+  if (!valid) {
+    setStatus("error", rendezvous ? "请输入主机上的 12 位一次性配对码。" : "请粘贴主机窗口显示的 32 位配对码。");
     return;
   }
   connect(token).catch(() => setStatus("error", "无法初始化 WebRTC 连接。"));
@@ -532,7 +595,7 @@ $("disconnect").addEventListener("click", () => {
     return;
   }
   try {
-    if (s.control.readyState === "open") s.control.send("bye");
+    if (s.control?.readyState === "open") s.control.send("bye");
   } catch {
     // Closing the peer also tells the host to release held input.
   }
@@ -557,13 +620,92 @@ video.addEventListener("error", () => {
   updateScreen();
 });
 videoPlay.addEventListener("click", () => playVideo(session));
-keyToggle.addEventListener("click", () => {
-  keyPanel.hidden = !keyPanel.hidden;
-  keyToggle.setAttribute("aria-expanded", String(!keyPanel.hidden));
-  if (!keyPanel.hidden) keyPanel.scrollIntoView({block: "nearest"});
-});
 $("sensitivity").addEventListener("input", (event) => {
   $("sensitivity-value").textContent = event.target.valueAsNumber.toFixed(2) + "×";
+});
+
+function hideTextEntry(discard = false) {
+  composingText = false;
+  if (discard) textDraft.value = "";
+  textDraft.blur();
+  textForm.hidden = true;
+  $("text-toggle").setAttribute("aria-expanded", "false");
+  textStatus.textContent = "";
+}
+
+function encodeDraft(value) {
+  if (value.length > 160) throw new Error("内容较长，请分段发送。");
+  const packets = [];
+  let text = [];
+  function flush() {
+    if (!text.length) return;
+    const bytes = frame(8, 2 + text.length);
+    bytes.set(text, 2);
+    packets.push(bytes);
+    text = [];
+  }
+  for (const character of value.replace(/\r\n?/g, "\n")) {
+    if (character === "\n" || character === "\t") {
+      flush();
+      const code = character === "\n" ? "Enter" : "Tab";
+      packets.push(keyPacket(code, true), keyPacket(code, false));
+    } else {
+      const codepoint = character.codePointAt(0);
+      if (codepoint < 32 || (codepoint >= 127 && codepoint <= 159)) {
+        throw new Error("文字中有无法发送的控制字符。");
+      }
+      const bytes = encoder.encode(character);
+      if (text.length + bytes.length > 16) flush();
+      text.push(...bytes);
+    }
+  }
+  flush();
+  if (packets.length > 32) throw new Error("内容较长，请分段发送。");
+  return packets;
+}
+
+$("text-toggle").addEventListener("click", () => {
+  if (!active()) return;
+  if (locked) document.exitPointerLock();
+  if (owners.size || lookContact || screenContact) resetInput(session);
+  $("keyboard-close").click();
+  textForm.hidden = false;
+  $("text-toggle").setAttribute("aria-expanded", "true");
+  textStatus.textContent = "";
+  textDraft.focus();
+});
+$("text-close").addEventListener("click", () => hideTextEntry());
+textDraft.addEventListener("compositionstart", () => { composingText = true; });
+textDraft.addEventListener("compositionend", () => { composingText = false; });
+textDraft.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.isComposing) {
+    event.preventDefault();
+    textForm.requestSubmit();
+  }
+});
+textForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!active()) return;
+  if (composingText) {
+    textStatus.textContent = "请先选定输入法里的文字。";
+    return;
+  }
+  if (owners.size) {
+    resetInput(session);
+    textStatus.textContent = "已请求释放按键，请再点一次发送。";
+    return;
+  }
+  let packets;
+  try { packets = encodeDraft(textDraft.value); }
+  catch (error) {
+    textStatus.textContent = error.message;
+    return;
+  }
+  if (!packets.length) return;
+  const s = session;
+  for (const packet of packets) if (!sendControl(s, packet)) return;
+  textDraft.value = "";
+  textStatus.textContent = "已发送";
 });
 
 document.addEventListener("pointerdown", (event) => {
@@ -772,7 +914,7 @@ for (const surface of [look, screenInput]) {
 }
 
 document.addEventListener("keydown", (event) => {
-  if (!active() || !keyBytes.has(event.code)) return;
+  if (!active() || !keyBytes.has(event.code) || event.isComposing || event.target === textDraft) return;
   if (locked && event.code === "Escape") return;
   if (!locked && event.target.closest?.("input, textarea, select, button, [contenteditable]")) return;
   event.preventDefault();
@@ -798,13 +940,23 @@ window.addEventListener("pagehide", () => {
   if (session) closeSession(session, "已离开控制页面。");
 });
 setStatus("idle", "等待配对");
-fetch("/api/info", {cache: "no-store"})
+const infoReady = fetch("/api/info", {cache: "no-store"})
   .then((response) => response.ok ? response.json() : {})
   .then((info) => {
     hostInfo = info;
-    $("video-mode-status").textContent = info.video === false ? "无画面" :
-      info.testPattern ? "彩色测试图" : info.video ? "实时桌面" : "等待画面";
+    updateVideoMode(info);
+    if (info.rendezvous) $("pair-help").textContent = "输入 Windows 主机显示的一次性配对码。";
     if (info.video === false) showVideoPlaceholder("主机已关闭视频，键鼠仍可用");
     if (session?.ready) readyStatus(session);
   })
   .catch(() => {});
+
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  const install = $("install-app");
+  install.hidden = false;
+  install.onclick = async () => {
+    install.hidden = true;
+    await event.prompt();
+  };
+});

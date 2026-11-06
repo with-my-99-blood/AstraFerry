@@ -4,6 +4,7 @@ use std::{error::Error, fmt, str};
 
 pub const PROTOCOL_VERSION: u8 = 1;
 pub const MAX_PACKET_LEN: usize = 18;
+pub const MAX_TEXT_LEN: usize = MAX_PACKET_LEN - 2;
 pub const MAX_DELTA: i32 = 32_767;
 
 const MAX_KEY_CODE_LEN: usize = 14;
@@ -14,6 +15,7 @@ const MOVE: u8 = 4;
 const WHEEL: u8 = 5;
 const POSITION: u8 = 6;
 const POINTER_BUTTON: u8 = 7;
+const TEXT: u8 = 8;
 
 macro_rules! key_codes {
     ($($code:ident),+ $(,)?) => {
@@ -196,10 +198,50 @@ impl MouseButton {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Lane {
-    /// Reliable and ordered. Carries held state transitions, wheel and resets.
+    /// Reliable and ordered. Carries held state transitions, wheel, text and resets.
     Control,
     /// Unordered with no retransmissions. Carries transient pointer motion.
     Motion,
+}
+
+/// A bounded chunk of committed UTF-8 text. Control characters are sent as
+/// physical key events instead.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub struct TextPayload {
+    bytes: [u8; MAX_TEXT_LEN],
+    len: u8,
+}
+
+impl TextPayload {
+    pub fn new(text: &str) -> Result<Self, ProtocolError> {
+        if !(1..=MAX_TEXT_LEN).contains(&text.len()) {
+            return Err(ProtocolError::InvalidLength {
+                opcode: TEXT,
+                length: text.len().saturating_add(2),
+            });
+        }
+        if text.chars().any(char::is_control) {
+            return Err(ProtocolError::TextControlCharacter);
+        }
+        let mut bytes = [0; MAX_TEXT_LEN];
+        bytes[..text.len()].copy_from_slice(text.as_bytes());
+        Ok(Self {
+            bytes,
+            len: text.len() as u8,
+        })
+    }
+
+    pub fn as_str(&self) -> &str {
+        str::from_utf8(&self.bytes[..usize::from(self.len)]).expect("validated UTF-8 text payload")
+    }
+}
+
+impl fmt::Debug for TextPayload {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TextPayload")
+            .field("byte_len", &self.len)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -243,6 +285,10 @@ pub enum Packet {
         button: MouseButton,
         down: bool,
     },
+    /// Text already committed by the controller's system keyboard or IME.
+    Text {
+        text: TextPayload,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -256,6 +302,8 @@ pub enum ProtocolError {
     UnknownKeyCode,
     UnknownMouseButton(u8),
     DeltaOutOfRange { dx: i32, dy: i32 },
+    InvalidTextUtf8,
+    TextControlCharacter,
 }
 
 impl fmt::Display for ProtocolError {
@@ -277,6 +325,8 @@ impl fmt::Display for ProtocolError {
             Self::DeltaOutOfRange { dx, dy } => {
                 write!(f, "input delta ({dx}, {dy}) exceeds ±{MAX_DELTA}")
             }
+            Self::InvalidTextUtf8 => f.write_str("invalid UTF-8 text payload"),
+            Self::TextControlCharacter => f.write_str("control character in text payload"),
         }
     }
 }
@@ -346,6 +396,10 @@ impl Packet {
                 bytes.push(POINTER_BUTTON);
                 write_position(&mut bytes, epoch, seq, x, y);
                 bytes.extend_from_slice(&[button.as_dom_button(), u8::from(down)]);
+            }
+            Self::Text { text } => {
+                bytes.push(TEXT);
+                bytes.extend_from_slice(text.as_str().as_bytes());
             }
         }
         Ok(bytes)
@@ -436,6 +490,12 @@ impl Packet {
                     down: decode_state(*state)?,
                 }
             }
+            TEXT => {
+                let text = str::from_utf8(body).map_err(|_| ProtocolError::InvalidTextUtf8)?;
+                Self::Text {
+                    text: TextPayload::new(text)?,
+                }
+            }
             other => return Err(ProtocolError::UnknownOpcode(other)),
         };
         packet.validate()?;
@@ -485,7 +545,7 @@ mod tests {
 
     #[test]
     fn wire_fixtures_match_both_directions_and_lanes() {
-        let fixtures: [(Packet, Lane, &[u8]); 7] = [
+        let fixtures: [(Packet, Lane, &[u8]); 8] = [
             (
                 Packet::Reset { epoch: 0x0102_0304 },
                 Lane::Control,
@@ -546,11 +606,48 @@ mod tests {
                 Lane::Control,
                 &[1, 7, 7, 0, 0, 0, 4, 1, 0, 0, 0, 0, 0x78, 0x56, 2, 1],
             ),
+            (
+                Packet::Text {
+                    text: TextPayload::new("中🙂").unwrap(),
+                },
+                Lane::Control,
+                b"\x01\x08\xe4\xb8\xad\xf0\x9f\x99\x82",
+            ),
         ];
         for (packet, lane, bytes) in fixtures {
             assert_eq!(packet.encode().unwrap().as_slice(), bytes);
             assert_eq!(Packet::decode(bytes), Ok(packet));
             assert_eq!(packet.lane(), lane);
+        }
+    }
+
+    #[test]
+    fn text_requires_bounded_valid_utf8_without_control_characters() {
+        use ProtocolError::*;
+        let full = Packet::Text {
+            text: TextPayload::new("🙂🙂🙂🙂").unwrap(),
+        };
+        assert_eq!(full.encode().unwrap().len(), MAX_PACKET_LEN);
+        assert_eq!(Packet::decode(&full.encode().unwrap()), Ok(full));
+        assert_eq!(
+            TextPayload::new("🙂🙂🙂🙂!"),
+            Err(InvalidLength {
+                opcode: TEXT,
+                length: 19,
+            })
+        );
+        assert_eq!(
+            Packet::decode(&[1, TEXT]),
+            Err(InvalidLength {
+                opcode: TEXT,
+                length: 2,
+            })
+        );
+        assert_eq!(Packet::decode(&[1, TEXT, 0xf0, 0x9f]), Err(InvalidTextUtf8));
+        for payload in ["\0", "\n", "\t", "\u{007f}", "\u{0085}"] {
+            let mut frame = vec![1, TEXT];
+            frame.extend_from_slice(payload.as_bytes());
+            assert_eq!(Packet::decode(&frame), Err(TextControlCharacter));
         }
     }
 

@@ -33,7 +33,7 @@ body {
 
 h1, h2, p { margin: 0; }
 
-button, input, output { font: inherit; }
+button, input, output, textarea { font: inherit; }
 
 button {
   cursor: pointer;
@@ -234,7 +234,7 @@ body[data-state="connected"] .pairing { display: none; }
 .screen-tools {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 #video-mode-status { white-space: nowrap; }
@@ -266,6 +266,21 @@ body[data-state="connected"] .pairing { display: none; }
   color: var(--accent-high);
   background: #342a1a;
 }
+
+.screen-action {
+  min-width: 38px;
+  min-height: 38px;
+  padding-inline: 7px;
+}
+
+.screen-action[aria-pressed="true"],
+.screen-action[aria-expanded="true"] {
+  border-color: #73582e;
+  color: var(--accent-high);
+  background: #342a1a;
+}
+
+.immersive-action, .fullscreen-exit { display: none; }
 
 .viewport {
   position: relative;
@@ -477,31 +492,67 @@ body[data-state="connected"] .pairing { display: none; }
 
 #sensitivity-value { color: var(--accent-high); font-family: var(--mono); text-align: center; }
 
-.keyboard-panel { margin-top: 13px; }
+.keyboard-panel, .text-entry { margin-top: 13px; }
 
-.keyboard-keys, .keyboard-row, .keyboard-group, .shortcuts {
+.keyboard-actions, .keyboard-keys, .keyboard-row, .keyboard-group, .compact-keys, .shortcuts {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
 }
 
-.keyboard-keys { padding: 10px; }
+.keyboard-actions { justify-content: flex-end; }
+.keyboard-actions button { min-height: 38px; }
+.keyboard-actions .text-action { color: var(--accent-high); }
+.keyboard-scroll { display: none; }
+
+.keyboard-body, .text-body {
+  min-height: 0;
+  padding: 8px 10px 9px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.keyboard-body { scrollbar-width: thin; }
 .keyboard-row { flex-basis: 100%; }
 .keyboard-group { flex-basis: 100%; padding-block: 4px; }
 
-#keyboard-keys button { min-width: 44px; padding-inline: 7px; }
+#keyboard-keys button, #compact-keys button { min-width: 42px; padding-inline: 7px; }
+#compact-keys .key { min-height: 42px; font-size: 12px; }
 #keyboard-keys .wide { min-width: 72px; }
-#keyboard-keys .modifier { color: #f2d29c; }
-#keyboard-keys .modifier[aria-pressed="true"], #keyboard-keys .modifier.held { color: #221904; }
+#keyboard-keys .modifier, #compact-keys .modifier { color: #f2d29c; }
+#keyboard-keys .modifier[aria-pressed="true"], #keyboard-keys .modifier.held,
+#compact-keys .modifier[aria-pressed="true"], #compact-keys .modifier.held { color: #221904; }
 
-.shortcuts { padding: 10px 10px 0; }
-.shortcuts button { padding-inline: 10px; }
+.shortcuts { margin-top: 7px; }
+.shortcuts button { min-height: 38px; padding-inline: 9px; }
+
+.keyboard-note {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+#text-draft {
+  display: block;
+  width: 100%;
+  min-height: 42px;
+  padding: 7px 9px;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--ink);
+  background: #121511;
+  font-size: 16px;
+}
+
+#text-status:empty { display: none; }
 
 .footer {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 6px;
+  align-items: center;
   padding: 12px 1px 0;
   color: var(--muted);
   font-size: 11px;
@@ -526,6 +577,9 @@ body[data-state="connected"] .pairing { display: none; }
   .masthead { gap: 8px; }
   .session { gap: 5px; }
   .key.modifier { font-size: 10px; }
+  .screen-bar .section-index { display: none; }
+  .screen-bar { padding-inline: 8px; }
+  .screen-tools { gap: 4px; }
 }
 
 @media (min-width: 620px) {
@@ -547,6 +601,7 @@ body[data-state="connected"] .pairing { display: none; }
   .viewport { max-height: calc(100svh - 110px); }
   .panel-bar { min-height: 38px; }
   .screen-bar { padding-block: 1px; }
+  .screen-action { min-height: 32px; }
   .screen-modes button { min-height: 30px; }
   .keyboard-toggle { min-height: 34px; }
   .control-hint { min-height: 28px; padding-block: 5px; }
@@ -564,6 +619,9 @@ body[data-state="connected"] .pairing { display: none; }
     grid-column: 2;
     grid-row: 1 / 4;
   }
+
+  body[data-state="connected"] .screen-bar .section-index { display: none; }
+  body[data-state="connected"] .screen-bar { padding-inline: 7px; }
 
   body[data-state="connected"] .controls,
   body[data-state="connected"] .control-surface { display: contents; }
@@ -608,6 +666,152 @@ body[data-state="connected"] .pairing { display: none; }
   .panel-bar { padding-inline: 14px; }
   .control-surface { --control-height: 54px; --control-gap: 7px; gap: 12px; padding: 0 13px 13px; }
   .control-hint, .control-settings { padding-inline: 13px; }
+}
+
+.immersive-view { overflow: hidden; }
+
+#console[data-immersive="true"] {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: #0d0f0c;
+}
+
+#console[data-immersive="true"] .workspace {
+  position: absolute;
+  inset: var(--view-top, 0px) 0 var(--view-bottom, 0px);
+  display: block;
+}
+
+#console[data-immersive="true"] .masthead,
+#console[data-immersive="true"] .pairing,
+#console[data-immersive="true"] .footer,
+#console[data-immersive="true"] .screen-bar .panel-title,
+#console[data-immersive="true"] .controls,
+#console[data-immersive="true"] .fullscreen-enter {
+  display: none;
+}
+
+#console[data-immersive="true"] .screen {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+}
+
+#console[data-immersive="true"] .viewport {
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  aspect-ratio: auto;
+}
+
+#console[data-immersive="true"] .screen-bar {
+  position: absolute;
+  z-index: 5;
+  top: max(7px, env(safe-area-inset-top));
+  right: max(7px, env(safe-area-inset-right));
+  min-height: 0;
+  padding: 3px;
+  border: 1px solid #4b5147;
+  border-radius: 7px;
+  background: #181c17;
+}
+
+#console[data-immersive="true"] .screen-tools { gap: 4px; }
+#console[data-immersive="true"] #video-mode-status { padding-inline: 4px; }
+#console[data-immersive="true"] .immersive-action { display: inline-flex; }
+#console[data-immersive="true"] .fullscreen-exit { display: block; }
+#console[data-immersive="true"] .screen-action { min-height: 36px; }
+#console[data-immersive="true"] .screen-modes button { min-height: 30px; }
+
+#console[data-immersive="true"][data-game-controls="true"] .controls {
+  position: absolute;
+  z-index: 4;
+  inset-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
+  bottom: max(8px, env(safe-area-inset-bottom));
+  display: block;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+}
+
+#console[data-immersive="true"] .controls .panel-bar,
+#console[data-immersive="true"] .control-hint,
+#console[data-immersive="true"] .control-settings {
+  display: none;
+}
+
+#console[data-immersive="true"] .control-surface {
+  --control-height: 42px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, min(32vw, 10rem)));
+  justify-content: space-between;
+  padding: 0;
+}
+
+#console[data-immersive="true"] .movement,
+#console[data-immersive="true"] .aiming {
+  grid-area: auto;
+  pointer-events: auto;
+}
+
+#console[data-immersive="true"] .keyboard-panel,
+#console[data-immersive="true"] .text-entry {
+  position: absolute;
+  z-index: 6;
+  right: max(8px, env(safe-area-inset-right));
+  bottom: calc(var(--view-bottom, 0px) + max(8px, env(safe-area-inset-bottom)));
+  display: flex;
+  flex-direction: column;
+  width: min(calc(100% - max(8px, env(safe-area-inset-left)) - max(8px, env(safe-area-inset-right))), 45rem);
+  max-height: min(58vh, calc(var(--view-height, 100vh) - 62px));
+  margin: 0;
+  box-shadow: 0 6px 32px #000a;
+}
+
+#console[data-immersive="true"] .text-entry {
+  z-index: 7;
+  right: auto;
+  left: 50%;
+  width: min(calc(100% - max(8px, env(safe-area-inset-left)) - max(8px, env(safe-area-inset-right))), 32rem);
+  transform: translateX(-50%);
+}
+
+#console[data-immersive="true"] .keyboard-scroll { display: flex; gap: 2px; }
+#console[data-immersive="true"] .keyboard-scroll button { min-width: 28px; padding-inline: 5px; }
+#console[data-immersive="true"] .keyboard-panel .panel-bar,
+#console[data-immersive="true"] .text-entry .panel-bar { flex: none; }
+
+@media (min-width: 620px) and (orientation: landscape) {
+  #console[data-immersive="true"][data-game-controls="true"] .keyboard-panel {
+    right: auto;
+    left: 50%;
+    width: min(calc(100% - 2 * min(32vw, 10rem) - 32px), 45rem);
+    transform: translateX(-50%);
+  }
+
+  #console[data-immersive="true"][data-game-controls="true"] .shortcuts button {
+    padding-inline: 7px;
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 570px) {
+  #console[data-immersive="true"] .immersive-action span { display: none; }
+}
+
+@media (max-width: 365px) {
+  #console[data-immersive="true"] #video-mode-status { display: none; }
+  #console[data-immersive="true"] .keyboard-panel .section-index { display: none; }
+}
+
+@media (pointer: coarse) {
+  #console[data-immersive="true"] #fullscreen-pointer-lock { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -311,6 +311,7 @@ func (s *controllerSession) nextFrame(bridgeDone <-chan struct{}) (inputFrame, b
 func (s *controllerSession) watchHeartbeat() {
 	tick := time.NewTicker(250 * time.Millisecond)
 	defer tick.Stop()
+	waitingSince := time.Now()
 	for {
 		select {
 		case <-s.ctx.Done():
@@ -322,7 +323,7 @@ func (s *controllerSession) watchHeartbeat() {
 				return
 			}
 			if !s.live.Load() {
-				if elapsed > 15*time.Second {
+				if now.Sub(waitingSince) > 15*time.Second {
 					s.stop("controller did not initialize input")
 					return
 				}

@@ -153,7 +153,7 @@ func (h *hostService) offer(w http.ResponseWriter, r *http.Request) {
 			session.finish()
 		}
 	}()
-	answer, status, err := h.answerOffer(r.Context(), session, offer, remoteIP)
+	answer, status, err := h.answerOffer(r.Context(), session, offer, peerRoute{lanIP: remoteIP})
 	if err != nil {
 		log.Printf("cannot create WebRTC answer: %v", err)
 		http.Error(w, "could not establish session", status)
@@ -195,19 +195,41 @@ func validOffer(offer *webrtc.SessionDescription, videoRequired bool) bool {
 	return applications == 1 && videos <= 1 && (!videoRequired || videos == 1)
 }
 
+type peerRoute struct {
+	lanIP      netip.Addr
+	remote     bool
+	localRelay bool
+	iceServers []webrtc.ICEServer
+}
+
 func (h *hostService) answerOffer(
-	request context.Context, session *controllerSession, offer webrtc.SessionDescription, remoteIP netip.Addr,
+	request context.Context, session *controllerSession, offer webrtc.SessionDescription, route peerRoute,
 ) (*webrtc.SessionDescription, int, error) {
 	engine := webrtc.SettingEngine{}
 	engine.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4})
-	engine.SetIncludeLoopbackCandidate(h.bindIP.IsLoopback())
-	engine.SetIPFilter(func(ip net.IP) bool { return ip.Equal(h.bindIP.AsSlice()) })
-	if !h.bindIP.IsLoopback() {
-		engine.SetRemoteIPFilter(func(ip net.IP) bool { return ip.Equal(remoteIP.AsSlice()) })
+	if route.remote {
+		engine.SetIncludeLoopbackCandidate(route.localRelay)
+		engine.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4, webrtc.NetworkTypeUDP6})
+		if !route.localRelay {
+			engine.SetRemoteIPFilter(func(ip net.IP) bool {
+				addr, ok := netip.AddrFromSlice(ip)
+				addr = addr.Unmap()
+				return ok && addr.IsGlobalUnicast() && !addr.IsPrivate() &&
+					!netip.MustParsePrefix("100.64.0.0/10").Contains(addr)
+			})
+		}
+	} else {
+		engine.SetIncludeLoopbackCandidate(h.bindIP.IsLoopback())
+		engine.SetIPFilter(func(ip net.IP) bool { return ip.Equal(h.bindIP.AsSlice()) })
+		if !h.bindIP.IsLoopback() {
+			engine.SetRemoteIPFilter(func(ip net.IP) bool { return ip.Equal(route.lanIP.AsSlice()) })
+		}
 	}
 	engine.SetSCTPMaxMessageSize(256)
 	engine.SetSCTPMaxReceiveBufferSize(64 << 10)
-	peer, err := webrtc.NewAPI(webrtc.WithSettingEngine(engine)).NewPeerConnection(webrtc.Configuration{})
+	peer, err := webrtc.NewAPI(webrtc.WithSettingEngine(engine)).NewPeerConnection(webrtc.Configuration{
+		ICEServers: route.iceServers,
+	})
 	if err != nil {
 		return nil, http.StatusInternalServerError, err
 	}
@@ -240,7 +262,11 @@ func (h *hostService) answerOffer(
 	if err := peer.SetLocalDescription(answer); err != nil {
 		return nil, http.StatusInternalServerError, err
 	}
-	timer := time.NewTimer(8 * time.Second)
+	wait := 8 * time.Second
+	if route.remote {
+		wait = 12 * time.Second
+	}
+	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	select {
 	case <-gathered:

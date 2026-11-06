@@ -2,12 +2,13 @@ use std::mem::size_of;
 
 #[cfg(windows)]
 use remote_input_core::InputInjector;
-use remote_input_core::{KeyCode, MouseButton};
+use remote_input_core::{KeyCode, MouseButton, TextPayload};
 
 const INPUT_MOUSE: u32 = 0;
 const INPUT_KEYBOARD: u32 = 1;
 const KEYEVENTF_EXTENDEDKEY: u32 = 0x0001;
 const KEYEVENTF_KEYUP: u32 = 0x0002;
+const KEYEVENTF_UNICODE: u32 = 0x0004;
 const KEYEVENTF_SCANCODE: u32 = 0x0008;
 const VK_PAUSE: u16 = 0x13;
 
@@ -90,7 +91,6 @@ extern "system" {
     fn set_last_error(code: u32);
 }
 
-#[cfg(windows)]
 /// Synthetic input could not be fully inserted into the Windows input stream.
 #[derive(Debug)]
 pub struct SendInputError {
@@ -99,7 +99,6 @@ pub struct SendInputError {
     pub os_error: Option<std::io::Error>,
 }
 
-#[cfg(windows)]
 impl std::fmt::Display for SendInputError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
@@ -114,7 +113,6 @@ impl std::fmt::Display for SendInputError {
     }
 }
 
-#[cfg(windows)]
 impl std::error::Error for SendInputError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         self.os_error.as_ref().map(|error| error as _)
@@ -140,6 +138,10 @@ impl InputInjector for SendInputInjector {
 
     fn key(&mut self, code: KeyCode, down: bool) -> Result<(), Self::Error> {
         submit(&mut [key_event(code, down)])
+    }
+
+    fn text(&mut self, text: TextPayload) -> Result<(), Self::Error> {
+        submit_text(text, submit)
     }
 
     fn button(&mut self, button: MouseButton, down: bool) -> Result<(), Self::Error> {
@@ -181,7 +183,7 @@ impl InputInjector for SendInputInjector {
 
 #[cfg(windows)]
 fn submit(inputs: &mut [Input]) -> Result<(), SendInputError> {
-    // Every caller submits one or two inputs.
+    // The largest batch is two events per UTF-16 code unit in a text frame.
     let expected = inputs.len() as u32;
     // SAFETY: the structures are repr(C) Win32 INPUTs, with union fields
     // initialized according to kind. The array lives through the synchronous
@@ -202,6 +204,38 @@ fn submit(inputs: &mut [Input]) -> Result<(), SendInputError> {
     })
 }
 
+fn submit_text(
+    text: TextPayload,
+    mut send: impl FnMut(&mut [Input]) -> Result<(), SendInputError>,
+) -> Result<(), SendInputError> {
+    let mut inputs: Vec<_> = text
+        .as_str()
+        .encode_utf16()
+        .flat_map(|unit| [unicode_event(unit, true), unicode_event(unit, false)])
+        .collect();
+    if let Err(error) = send(&mut inputs) {
+        // SendInput inserts events serially. An odd partial count means one
+        // code unit was pressed but its release was not inserted.
+        if error.inserted % 2 == 1 {
+            if let Some(unit) = text
+                .as_str()
+                .encode_utf16()
+                .nth(error.inserted as usize / 2)
+            {
+                let _ = send(&mut [unicode_event(unit, false)]);
+            }
+        }
+        return Err(error);
+    }
+    Ok(())
+}
+
+fn unicode_event(unit: u16, down: bool) -> Input {
+    let release = if down { 0 } else { KEYEVENTF_KEYUP };
+    // KEYEVENTF_UNICODE requires wVk=0 and uses one UTF-16 code unit in wScan.
+    keyboard_event(0, unit, KEYEVENTF_UNICODE | release)
+}
+
 fn key_event(code: KeyCode, down: bool) -> Input {
     let release = if down { 0 } else { KEYEVENTF_KEYUP };
     let (vk, scan, flags) = match scan_code(code) {
@@ -220,6 +254,10 @@ fn key_event(code: KeyCode, down: bool) -> Input {
         // (which only indicates E0). Request the logical key instead.
         None => (VK_PAUSE, 0, release),
     };
+    keyboard_event(vk, scan, flags)
+}
+
+fn keyboard_event(vk: u16, scan: u16, flags: u32) -> Input {
     Input {
         kind: INPUT_KEYBOARD,
         data: InputData {
@@ -429,6 +467,59 @@ mod tests {
         assert_eq!(input.kind, INPUT_MOUSE);
         // SAFETY: these INPUTs are constructed by mouse_event using this field.
         unsafe { input.data.mouse }
+    }
+
+    fn keyboard_fields(inputs: &[Input]) -> Vec<(u16, u16, u32)> {
+        inputs
+            .iter()
+            .map(|input| {
+                assert_eq!(input.kind, INPUT_KEYBOARD);
+                // SAFETY: submit_text only builds keyboard input.
+                let key = unsafe { input.data.keyboard };
+                (key.vk, key.scan, key.flags)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn committed_text_batches_unicode_down_and_up_for_each_utf16_unit() {
+        let mut calls = Vec::new();
+        submit_text(TextPayload::new("中🙂").unwrap(), |inputs| {
+            calls.push(keyboard_fields(inputs));
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(
+            calls,
+            [vec![
+                (0, 0x4E2D, 0x04),
+                (0, 0x4E2D, 0x06),
+                (0, 0xD83D, 0x04),
+                (0, 0xD83D, 0x06),
+                (0, 0xDE42, 0x04),
+                (0, 0xDE42, 0x06),
+            ]]
+        );
+    }
+
+    #[test]
+    fn partial_unicode_injection_releases_the_last_down_and_reports_failure() {
+        let mut calls = Vec::new();
+        let error = submit_text(TextPayload::new("中🙂").unwrap(), |inputs| {
+            calls.push(keyboard_fields(inputs));
+            if calls.len() == 1 {
+                return Err(SendInputError {
+                    expected: 6,
+                    inserted: 3,
+                    os_error: None,
+                });
+            }
+            Ok(())
+        })
+        .unwrap_err();
+        assert_eq!((error.expected, error.inserted), (6, 3));
+        assert_eq!(calls.len(), 2);
+        assert_eq!(calls[1], [(0, 0xD83D, 0x06)]);
     }
 
     #[test]

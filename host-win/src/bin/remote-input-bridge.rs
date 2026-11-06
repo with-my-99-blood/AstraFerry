@@ -1,7 +1,8 @@
 //! Private stdio link from the LAN host to the Windows input session.
 
 use remote_input_core::{
-    InputInjector, InputSession, KeyCode, Lane, MouseButton, Outcome, SessionError, MAX_PACKET_LEN,
+    InputInjector, InputSession, KeyCode, Lane, MouseButton, Outcome, SessionError, TextPayload,
+    MAX_PACKET_LEN,
 };
 use std::{
     convert::Infallible,
@@ -118,6 +119,11 @@ impl InputInjector for TraceInjector {
 
     fn key(&mut self, code: KeyCode, down: bool) -> Result<(), Self::Error> {
         eprintln!("dry-run key {} {down}", code.as_dom_code());
+        Ok(())
+    }
+
+    fn text(&mut self, text: TextPayload) -> Result<(), Self::Error> {
+        eprintln!("dry-run text {:?}", text.as_str());
         Ok(())
     }
 

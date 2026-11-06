@@ -1,10 +1,12 @@
 use remote_input_core::{
     InputInjector, InputSession, KeyCode, Lane, MouseButton, Outcome, Packet, SessionError,
+    TextPayload,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Event {
     Key(KeyCode, bool),
+    Text(TextPayload),
     Button(MouseButton, bool),
     Move(i32, i32),
     Position(u16, u16),
@@ -35,6 +37,10 @@ impl InputInjector for Recorder {
 
     fn key(&mut self, code: KeyCode, down: bool) -> Result<(), Self::Error> {
         self.record(Event::Key(code, down))
+    }
+
+    fn text(&mut self, text: TextPayload) -> Result<(), Self::Error> {
+        self.record(Event::Text(text))
     }
 
     fn button(&mut self, button: MouseButton, down: bool) -> Result<(), Self::Error> {
@@ -84,6 +90,38 @@ fn start(injector: Recorder) -> InputSession<Recorder> {
     let mut session = InputSession::new(injector);
     apply(&mut session, Packet::Reset { epoch: 1 });
     session
+}
+
+#[test]
+fn committed_text_repeats_and_preserves_held_key_state() {
+    let text = TextPayload::new("你好🙂").unwrap();
+    let packet = Packet::Text { text };
+    let mut session = InputSession::new(Recorder::default());
+    assert_eq!(
+        session.handle(Lane::Control, packet),
+        Err(SessionError::AwaitingReset)
+    );
+    apply(&mut session, Packet::Reset { epoch: 1 });
+    assert!(matches!(
+        session.handle(Lane::Motion, packet),
+        Err(SessionError::WrongLane {
+            expected: Lane::Control,
+            actual: Lane::Motion,
+        })
+    ));
+    apply(&mut session, key(KeyCode::KeyW, true));
+    assert_eq!(apply(&mut session, packet), Outcome::Applied);
+    assert_eq!(apply(&mut session, packet), Outcome::Applied);
+    session.disconnect().unwrap();
+    assert_eq!(
+        session.injector().attempts,
+        [
+            Event::Key(KeyCode::KeyW, true),
+            Event::Text(text),
+            Event::Text(text),
+            Event::Key(KeyCode::KeyW, false),
+        ]
+    );
 }
 
 #[test]

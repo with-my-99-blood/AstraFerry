@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "远程互联",
+  "short_name": "远程互联",
+  "description": "在手机上查看和控制已授权的 Windows 电脑",
+  "lang": "zh-CN",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#141614",
+  "theme_color": "#141614",
+  "icons": [
+    {"src": "/icons/remote-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "/icons/remote-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}

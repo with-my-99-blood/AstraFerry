@@ -6,7 +6,7 @@
 
 | 标签（接入约定） | WebRTC 参数 | 数据 |
 | --- | --- | --- |
-| `input-control-v1` | `ordered: true`，保留默认可靠传输 | Reset、按键、鼠标按钮、滚轮、带坐标的鼠标按钮 |
+| `input-control-v1` | `ordered: true`，保留默认可靠传输 | Reset、按键、鼠标按钮、滚轮、带坐标的鼠标按钮、已提交文字 |
 | `input-motion-v1` | `ordered: false, maxRetransmits: 0` | 相对位移、绝对位置 |
 
 按键抬起或鼠标按钮释放丢失会导致状态卡住，因此它们与按下一样走可靠通道。丢掉单条移动消息只损失这条消息对应的位移。主机把两条通道的回调汇入同一会话，保留控制通道顺序；两条通道间没有到达顺序保证。主机接入时应限制输入频率、使用有界队列，并避免移动消息积压阻塞控制事件。
@@ -24,9 +24,11 @@
 | `0x05` Wheel | `dx: i32`、`dy: i32` | 10 |
 | `0x06` Position | `epoch: u32`、`seq: u32`、`x: u16`、`y: u16` | 14 |
 | `0x07` PointerButton | `epoch: u32`、`seq: u32`、`x: u16`、`y: u16`、`button: u8`、`down: u8` | 16 |
+| `0x08` Text | 1–16 字节合法 UTF-8（直到消息末尾） | 3–18 |
 
 - `down` 为 `1` 表示按下，为 `0` 表示抬起。鼠标按钮编号为 0 左键、1 中键、2 右键、3 后退、4 前进。
-- 按键以 [KeyboardEvent.code](https://www.w3.org/TR/uievents-code/) 表示，例如 `KeyW`、`F1`、`ShiftLeft`、`NumpadEnter`。核心只接受 [v1 键表](../core/src/protocol.rs)中的键名，区分大小写，不包含空格或终止符。它表示物理位置，最终字符取决于主机键盘布局。本版不传 Unicode 文本、IME 状态或显式连发；重复的按下和未持有键的抬起会被忽略。
+- 按键以 [KeyboardEvent.code](https://www.w3.org/TR/uievents-code/) 表示，例如 `KeyW`、`F1`、`ShiftLeft`、`NumpadEnter`。核心只接受 [v1 键表](../core/src/protocol.rs)中的键名，区分大小写，不包含空格或终止符。物理键的字符取决于主机键盘布局。重复的按下和未持有键的抬起会被忽略。
+- Text 只承载系统键盘或输入法已提交的文字。按 Unicode 标量边界拆包，拒绝 C0 和 C1 控制字符。回车和制表符走 Key 包。Windows 用 `KEYEVENTF_UNICODE` 注入 UTF-16 单元，游戏和快捷键仍走物理键位。
 - Move 每轴范围为 `-32767..=32767`，正方向为向右、向下。单位是送给主机的相对运动计数，不是绝对屏幕坐标。客户端对手势换算、灵敏度和小数残差进行处理。
 - Position 与 PointerButton 使用 `0..=65535` 的归一化坐标，映射到 Windows 整个虚拟桌面的左上角至右下角。客户端按视频实际显示区域换算，排除等比缩放产生的留黑区域。PointerButton 将定位与按下或释放作为一次可靠操作提交，避免点击被并发移动改变位置。
 - Wheel 每轴范围同上，正方向为向右、向上；120 单位是一格。浏览器需按 `deltaMode` 换算并反转垂直方向，触控端可直接合成滚轮单位。
