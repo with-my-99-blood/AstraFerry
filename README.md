@@ -42,9 +42,9 @@
 
 ## 声音和隐私屏
 
-- 在电脑启动器勾选 **同传电脑声音**。配对后手机会播放主机声音。如果浏览器拦截自动播放，点画面栏 **⋯ → 开启手机声音**。程序采集 Windows 输出而非麦克风，声音与画面在同一 WebRTC 会话播放。
+- 在电脑启动器勾选 **同传电脑声音**。配对后手机会播放主机声音。如果浏览器拦截自动播放，点画面栏 **⋯ → 开启手机声音**。程序采集 Windows 输出而非麦克风。声音与画面使用同一 WebRTC 连接中的独立媒体流、同步分组和播放器；游戏画面优先显示，不等待音频缓冲，声音可能有少量时间差。
 - 电脑启动器勾选 **允许手机静音电脑扬声器**，手机可在 **⋯ → 静音电脑扬声器** 切换。此开关独立于手机声音：只静音 Windows 默认播放设备，不改变音量和默认设备；关闭选项、正常断线或退出主机时恢复原来的静音状态。电脑原本已静音时，恢复后仍保持静音。手动在电脑取消静音优先于远程开关。命令行授权参数为 `--allow-speaker-mute`。
-- 环回采集默认位于设备音量/静音之前，通常可让手机继续听见电脑声音。[Microsoft 环回采集位置说明](https://learn.microsoft.com/en-us/windows/win32/api/audioclient/ne-audioclient-audclnt_streamoptions) 独占模式、特殊驱动、输出到非默认设备的应用可能需要单独设置。采集其他设备可用 `--audio --audio-device <设备 ID>`；静音开关仍作用于默认播放设备。播放设备故障或强制结束进程可能阻止自动恢复，此时在 Windows 声音设置检查静音状态。
+- Windows 11 等 build 20348 及以后版本默认使用独立的进程音频混音采集，避免设备驱动在扬声器静音时同时清空手机声音。主机启动的游戏也在采集范围内。启用声音同传和电脑静音时，必须先有独立声音数据；采集故障或暂停会恢复电脑声音。旧系统或指定 `--audio-device` 的端点采集不能保证这一点，会拒绝同时授权静音。[Microsoft 应用音频采集](https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/) 静音仍只作用于默认播放设备；播放设备故障或强制结束进程可能阻止自动恢复，此时在 Windows 声音设置检查静音状态。
 - 在电脑启动器勾选 **允许开启隐私屏**，配对后从手机 **⋯ → 开启电脑隐私屏** 操作。主机先确认当前采集能排除遮罩，再让本机显示器变黑。手机可关闭，电脑上的物理 **Esc** 也可退出。断线、主机退出、进入安全桌面或采集故障会撤掉遮罩。Windows 或当前采集方式不支持时会拒绝开启。[Microsoft 窗口采集排除](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity)
 
 ## 跨网连接
@@ -76,4 +76,4 @@
 
 当前视频使用软件 VP8，默认最高约 1280×720、30 FPS、1800 kb/s，参数可用 `--width`、`--fps`、`--bitrate` 调整。建议用窗口化或无边框模式试游戏。独占全屏采集和目标游戏对 `SendInput` 的支持需分别验证。局域网信令默认用 HTTP，可用 `--tls-cert`、`--tls-key` 配置受信任的 HTTPS。每台主机同时接受一个控制端。
 
-接收端会请求尽量少的音画缓冲，浏览器仍按网络状况保留必要缓冲。在 **⋯** 菜单可查看帧率、网络往返与接收缓冲。接收缓冲不等于从电脑到手机的全部画面延迟；它不包含采集、编码、网络单程和屏幕显示时间。[WebRTC 缓冲目标](https://www.w3.org/TR/webrtc/#dom-rtcrtpreceiver-jitterbuffertarget)
+接收端会请求尽量少的缓冲，发送端向支持的浏览器协商视频即时显示请求；旧浏览器仍可接收正常画面。在 **⋯** 菜单可查看帧率、网络往返与接收缓冲，并 **复制连接诊断**。诊断不含配对码、令牌和 IP 地址。接收缓冲不等于从电脑到手机的全部画面延迟；它不包含采集、编码、网络单程和屏幕显示时间。[WebRTC 缓冲目标](https://www.w3.org/TR/webrtc/#dom-rtcrtpreceiver-jitterbuffertarget)、[发送端播放延迟请求](https://webrtc.googlesource.com/src/+/main/docs/native-code/rtp-hdrext/playout-delay)

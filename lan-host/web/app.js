@@ -3,6 +3,7 @@
 const $ = (id) => document.getElementById(id);
 const look = $("look-zone");
 const video = $("video");
+const remoteAudio = $("remote-audio");
 const screenInput = $("screen-input");
 const marker = $("screen-contact");
 const videoEmpty = $("video-empty");
@@ -339,6 +340,10 @@ function closeSession(s, message, state = "idle") {
   if ([look, screenInput].includes(document.pointerLockElement)) document.exitPointerLock();
   video.srcObject = null;
   video.muted = true;
+  remoteAudio.pause();
+  remoteAudio.srcObject = null;
+  remoteAudio.muted = true;
+  $("connection-diagnostics").hidden = true;
   showSessionMenu(false);
   showVideoPlaceholder(hostInfo.video === false ? "主机已关闭视频，键鼠仍可用" : "等待主机画面");
   updateVideoMode(hostInfo);
@@ -435,17 +440,26 @@ function updateVideoMode(info) {
 
 function playVideo(s) {
   if (session !== s || !video.srcObject) return;
+  video.muted = true;
   video.play().catch(() => {
     if (session !== s) return;
-    if (!video.muted) {
-      video.muted = true;
-      s.audioEnabled = false;
-      featureStatus("点「开启手机声音」继续播放声音。");
-      updateSessionTools();
-      playVideo(s);
-    } else if (s.hostInfo.video !== false) {
+    if (s.hostInfo.video !== false) {
       showVideoPlaceholder("浏览器暂停了自动播放", true);
     }
+  });
+}
+
+function playAudio(s) {
+  if (session !== s || !s.audioEnabled || !remoteAudio.srcObject) return;
+  const attempt = s.audioPlayAttempt = (s.audioPlayAttempt || 0) + 1;
+  remoteAudio.muted = false;
+  remoteAudio.play().catch(() => {
+    if (session !== s || !s.audioEnabled || s.audioPlayAttempt !== attempt) return;
+    s.audioEnabled = false;
+    remoteAudio.muted = true;
+    remoteAudio.pause();
+    featureStatus("点「开启手机声音」播放声音，画面可继续操作。");
+    updateSessionTools();
   });
 }
 
@@ -498,14 +512,59 @@ function updateSessionTools() {
 
 $("session-tools").addEventListener("click", () => showSessionMenu($("session-menu").hidden));
 $("session-menu-close").addEventListener("click", () => showSessionMenu(false));
+$("copy-diagnostics").addEventListener("click", async () => {
+  const s = session;
+  if (!s?.pc) return;
+  try {
+    const report = await s.pc.getStats();
+    if (session !== s) return;
+    const rows = Array.from(report.values());
+    const fields = ["kind", "codecId", "framesPerSecond", "frameWidth", "frameHeight", "framesDecoded",
+      "framesDropped", "packetsReceived", "packetsLost", "jitter", "jitterBufferDelay", "jitterBufferEmittedCount",
+      "jitterBufferMinimumDelay", "jitterBufferTargetDelay", "totalDecodeTime", "totalProcessingDelay",
+      "decoderImplementation", "powerEfficientDecoder", "freezeCount"];
+    const incoming = rows.filter(item => item.type === "inbound-rtp").map(item => {
+      const result = Object.fromEntries(fields.filter(key => item[key] !== undefined).map(key => [key, item[key]]));
+      result.codec = report.get(item.codecId)?.mimeType;
+      return result;
+    });
+    const transport = rows.find(item => item.type === "transport" && item.selectedCandidatePairId);
+    const pair = report.get(transport?.selectedCandidatePairId);
+    const diagnostic = JSON.stringify({version: "2026.11.07.3", browser: navigator.userAgent,
+      state: s.pc.connectionState, networkRoundTripMs: Number.isFinite(pair?.currentRoundTripTime) ?
+        Math.round(pair.currentRoundTripTime * 1000) : undefined,
+      immediateVideo: s.pc.currentRemoteDescription?.sdp.includes("www.webrtc.org/experiments/rtp-hdrext/playout-delay"),
+      separateAudio: remoteAudio.srcObject?.getAudioTracks().length === 1 && video.srcObject?.getAudioTracks().length === 0,
+      receivers: s.pc.getReceivers().map(receiver => ({kind: receiver.track.kind, jitterBufferTarget: receiver.jitterBufferTarget,
+        playoutDelayHint: receiver.playoutDelayHint})), incoming}, null, 2);
+    const draft = $("connection-diagnostics");
+    draft.value = diagnostic;
+    try {
+      await navigator.clipboard.writeText(diagnostic);
+      if (session === s) featureStatus("诊断已复制，可直接粘贴分享。");
+    } catch {
+      if (session !== s) return;
+      draft.hidden = false;
+      draft.focus();
+      draft.select();
+      featureStatus("请长按下方诊断信息复制。");
+    }
+  } catch {
+    if (session === s) featureStatus("连接诊断暂不可用，请稍后重试。");
+  }
+});
 $("audio-toggle").addEventListener("click", () => {
   const s = session;
   if (!s?.audioTrack || s.audioUnavailable) return;
   s.audioEnabled = !s.audioEnabled;
-  video.muted = !s.audioEnabled;
+  remoteAudio.muted = !s.audioEnabled;
   featureStatus(s.audioEnabled ? "正在播放主机声音。" : "手机声音已关闭。");
   updateSessionTools();
-  if (s.audioEnabled) playVideo(s);
+  if (s.audioEnabled) playAudio(s);
+  else {
+    s.audioPlayAttempt = (s.audioPlayAttempt || 0) + 1;
+    remoteAudio.pause();
+  }
 });
 $("speaker-mute-toggle").addEventListener("click", () => {
   const s = session;
@@ -653,7 +712,8 @@ async function connect(token, attempt = 0) {
 }
 
 function preferLowLatency(receiver) {
-  // Apply to both tracks: synchronized receivers use the larger target.
+  // Request small buffers on both independent tracks. Sender stream IDs keep
+  // video outside audio's synchronization group, even on older receivers.
   // A target is a request; the browser retains its network safety minimum.
   for (const property of ["jitterBufferTarget", "playoutDelayHint"]) {
     if (receiver && property in receiver) {
@@ -701,17 +761,18 @@ function listenForPeer(s) {
   pc.addEventListener("track", ({track, receiver}) => {
     if (session !== s) return;
     preferLowLatency(receiver);
-    if (!s.media) s.media = new MediaStream();
-    s.media.addTrack(track);
-    if (video.srcObject !== s.media) video.srcObject = s.media;
     if (track.kind === "audio") {
       s.audioTrack = track;
-      video.muted = !s.audioEnabled;
+      s.audioMedia = new MediaStream([track]);
+      remoteAudio.srcObject = s.audioMedia;
       updateSessionTools();
-      playVideo(s);
+      playAudio(s);
       track.addEventListener("ended", () => {
         if (session !== s) return;
-        s.media.removeTrack(track);
+        remoteAudio.pause();
+        remoteAudio.srcObject = null;
+        remoteAudio.muted = true;
+        s.audioPlayAttempt = (s.audioPlayAttempt || 0) + 1;
         s.audioTrack = null;
         featureStatus("主机声音已结束。");
         updateSessionTools();
@@ -719,12 +780,14 @@ function listenForPeer(s) {
       return;
     }
     s.videoTrack = track;
+    s.videoMedia = new MediaStream([track]);
+    video.srcObject = s.videoMedia;
     showVideoPlaceholder("正在接收主机画面…", true);
     playVideo(s);
     track.addEventListener("ended", () => {
       if (session !== s) return;
       if (screenContact || lookContact?.surface === screenInput || document.pointerLockElement === screenInput) resetInput(s);
-      s.media.removeTrack(track);
+      s.videoMedia.removeTrack(track);
       s.videoTrack = null;
       showVideoPlaceholder("主机画面已结束");
       updateScreen();
@@ -800,7 +863,7 @@ function listenForPeer(s) {
     if (response?.type === "speaker-mute") {
       s.speakerMutePending = false;
       s.speakerMuted = response.muted === true;
-      featureStatus(response.state === "unavailable" ?
+      featureStatus(response.reason === "audio-not-ready" ? "声音同传尚未就绪，电脑保持原状。请稍后重试。" : response.state === "unavailable" ?
         (s.speakerMuted ? "恢复电脑声音失败，请在电脑检查播放设备。" : "无法静音，请在电脑检查播放设备。") :
         s.speakerMuted ? "电脑扬声器已静音，手机声音独立控制。断线后恢复原状。" : "电脑声音已恢复原状。");
       updateSessionTools();

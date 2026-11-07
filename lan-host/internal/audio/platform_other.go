@@ -11,6 +11,8 @@ import (
 
 func hideConsole(*exec.Cmd) {}
 
-func openLoopback(context.Context, string) (pcmFormat, io.ReadCloser, error) {
+func independentAvailable() bool { return false }
+
+func openLoopback(context.Context, string, bool) (pcmFormat, io.ReadCloser, error) {
 	return pcmFormat{}, nil, errors.New("system audio loopback requires Windows")
 }

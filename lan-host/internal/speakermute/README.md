@@ -24,10 +24,11 @@ process, unavailable device, or stalled audio service can prevent restoration;
 this package does not provide a separate crash-recovery process or a hard COM
 call deadline.
 
-WASAPI's documented default loopback tap is before endpoint volume/mute, so the
-phone audio should normally continue when the playback endpoint is muted. This
-is not a guarantee for every audio driver. Exclusive-mode output can bypass a
-software endpoint mute on hardware without a hardware mute control.
+Endpoint loopback is not sufficient to preserve phone sound: on the development
+machine it became silent when the endpoint was muted. The host now requires
+live independent process-mix capture whenever audio and speaker mute are used
+together; see [audio capture](../audio/README.md). Exclusive-mode output can
+bypass a software endpoint mute on hardware without a hardware mute control.
 
 References:
 

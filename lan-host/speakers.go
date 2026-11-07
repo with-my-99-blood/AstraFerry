@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"log"
+	"time"
 
 	"remoteinput/lan-host/internal/speakermute"
 )
@@ -12,6 +13,23 @@ type speakerMuteController interface {
 	State() speakermute.State
 	Changes() <-chan speakermute.State
 	Close() error
+}
+
+const independentAudioNotReady = "independent audio is not ready"
+
+func (s *controllerSession) speakerMuteAudioReady() bool {
+	if s.host.cfg.audio == nil {
+		return true
+	}
+	last := s.lastAudioSample.Load()
+	return s.host.cfg.audio.Independent && s.audioAllowed.Load() && last != 0 &&
+		time.Since(s.created)-time.Duration(last) < 2*time.Second
+}
+
+func (s *controllerSession) restoreSpeakersIfAudioStops() {
+	if s.speakerMuted.Load() && !s.speakerMuteAudioReady() {
+		s.requestSpeakerMute(false)
+	}
 }
 
 func (s *controllerSession) requestSpeakerMute(on bool) {
@@ -37,19 +55,25 @@ func (s *controllerSession) requestSpeakerMute(on bool) {
 
 func (s *controllerSession) runSpeakerMute() {
 	s.speakerMuteLoop(func() speakerMuteController { return speakermute.New() }, func(state speakermute.State) {
+		s.speakerMuted.Store(state.Muted)
 		status := "off"
+		reason := ""
 		if state.Muted {
 			status = "on"
 		}
 		if state.Error != "" {
 			status = "unavailable"
+			if state.Error == independentAudioNotReady {
+				reason = "audio-not-ready"
+			}
 			log.Printf("speaker mute: %s", state.Error)
 		}
 		message, _ := json.Marshal(struct {
-			Type  string `json:"type"`
-			State string `json:"state"`
-			Muted bool   `json:"muted"`
-		}{"speaker-mute", status, state.Muted})
+			Type   string `json:"type"`
+			State  string `json:"state"`
+			Muted  bool   `json:"muted"`
+			Reason string `json:"reason,omitempty"`
+		}{"speaker-mute", status, state.Muted, reason})
 		s.sendText(s.channels[controlLane], string(message))
 	})
 }
@@ -71,6 +95,15 @@ func (s *controllerSession) speakerMuteLoop(create func() speakerMuteController,
 		case on := <-s.speakerRequests:
 			if s.ctx.Err() != nil {
 				return
+			}
+			if on && !s.speakerMuteAudioReady() {
+				state := speakermute.State{}
+				if controller != nil {
+					state = controller.State()
+				}
+				state.Error = independentAudioNotReady
+				report(state)
+				continue
 			}
 			if controller == nil {
 				if !on {

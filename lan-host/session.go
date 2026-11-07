@@ -140,6 +140,9 @@ type controllerSession struct {
 	live            atomic.Bool
 	desktopWait     atomic.Bool
 	lastVideoFrame  atomic.Int64
+	lastAudioSample atomic.Int64
+	audioAllowed    atomic.Bool
+	speakerMuted    atomic.Bool
 	privacyMu       sync.Mutex
 	privacyLease    *privacyLease
 	speakerRequests chan bool
@@ -390,8 +393,12 @@ func (s *controllerSession) run() {
 			video.update(s, mediaAllowed && (s.live.Load() || gate.state != desktopAvailable), "video", s.video)
 		}
 		if s.audio != nil {
-			sound.update(s, mediaAllowed && s.live.Load(), "audio", s.audio)
+			wanted := mediaAllowed && s.live.Load()
+			sound.update(s, wanted, "audio", s.audio)
+			s.audioAllowed.Store(wanted && !sound.failed)
 		}
+		// Restore local output if independent phone capture fails or pauses.
+		s.restoreSpeakersIfAudioStops()
 		frame, ok := s.nextFrame(bridge.done, tick.C)
 		if !ok || s.ctx.Err() != nil {
 			return

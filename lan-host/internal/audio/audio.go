@@ -22,11 +22,23 @@ type Config struct {
 	FFmpeg      string
 	DeviceID    string
 	TestPattern bool
+	// RequireIndependent prevents using endpoint loopback, which some drivers
+	// silence together with the local playback device.
+	RequireIndependent bool
+	// Independent is populated by Prepare. Independent capture mixes process
+	// audio before any physical playback endpoint's volume/mute controls.
+	Independent bool
+	OnSample    func()
 }
 
 func (config Config) Prepare() (Config, error) {
 	if !config.TestPattern && runtime.GOOS != "windows" {
 		return Config{}, errors.New("system audio loopback requires Windows")
+	}
+	var err error
+	config.Independent, err = chooseIndependent(config.TestPattern, config.DeviceID, config.RequireIndependent, independentAvailable())
+	if err != nil {
+		return Config{}, err
 	}
 	if config.FFmpeg == "" {
 		config.FFmpeg = "ffmpeg"
@@ -48,7 +60,9 @@ func (config Config) AddTrack(pc *webrtc.PeerConnection) (func(context.Context) 
 	track, err := webrtc.NewTrackLocalStaticSample(webrtc.RTPCodecCapability{
 		MimeType: webrtc.MimeTypeOpus, ClockRate: 48_000, Channels: 2,
 		SDPFmtpLine: "minptime=10;useinbandfec=1;stereo=1;sprop-stereo=1",
-	}, "system-audio", "remote-input")
+		// Separate stream ID also gives this track a separate SDP CNAME and
+		// browser synchronization group. Game video must never wait for audio.
+	}, "system-audio", "remote-audio")
 	if err != nil {
 		return nil, fmt.Errorf("create Opus track: %w", err)
 	}
@@ -85,7 +99,13 @@ func (config Config) AddTrack(pc *webrtc.PeerConnection) (func(context.Context) 
 				}
 				firstSample = false
 				lastSample = now
-				return track.WriteSample(media.Sample{Data: packet, Duration: sampleDuration})
+				if err := track.WriteSample(media.Sample{Data: packet, Duration: sampleDuration}); err != nil {
+					return err
+				}
+				if config.OnSample != nil {
+					config.OnSample()
+				}
+				return nil
 			})
 			if ctx.Err() != nil {
 				return nil
@@ -120,17 +140,19 @@ func (config Config) stream(ctx context.Context, send func([]byte) error) error 
 	args := []string{"-hide_banner", "-loglevel", "warning", "-nostdin"}
 	var input io.ReadCloser
 	if config.TestPattern {
-		args = append(args, "-re", "-f", "lavfi", "-i", "sine=frequency=660:sample_rate=48000")
+		args = append(args, "-re", "-readrate_initial_burst", "0.001", "-f", "lavfi", "-i", "sine=frequency=660:sample_rate=48000")
 	} else {
 		var format pcmFormat
 		var err error
-		format, input, err = openLoopback(encoderCtx, config.DeviceID)
+		format, input, err = openLoopback(encoderCtx, config.DeviceID, config.Independent)
 		if err != nil {
 			return err
 		}
 		defer input.Close()
-		args = append(args, "-probesize", "32", "-f", format.raw,
-			"-ac", strconv.Itoa(format.channels), "-ar", strconv.Itoa(format.rate), "-i", "pipe:0")
+		// PCM format/rate/channels are already known. Avoid AVIO read-ahead
+		// and lengthy stream analysis buffering before low-delay Opus starts.
+		args = append(args, "-probesize", "32", "-analyzeduration", "1", "-fflags", "nobuffer", "-avioflags", "direct", "-f", format.raw,
+			"-ch_layout", strconv.Itoa(format.channels)+"c", "-ar", strconv.Itoa(format.rate), "-i", "pipe:0")
 	}
 	args = append(args, "-vn", "-ac", "2", "-ar", "48000",
 		"-c:a", "libopus", "-application", "lowdelay", "-frame_duration", "20", "-b:a", "80k",

@@ -10,6 +10,39 @@ import (
 	"github.com/pion/webrtc/v4"
 )
 
+func TestMain(m *testing.M) {
+	if RunLoopbackAnchor() {
+		return
+	}
+	os.Exit(m.Run())
+}
+
+func TestIndependentCaptureSelection(t *testing.T) {
+	cases := []struct {
+		name                                   string
+		test                                   bool
+		device                                 string
+		required, available, independent, fail bool
+	}{
+		{name: "supported-default", available: true, independent: true},
+		{name: "supported-required", available: true, required: true, independent: true},
+		{name: "unsupported-endpoint", available: false},
+		{name: "unsupported-required", required: true, fail: true},
+		{name: "explicit-endpoint", device: "endpoint", available: true},
+		{name: "endpoint-cannot-guarantee-mute", device: "endpoint", available: true, required: true, fail: true},
+		{name: "synthetic-only", test: true, available: true},
+		{name: "synthetic-is-not-independent", test: true, available: true, required: true, fail: true},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			independent, err := chooseIndependent(test.test, test.device, test.required, test.available)
+			if (err != nil) != test.fail || independent != test.independent {
+				t.Fatalf("got independent=%v, err=%v", independent, err)
+			}
+		})
+	}
+}
+
 // Exercise FFmpeg, Opus packet framing, negotiation and RTP timestamps over
 // loopback without opening the user's audio endpoint or playing the tone.
 func TestSyntheticOpusTrack(t *testing.T) {
@@ -119,7 +152,7 @@ func TestSyntheticOpusTrack(t *testing.T) {
 		return stamp{}
 	}
 	first, second := nextPacket(), nextPacket()
-	if first.id != "remote-input" || first.mime != webrtc.MimeTypeOpus || first.payload == 0 {
+	if first.id != "remote-audio" || first.mime != webrtc.MimeTypeOpus || first.payload == 0 {
 		t.Fatalf("unexpected audio track: %+v", first)
 	}
 	if second.timestamp-first.timestamp != 960 {

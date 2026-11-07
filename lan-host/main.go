@@ -39,6 +39,9 @@ type config struct {
 }
 
 func main() {
+	if audio.RunLoopbackAnchor() {
+		return
+	}
 	if err := run(); err != nil {
 		log.Print(err)
 		os.Exit(1)
@@ -118,6 +121,7 @@ func run() error {
 	if audioOn && (!cfg.dryRun || cfg.capture.TestPattern) {
 		configuration, err := (audio.Config{
 			FFmpeg: cfg.capture.FFmpeg, DeviceID: audioDevice, TestPattern: cfg.capture.TestPattern,
+			RequireIndependent: cfg.speakerMute,
 		}).Prepare()
 		if err != nil {
 			return err

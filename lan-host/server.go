@@ -238,7 +238,11 @@ func (h *hostService) answerOffer(
 	}
 	engine.SetSCTPMaxMessageSize(256)
 	engine.SetSCTPMaxReceiveBufferSize(64 << 10)
-	peer, err := webrtc.NewAPI(webrtc.WithSettingEngine(engine)).NewPeerConnection(webrtc.Configuration{
+	api, err := lowLatencyAPI(engine)
+	if err != nil {
+		return nil, http.StatusInternalServerError, err
+	}
+	peer, err := api.NewPeerConnection(webrtc.Configuration{
 		ICEServers: route.iceServers,
 	})
 	if err != nil {
@@ -268,7 +272,9 @@ func (h *hostService) answerOffer(
 		}
 	}
 	if h.cfg.audio != nil {
-		session.audio, err = h.cfg.audio.AddTrack(peer)
+		cfg := *h.cfg.audio
+		cfg.OnSample = func() { session.lastAudioSample.Store(int64(time.Since(session.created))) }
+		session.audio, err = cfg.AddTrack(peer)
 		if err != nil {
 			return nil, http.StatusInternalServerError, err
 		}

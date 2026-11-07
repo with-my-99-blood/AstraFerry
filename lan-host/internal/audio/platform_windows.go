@@ -34,6 +34,7 @@ var (
 
 const (
 	coinitApartmentThreaded = 2
+	coinitMultithreaded     = 0
 	clsctxInprocServer      = 1
 	audioClientLoopback     = 0x0002_0000
 	audioBufferSilent       = 0x0000_0002
@@ -85,9 +86,10 @@ type loopback struct {
 	client  *comObject
 	capture *comObject
 	format  pcmFormat
+	event   windows.Handle
 }
 
-func openLoopback(ctx context.Context, id string) (pcmFormat, io.ReadCloser, error) {
+func openLoopback(ctx context.Context, id string, independent bool) (pcmFormat, io.ReadCloser, error) {
 	reader, writer := io.Pipe()
 	type result struct {
 		format pcmFormat
@@ -98,14 +100,30 @@ func openLoopback(ctx context.Context, id string) (pcmFormat, io.ReadCloser, err
 		// COM init, activation, reads and releases all use the same Windows thread.
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
-		status, _, _ := initializeCOM.Call(0, coinitApartmentThreaded)
+		model := uintptr(coinitApartmentThreaded)
+		if independent {
+			model = coinitMultithreaded
+		}
+		status, _, _ := initializeCOM.Call(0, model)
 		if err := checkHRESULT("initialize WASAPI COM", status); err != nil {
 			opened <- result{err: err}
 			_ = writer.CloseWithError(err)
 			return
 		}
 		defer uninitializeCOM.Call()
-		device, err := newLoopback(id)
+		var device loopback
+		var err error
+		if independent {
+			var stop func()
+			var pid uint32
+			pid, stop, err = startLoopbackAnchor(ctx)
+			if err == nil {
+				defer stop()
+				device, err = newProcessLoopback(ctx, pid)
+			}
+		} else {
+			device, err = newLoopback(id)
+		}
 		if err != nil {
 			opened <- result{err: err}
 			_ = writer.CloseWithError(err)
@@ -250,6 +268,9 @@ func (device loopback) close() {
 	device.client.invoke(audioClientStop)
 	device.capture.release()
 	device.client.release()
+	if device.event != 0 {
+		windows.CloseHandle(device.event)
+	}
 }
 
 func (device loopback) read(ctx context.Context, out io.Writer) error {

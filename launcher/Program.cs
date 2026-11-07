@@ -81,7 +81,7 @@ namespace RemoteInput
 
         internal Launcher(string[] args)
         {
-            Text = "远程互联 · Windows 主机";
+            Text = "远程互联 · Windows 主机 · 2026.11.07.3";
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(658, 720);
             MinimumSize = new Size(642, 661);
