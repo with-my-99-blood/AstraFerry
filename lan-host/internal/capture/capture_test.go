@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
+	"io"
 	"net"
 	"os"
 	"testing"
@@ -17,13 +19,86 @@ func TestIVFRejectsOversizedFrame(t *testing.T) {
 	copy(stream[:4], "DKIF")
 	binary.LittleEndian.PutUint16(stream[6:8], 32)
 	copy(stream[8:12], "VP80")
+	binary.LittleEndian.PutUint32(stream[16:20], 30)
+	binary.LittleEndian.PutUint32(stream[20:24], 1)
 	binary.LittleEndian.PutUint32(stream[32:36], maxFrameBytes+1)
-	err := readIVF(context.Background(), bytes.NewReader(stream), func([]byte) error {
+	err := readIVF(context.Background(), bytes.NewReader(stream), func([]byte, time.Duration) error {
 		t.Fatal("oversized frame reached sender")
 		return nil
 	})
 	if err == nil || err.Error() != "invalid IVF frame size 4194305" {
 		t.Fatalf("expected size rejection before reading payload, got %v", err)
+	}
+}
+
+func TestIVFPreservesSourceTiming(t *testing.T) {
+	var encoded bytes.Buffer
+	header := make([]byte, 32)
+	copy(header, "DKIF")
+	binary.LittleEndian.PutUint16(header[6:8], 32)
+	copy(header[8:12], "VP80")
+	binary.LittleEndian.PutUint32(header[16:20], 30)
+	binary.LittleEndian.PutUint32(header[20:24], 1)
+	encoded.Write(header)
+	// An absolute source clock with fifteen missing frames in the middle.
+	const origin uint64 = 1 << 45
+	for _, stamp := range []uint64{origin, origin + 1, origin + 17, origin + 18} {
+		var record [12]byte
+		binary.LittleEndian.PutUint32(record[:4], 1)
+		binary.LittleEndian.PutUint64(record[4:], stamp)
+		encoded.Write(record[:])
+		encoded.WriteByte(0)
+	}
+	var timeline frameTimeline
+	var sent time.Duration
+	var presentations []time.Duration
+	const duration = (time.Second + 29) / 30
+	err := readIVF(context.Background(), &encoded, func(_ []byte, presentation time.Duration) error {
+		sent += timeline.advance(presentation, duration)
+		presentations = append(presentations, sent)
+		sent += duration
+		return nil
+	})
+	if !errors.Is(err, io.EOF) {
+		t.Fatal(err)
+	}
+	if len(presentations) != 4 || presentations[2]-presentations[1] < 533*time.Millisecond ||
+		presentations[3] < 600*time.Millisecond || presentations[3] > 601*time.Millisecond {
+		t.Fatalf("source timing was compressed after skipped frames: %v", presentations)
+	}
+}
+
+func TestIVFRejectsInvalidTiming(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		rate uint32
+		last uint64
+	}{
+		{"zero time base", 0, 11},
+		{"backwards", 30, 9},
+		{"overflow", 1, ^uint64(0)},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			encoded := make([]byte, 32+13*2)
+			copy(encoded, "DKIF")
+			binary.LittleEndian.PutUint16(encoded[6:8], 32)
+			copy(encoded[8:12], "VP80")
+			binary.LittleEndian.PutUint32(encoded[16:20], test.rate)
+			binary.LittleEndian.PutUint32(encoded[20:24], 1)
+			for index, stamp := range []uint64{10, test.last} {
+				record := encoded[32+index*13:]
+				binary.LittleEndian.PutUint32(record[:4], 1)
+				binary.LittleEndian.PutUint64(record[4:12], stamp)
+			}
+			frames := 0
+			err := readIVF(context.Background(), bytes.NewReader(encoded), func([]byte, time.Duration) error {
+				frames++
+				return nil
+			})
+			if err == nil || errors.Is(err, io.EOF) || frames > 1 {
+				t.Fatalf("invalid timing reached sender: frames=%d err=%v", frames, err)
+			}
+		})
 	}
 }
 
@@ -38,7 +113,7 @@ func TestFFmpegSyntheticFrames(t *testing.T) {
 	defer cancel()
 	config := Config{FPS: 30, Width: 1280, BitrateKbps: 1800, TestPattern: true}
 	frames := 0
-	err := stream(ctx, path, config.args(), func(frame []byte) error {
+	err := stream(ctx, path, config.args(), func(frame []byte, _ time.Duration) error {
 		frames++
 		if frames == 1 && (len(frame) < 6 || frame[0]&1 != 0 || !bytes.Equal(frame[3:6], []byte{0x9d, 1, 0x2a})) {
 			t.Error("first frame is missing the VP8 keyframe signature")
@@ -51,6 +126,45 @@ func TestFFmpegSyntheticFrames(t *testing.T) {
 	})
 	if err != nil || frames != 3 {
 		t.Fatalf("synthetic capture sent %d of 3 expected frames: %v", frames, err)
+	}
+}
+
+// This measures only synthetic-source -> FFmpeg -> Go pipe delivery. It does
+// not claim screen-to-phone latency or include network/browser playout.
+func TestFFmpegSyntheticPacing(t *testing.T) {
+	path := os.Getenv("REMOTE_TEST_FFMPEG")
+	if path == "" {
+		t.Skip("set REMOTE_TEST_FFMPEG to measure synthetic capture pacing")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	config := Config{FPS: 30, Width: 1280, BitrateKbps: 1800, TestPattern: true}
+	start := time.Now()
+	var first, last time.Time
+	var firstPTS time.Duration
+	var maxLag time.Duration
+	frames := 0
+	err := stream(ctx, path, config.args(), func(_ []byte, presentation time.Duration) error {
+		now := time.Now()
+		frames++
+		if first.IsZero() {
+			first, firstPTS = now, presentation
+		}
+		if lag := now.Sub(first) - (presentation - firstPTS); lag > maxLag {
+			maxLag = lag
+		}
+		last = now
+		if frames == 61 {
+			cancel()
+		}
+		return nil
+	})
+	t.Logf("synthetic 1280x720/30: first frame %s, 60 frame intervals %s, maximum excess delivery lag %s", first.Sub(start), last.Sub(first), maxLag)
+	if err != nil || frames != 61 {
+		t.Fatalf("synthetic pacing sent %d frames: %v", frames, err)
+	}
+	if last.Sub(first) < 1800*time.Millisecond || maxLag > 300*time.Millisecond {
+		t.Fatalf("synthetic output burst or accumulated buffering: elapsed=%s max excess lag=%s", last.Sub(first), maxLag)
 	}
 }
 
@@ -97,9 +211,19 @@ func TestFFmpegResumesNegotiatedTrack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	run, err := AddTrack(sender, Config{
+	config := Config{
 		FFmpeg: path, FPS: 30, Width: 320, BitrateKbps: 300, TestPattern: true,
-	})
+	}
+	args := config.args()
+	for i := range args {
+		if args[i] == "-vf" {
+			// Drop fifteen source frames. The next packet must retain the
+			// half-second gap rather than pushing the RTP clock behind audio.
+			args[i+1] = "select='not(between(n,3,17))'," + args[i+1]
+			break
+		}
+	}
+	run, err := addTrack(sender, config, args)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +251,7 @@ func TestFFmpegResumesNegotiatedTrack(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	readFrameAndStop := func() frameStamp {
+	readFrameAndStop := func(checkGap bool) frameStamp {
 		runCtx, stop := context.WithCancel(ctx)
 		defer stop()
 		done := make(chan error, 1)
@@ -140,6 +264,26 @@ func TestFFmpegResumesNegotiatedTrack(t *testing.T) {
 		case <-ctx.Done():
 			t.Fatal("timed out waiting for video")
 		}
+		if checkGap {
+			var previous = stamp
+			foundGap := false
+			for count := 1; count < 5; count++ {
+				select {
+				case stamp = <-frames:
+					if stamp.timestamp-previous.timestamp >= 16*90_000/30-1 {
+						foundGap = true
+					}
+					previous = stamp
+				case err := <-done:
+					t.Fatalf("capture ended before timestamp-gap check: %v", err)
+				case <-ctx.Done():
+					t.Fatal("timed out checking source timestamp gap")
+				}
+			}
+			if !foundGap {
+				t.Fatal("RTP timeline compressed fifteen skipped source frames")
+			}
+		}
 		stop()
 		select {
 		case err := <-done:
@@ -151,12 +295,12 @@ func TestFFmpegResumesNegotiatedTrack(t *testing.T) {
 		}
 		return stamp
 	}
-	before := readFrameAndStop()
+	before := readFrameAndStop(true)
 	time.Sleep(200 * time.Millisecond)
 	for len(frames) > 0 {
 		before = <-frames
 	}
-	after := readFrameAndStop()
+	after := readFrameAndStop(false)
 	if before.ssrc != after.ssrc || after.timestamp-before.timestamp < 90_000/6 {
 		t.Fatalf("resume changed the track or lost the pause in its timeline: %v -> %v", before, after)
 	}

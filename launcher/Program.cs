@@ -19,11 +19,11 @@ namespace RemoteInput
     internal static class Program
     {
         [STAThread]
-        private static void Main()
+        private static void Main(string[] args)
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new Launcher());
+            Application.Run(new Launcher(args));
         }
     }
 
@@ -43,6 +43,7 @@ namespace RemoteInput
         private const string PagePrefix = "控制页面  ";
         private const string LanCodePrefix = "配对令牌  ";
         private const string InvitePrefix = "跨网配对码  ";
+        private const string RestorePrefix = "--restore-settings=";
 
         private readonly RadioButton lanMode = ModeButton("局域网");
         private readonly RadioButton remoteMode = ModeButton("跨网配对");
@@ -53,6 +54,7 @@ namespace RemoteInput
         private readonly CheckBox demo = new CheckBox();
         private readonly CheckBox audio = new CheckBox();
         private readonly CheckBox privacy = new CheckBox();
+        private readonly CheckBox speakerMute = new CheckBox();
         private readonly TextBox game = TextField();
         private readonly Button chooseGame = ActionButton("选择游戏", false);
         private readonly Button clearGame = ActionButton("清除", false);
@@ -77,7 +79,7 @@ namespace RemoteInput
         private bool closeWhenStopped;
         private string lastHostError;
 
-        internal Launcher()
+        internal Launcher(string[] args)
         {
             Text = "远程互联 · Windows 主机";
             StartPosition = FormStartPosition.CenterScreen;
@@ -111,7 +113,7 @@ namespace RemoteInput
             state.Anchor = AnchorStyles.Right;
             state.Font = new Font(Font.FontFamily, 10, FontStyle.Bold);
             AddRow(identity, state, 2);
-            var permissions = Caption(administrator ? "管理员权限" : "普通权限");
+            var permissions = Caption(administrator ? "管理员模式" : "普通模式 · 桌面控制");
             permissions.Anchor = AnchorStyles.Right;
             if (administrator)
                 permissions.ForeColor = Amber;
@@ -178,9 +180,19 @@ namespace RemoteInput
             AddRow(setup, Row(demo, Caption("使用模拟键鼠，装有 FFmpeg 时显示测试画面。")), 0);
             audio.Text = "同传电脑声音";
             privacy.Text = "允许开启隐私屏";
+            speakerMute.Text = "允许手机静音电脑扬声器";
             audio.AutoSize = privacy.AutoSize = true;
             audio.ForeColor = privacy.ForeColor = Ink;
             AddRow(setup, Row(audio, privacy), 5);
+            speakerMute.AutoSize = true;
+            speakerMute.ForeColor = Ink;
+            AddRow(setup, speakerMute, 5);
+            var permissionTip = Caption(administrator
+                ? "管理员模式可控制管理员游戏。新的 Windows 权限确认仍需在电脑上完成。"
+                : "普通模式可控制普通桌面；切到管理员游戏时，键鼠会暂停。\r\n准备玩游戏时，请先用下方按钮以管理员身份重开，再启动主机。");
+            permissionTip.MaximumSize = new Size(550, 0);
+            permissionTip.ForeColor = administrator ? Muted : Amber;
+            AddRow(setup, permissionTip, 5);
             if (administrator)
             {
                 game.ReadOnly = true;
@@ -207,8 +219,8 @@ namespace RemoteInput
             elevate.Visible = !administrator;
             AddRow(body, Row(start, stop, elevate), 5);
             AddRow(body, Caption(administrator
-                ? "Windows 权限确认仍需在电脑上完成。请复制地址后打开页面。"
-                : "需要操作管理员权限的游戏时可重开主机。Windows 权限确认需在电脑上完成。"), 5);
+                ? "请复制地址后打开页面。"
+                : "管理员重开会保留连接设置；Windows 权限确认需在电脑上完成。"), 5);
             AddRow(body, note, 0);
             SetState("● 等待启动", Muted);
             note.Text = "启动后，控制页面地址和配对码会显示在这里。";
@@ -241,6 +253,9 @@ namespace RemoteInput
             FormClosing += HandleClosing;
 
             RefreshAddresses();
+            if (RestoreSettings(args))
+                note.Text = remoteMode.Checked ? "已保留连接设置，请重新填写主机登记密钥后启动。"
+                    : "已保留连接设置。确认后启动主机，并让手机重新连接。";
             UpdateMode();
             UpdateButtons();
         }
@@ -276,6 +291,71 @@ namespace RemoteInput
             }
         }
 
+        private string RestoreArguments()
+        {
+            var address = addresses.SelectedItem as AddressChoice;
+            string origin;
+            if (!TryOrigin(relay.Text.Trim(), demo.Checked, out origin))
+                origin = "";
+            // A fixed, validated payload avoids quoting user text in the
+            // elevation command. Never add the enrollment key or game path.
+            string payload = String.Join("\n", new[]
+            {
+                "1", remoteMode.Checked ? "1" : "0",
+                address == null ? "" : address.IP.ToString(),
+                port.Value.ToString(CultureInfo.InvariantCulture), origin,
+                demo.Checked ? "1" : "0", audio.Checked ? "1" : "0",
+                privacy.Checked ? "1" : "0", speakerMute.Checked ? "1" : "0",
+            });
+            return RestorePrefix + Convert.ToBase64String(Encoding.UTF8.GetBytes(payload));
+        }
+
+        private bool RestoreSettings(string[] args)
+        {
+            if (args.Length != 1 || !args[0].StartsWith(RestorePrefix, StringComparison.Ordinal))
+                return false;
+            string encoded = args[0].Substring(RestorePrefix.Length);
+            if (encoded.Length > 2048 || !Regex.IsMatch(encoded, @"\A[A-Za-z0-9+/=]+\z"))
+                return false;
+            string[] values;
+            try
+            {
+                values = new UTF8Encoding(false, true).GetString(Convert.FromBase64String(encoded)).Split('\n');
+            }
+            catch (FormatException) { return false; }
+            catch (DecoderFallbackException) { return false; }
+            if (values.Length != 9 || values[0] != "1" || (values[1] != "0" && values[1] != "1"))
+                return false;
+            for (int i = 5; i < values.Length; i++)
+                if (values[i] != "0" && values[i] != "1")
+                    return false;
+            IPAddress ip = null;
+            if (values[2].Length != 0 && (!IPAddress.TryParse(values[2], out ip) ||
+                ip.AddressFamily != AddressFamily.InterNetwork || (!IsPrivateV4(ip) && !IPAddress.IsLoopback(ip))))
+                return false;
+            int restoredPort;
+            if (!Int32.TryParse(values[3], NumberStyles.None, CultureInfo.InvariantCulture, out restoredPort) ||
+                restoredPort < 1 || restoredPort > 65535)
+                return false;
+            string origin = "";
+            if (values[4].Length != 0 && !TryOrigin(values[4], values[5] == "1", out origin))
+                return false;
+
+            if (ip != null)
+                for (int i = 0; i < addresses.Items.Count; i++)
+                    if (((AddressChoice)addresses.Items[i]).IP.Equals(ip))
+                        addresses.SelectedIndex = i;
+            port.Value = restoredPort;
+            relay.Text = origin;
+            demo.Checked = values[5] == "1";
+            audio.Checked = values[6] == "1";
+            privacy.Checked = values[7] == "1";
+            speakerMute.Checked = values[8] == "1";
+            remoteMode.Checked = values[1] == "1";
+            lanMode.Checked = !remoteMode.Checked;
+            return true;
+        }
+
         private void RestartElevated()
         {
             if (administrator || host != null || stopping)
@@ -297,13 +377,15 @@ namespace RemoteInput
             try
             {
                 // Request consent from Windows in response to the local
-                // launcher button. The new window starts without session data.
+                // launcher button. Only connection preferences cross this
+                // boundary; credentials, pair codes and sessions never do.
                 using (var child = Process.Start(new ProcessStartInfo
                 {
                     FileName = Application.ExecutablePath,
                     WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory,
                     UseShellExecute = true,
                     Verb = "runas",
+                    Arguments = RestoreArguments(),
                 }))
                 {
                     if (child == null)
@@ -371,6 +453,8 @@ namespace RemoteInput
             }
             if (audio.Checked)
                 arguments += " --audio";
+            if (speakerMute.Checked && !demo.Checked)
+                arguments += " --allow-speaker-mute";
             if (privacy.Checked && !demo.Checked)
             {
                 if (!File.Exists(Path.Combine(directory, "remote-input-privacy.exe")))
@@ -512,6 +596,8 @@ namespace RemoteInput
                 "让手机和电脑连同一网络，打开页面后输入配对码。";
             if (demo.Checked)
                 note.Text += " 当前是演练模式。";
+            else if (!administrator)
+                note.Text += " 普通模式遇到管理员游戏时，键鼠会暂停。";
         }
 
         private static string KnownError(string line)
@@ -711,7 +797,7 @@ namespace RemoteInput
             lanMode.Enabled = remoteMode.Enabled = addresses.Enabled = port.Enabled =
                 relay.Enabled = enrollment.Enabled = refresh.Enabled = demo.Enabled = idle;
             audio.Enabled = idle;
-            privacy.Enabled = chooseGame.Enabled = clearGame.Enabled = idle && !demo.Checked;
+            privacy.Enabled = speakerMute.Enabled = chooseGame.Enabled = clearGame.Enabled = idle && !demo.Checked;
             copyCode.Enabled = !stopping && pairCode.TextLength != 0;
             copyUrl.Enabled = !stopping && pageUrl.TextLength != 0;
             open.Enabled = copyUrl.Enabled && !administrator;

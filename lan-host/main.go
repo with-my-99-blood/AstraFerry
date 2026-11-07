@@ -35,6 +35,7 @@ type config struct {
 	game          *localGame
 	audio         *audio.Config
 	privacyHelper string
+	speakerMute   bool
 }
 
 func main() {
@@ -59,6 +60,7 @@ func run() error {
 	flag.BoolVar(&audioOn, "audio", false, "send Windows output audio to the paired controller")
 	flag.StringVar(&audioDevice, "audio-device", "", "capture this Windows playback endpoint ID instead of the default")
 	flag.BoolVar(&privacyOn, "privacy", false, "allow the paired controller to enable local screen privacy")
+	flag.BoolVar(&cfg.speakerMute, "allow-speaker-mute", false, "allow the paired controller to temporarily mute the Windows default playback device")
 	flag.BoolVar(&stopOnStdin, "stop-on-stdin", false, "shut down when a supervising launcher closes stdin")
 	flag.StringVar(&cfg.tlsCert, "tls-cert", "", "HTTPS certificate PEM")
 	flag.StringVar(&cfg.tlsKey, "tls-key", "", "HTTPS private key PEM")
@@ -80,6 +82,7 @@ func run() error {
 		return errors.New("--no-video cannot be combined with --test-pattern")
 	}
 	cfg.video = !noVideo && (!cfg.dryRun || cfg.capture.TestPattern)
+	cfg.speakerMute = cfg.speakerMute && !cfg.dryRun
 	if (cfg.tlsCert == "") != (cfg.tlsKey == "") {
 		return errors.New("--tls-cert and --tls-key must be set together")
 	}

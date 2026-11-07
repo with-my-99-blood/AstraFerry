@@ -128,20 +128,21 @@ type controllerSession struct {
 	video  func(context.Context) error
 	audio  func(context.Context) error
 
-	channelsMu     sync.Mutex
-	channels       [2]*webrtc.DataChannel
-	ready          chan struct{}
-	sendMu         sync.Mutex
-	control        chan inputFrame
-	motion         chan inputFrame
-	created        time.Time
-	lastContact    atomic.Int64
-	inFlight       atomic.Int64
-	live           atomic.Bool
-	desktopWait    atomic.Bool
-	lastVideoFrame atomic.Int64
-	privacyMu      sync.Mutex
-	privacyLease   *privacyLease
+	channelsMu      sync.Mutex
+	channels        [2]*webrtc.DataChannel
+	ready           chan struct{}
+	sendMu          sync.Mutex
+	control         chan inputFrame
+	motion          chan inputFrame
+	created         time.Time
+	lastContact     atomic.Int64
+	inFlight        atomic.Int64
+	live            atomic.Bool
+	desktopWait     atomic.Bool
+	lastVideoFrame  atomic.Int64
+	privacyMu       sync.Mutex
+	privacyLease    *privacyLease
+	speakerRequests chan bool
 }
 
 func newControllerSession(h *hostService) *controllerSession {
@@ -150,6 +151,7 @@ func newControllerSession(h *hostService) *controllerSession {
 		host: h, ctx: ctx, cancel: cancel, done: make(chan struct{}),
 		ready: make(chan struct{}), control: make(chan inputFrame, 64),
 		motion: make(chan inputFrame, 8), created: time.Now(),
+		speakerRequests: make(chan bool, 1),
 	}
 }
 
@@ -259,6 +261,10 @@ func (s *controllerSession) onMessage(lane byte, channel *webrtc.DataChannel, me
 			s.setPrivacy(true)
 		case "privacy-off":
 			s.setPrivacy(false)
+		case "speaker-mute-on":
+			s.requestSpeakerMute(true)
+		case "speaker-mute-off":
+			s.requestSpeakerMute(false)
 		default:
 			text, marker := strings.CutPrefix(string(message.Data), "desktop-ready:")
 			value, err := strconv.ParseUint(text, 10, 32)
@@ -339,6 +345,12 @@ func (s *controllerSession) run() {
 	if s.ctx.Err() != nil {
 		return
 	}
+	speakersDone := make(chan struct{})
+	go func() {
+		defer close(speakersDone)
+		s.runSpeakerMute()
+	}()
+	defer func() { s.cancel(nil); <-speakersDone }()
 	bridge, err := startBridge(s.ctx, s.host.cfg.bridge, s.host.cfg.dryRun)
 	if err != nil {
 		log.Printf("start input bridge: %v", err)

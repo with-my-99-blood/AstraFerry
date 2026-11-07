@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"runtime"
@@ -64,6 +65,10 @@ func (config Config) Prepare() (Config, error) {
 // called sequentially with a new context to resume capture on the same track.
 // Cancel its context and wait for it to return before starting another run.
 func AddTrack(pc *webrtc.PeerConnection, config Config) (func(context.Context) error, error) {
+	return addTrack(pc, config, config.args())
+}
+
+func addTrack(pc *webrtc.PeerConnection, config Config, args []string) (func(context.Context) error, error) {
 	track, err := webrtc.NewTrackLocalStaticSample(
 		webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeVP8, ClockRate: 90_000},
 		"desktop", "remote-input",
@@ -78,7 +83,6 @@ func AddTrack(pc *webrtc.PeerConnection, config Config) (func(context.Context) e
 
 	var feedback sync.Once
 	var lastFrame time.Time
-	args := config.args()
 	fps := time.Duration(config.FPS)
 	duration := (time.Second + fps - 1) / fps
 	return func(ctx context.Context) error {
@@ -96,7 +100,8 @@ func AddTrack(pc *webrtc.PeerConnection, config Config) (func(context.Context) e
 		})
 		return retryCapture(ctx, func() error {
 			firstFrame := true
-			return stream(ctx, config.FFmpeg, args, func(frame []byte) error {
+			var timeline frameTimeline
+			return stream(ctx, config.FFmpeg, args, func(frame []byte, presentation time.Duration) error {
 				now := time.Now()
 				if firstFrame && !lastFrame.IsZero() {
 					gap := now.Sub(lastFrame) - duration
@@ -111,15 +116,39 @@ func AddTrack(pc *webrtc.PeerConnection, config Config) (func(context.Context) e
 					}
 				}
 				firstFrame = false
-				lastFrame = now
+				// A busy capture/encoder may skip frames. Keep their elapsed
+				// source time instead of slowing the RTP clock relative to audio.
+				if gap := timeline.advance(presentation, duration); gap > 0 {
+					if err := track.WriteSample(media.Sample{Duration: gap}); err != nil {
+						return err
+					}
+				}
 				err := track.WriteSample(media.Sample{Data: frame, Duration: duration})
-				if err == nil && config.OnFrame != nil {
-					config.OnFrame()
+				if err == nil {
+					lastFrame = now
+					if config.OnFrame != nil {
+						config.OnFrame()
+					}
 				}
 				return err
 			})
 		})
 	}, nil
+}
+
+// frameTimeline tracks the end of samples already handed to Pion. Advancing
+// an empty sample at a source timestamp gap sends no old/duplicate picture and
+// consumes no RTP sequence numbers. Normal frames still leave immediately;
+// there is no next-frame lookahead or application frame queue.
+type frameTimeline struct{ next time.Duration }
+
+func (t *frameTimeline) advance(presentation, duration time.Duration) time.Duration {
+	gap := presentation - t.next
+	if gap < 0 {
+		gap = 0
+	}
+	t.next += gap + duration
+	return gap
 }
 
 func retryCapture(ctx context.Context, run func() error) error {
@@ -152,12 +181,17 @@ func (c Config) args() []string {
 	args := []string{"-hide_banner", "-loglevel", "warning", "-nostdin"}
 	if c.TestPattern {
 		pattern := fmt.Sprintf("testsrc2=size=%dx%d:rate=%s", c.Width, height, fps)
-		args = append(args, "-re", "-f", "lavfi", "-i", pattern)
+		// FFmpeg's readrate defaults allow a 0.5s initial burst. Pace test
+		// sources from the beginning so pacing measurements are meaningful.
+		args = append(args, "-re", "-readrate_initial_burst", "0.001", "-f", "lavfi", "-i", pattern)
 	} else {
-		args = append(args, "-f", "gdigrab", "-framerate", fps, "-draw_mouse", "1", "-i", "desktop")
+		// GDI supplies dimensions and framerate; avoid probing/buffering an
+		// initial batch of screenshots to rediscover those known parameters.
+		args = append(args, "-probesize", "32", "-analyzeduration", "1", "-fpsprobesize", "0", "-fflags", "nobuffer",
+			"-f", "gdigrab", "-framerate", fps, "-draw_mouse", "1", "-i", "desktop")
 	}
 	scale := fmt.Sprintf(
-		"scale=w='min(iw,%d)':h='min(ih,%d)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1",
+		"scale=w='min(iw,%d)':h='min(ih,%d)':force_original_aspect_ratio=decrease:force_divisible_by=2:flags=fast_bilinear,setsar=1",
 		c.Width, height,
 	)
 	bitrate := fmt.Sprintf("%dk", c.BitrateKbps)
@@ -167,11 +201,14 @@ func (c Config) args() []string {
 		"-lag-in-frames", "0", "-auto-alt-ref", "0", "-error-resilient", "1",
 		"-threads", "4", "-g", fps,
 		"-b:v", bitrate, "-maxrate", bitrate, "-bufsize", fmt.Sprintf("%dk", c.BitrateKbps/2),
+		// VFR retains capture gaps rather than encoding duplicate catch-up
+		// frames. The output queue is one packet (FFmpeg 9 defaults to eight).
+		"-fps_mode", "vfr", "-thread_queue_size", "1",
 		"-flush_packets", "1", "-f", "ivf", "pipe:1",
 	)
 }
 
-func stream(ctx context.Context, path string, args []string, send func([]byte) error) error {
+func stream(ctx context.Context, path string, args []string, send func([]byte, time.Duration) error) error {
 	if ctx.Err() != nil {
 		return nil
 	}
@@ -199,9 +236,9 @@ func stream(ctx context.Context, path string, args []string, send func([]byte) e
 		cancel()
 	})
 	defer watchdog.Stop()
-	readErr := readIVF(captureCtx, out, func(frame []byte) error {
+	readErr := readIVF(captureCtx, out, func(frame []byte, presentation time.Duration) error {
 		watchdog.Reset(frameTimeout)
-		return send(frame)
+		return send(frame, presentation)
 	})
 	if !errors.Is(readErr, io.EOF) {
 		// A malformed frame or track error may leave FFmpeg trying to write.
@@ -225,7 +262,7 @@ func stream(ctx context.Context, path string, args []string, send func([]byte) e
 
 const maxFrameBytes = 4 * 1024 * 1024
 
-func readIVF(ctx context.Context, reader io.Reader, send func([]byte) error) error {
+func readIVF(ctx context.Context, reader io.Reader, send func([]byte, time.Duration) error) error {
 	var header [32]byte
 	if _, err := io.ReadFull(reader, header[:]); err != nil {
 		return err
@@ -236,9 +273,16 @@ func readIVF(ctx context.Context, reader io.Reader, send func([]byte) error) err
 		binary.LittleEndian.Uint16(header[6:8]) != 32 || string(header[8:12]) != "VP80" {
 		return errors.New("invalid VP8 IVF header")
 	}
+	rate := binary.LittleEndian.Uint32(header[16:20])
+	scale := binary.LittleEndian.Uint32(header[20:24])
+	if rate == 0 || scale == 0 {
+		return errors.New("invalid IVF time base")
+	}
 
 	var record [12]byte
 	var frame []byte
+	var origin, previous uint64
+	first := true
 	for ctx.Err() == nil {
 		if _, err := io.ReadFull(reader, record[:]); err != nil {
 			return err
@@ -246,6 +290,22 @@ func readIVF(ctx context.Context, reader io.Reader, send func([]byte) error) err
 		length := binary.LittleEndian.Uint32(record[:4])
 		if length == 0 || length > maxFrameBytes {
 			return fmt.Errorf("invalid IVF frame size %d", length)
+		}
+		stamp := binary.LittleEndian.Uint64(record[4:12])
+		if first {
+			origin = stamp
+			first = false
+		} else if stamp < previous {
+			return errors.New("IVF timestamp moved backwards")
+		}
+		previous = stamp
+		// Normalize before conversion, since device timestamps can be absolute.
+		// Float conversion avoids overflowing integer timestamp*scale products;
+		// precision is well below one 90kHz RTP tick for any practical session.
+		nanoseconds := float64(stamp-origin) * float64(scale) * float64(time.Second) / float64(rate)
+		// Leave room for the longest supported (1fps) sample duration.
+		if nanoseconds >= float64(math.MaxInt64-int64(time.Second)) {
+			return errors.New("IVF timestamp exceeds supported duration")
 		}
 		if int(length) > cap(frame) {
 			frame = make([]byte, length)
@@ -257,7 +317,7 @@ func readIVF(ctx context.Context, reader io.Reader, send func([]byte) error) err
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if err := send(frame); err != nil {
+		if err := send(frame, time.Duration(nanoseconds)); err != nil {
 			return fmt.Errorf("send VP8 frame: %w", err)
 		}
 	}

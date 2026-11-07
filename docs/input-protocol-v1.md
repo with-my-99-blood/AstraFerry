@@ -61,3 +61,5 @@ PC 网页使用 [Pointer Lock](https://www.w3.org/TR/pointerlock/) 获取 `movem
 当 Windows 暂停远程输入时，主机发送 `{"type":"desktop","state":"protected"}`、`"elevated"` 或 `"blocked"`，分别表示安全桌面或锁屏、前台窗口权限高于主机、Windows 暂时拒绝注入。客户端清空本地按住的键和触点，暂停发送输入，继续心跳。恢复消息 `{"type":"desktop","state":"available","resume":1}` 带本次恢复序号，客户端依次发送 `desktop-ready:1` 和更高 epoch 的 Reset。主机丢弃暂停前在途的输入，只在释放旧状态并确认新 epoch 后恢复。画面捕获暂不可用或恢复时，主机可发送 `{"type":"video","state":"unavailable"}` 或 `"available"`。
 
 会话能力由主机声明。开启 `audio` 时，控制端可协商 WebRTC Opus 接收轨道，音频和视频使用同一媒体流。开启 `privacy` 时，配对后可在控制通道发送 `privacy-on` 和 `privacy-off`，主机返回 `{"type":"privacy","state":"on"}`、`"off"` 或 `"unavailable"`。开启 `game` 时，控制端可发送 `launch-game`，仅能启动本机已选定的程序。返回状态为 `started`、`running`、`failed` 或 `unavailable`。这些命令不携带可执行文件路径、参数或系统凭据。
+
+主机本地授权 `speakerMute` 后，控制端可发送 `speaker-mute-on`、`speaker-mute-off`，独立于手机端的音频播放。主机回复 `{"type":"speaker-mute","state":"on","muted":true}`。`state` 可为 `on`、`off`、`unavailable`；`muted` 表示本会话的静音仍生效或有待恢复，发生恢复错误时仍为 `true`，允许控制端重试关闭。关闭功能和正常断线时仅恢复本会话更改的默认播放设备静音，保留连接前已有的静音。设备变化也可主动推送该状态。设备操作独立于输入队列；命令不改变二进制输入版本或音量。

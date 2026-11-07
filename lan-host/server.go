@@ -64,6 +64,7 @@ func (cfg config) hostInfo() map[string]bool {
 	return map[string]bool{
 		"video": cfg.video, "dryRun": cfg.dryRun, "testPattern": cfg.capture.TestPattern,
 		"game": cfg.game != nil, "audio": cfg.audio != nil, "privacy": cfg.privacyHelper != "",
+		"speakerMute": cfg.speakerMute,
 	}
 }
 

@@ -84,7 +84,7 @@ function setStatus(state, message) {
   $("text-toggle").disabled = !active();
   $("text-send").disabled = !active();
   const desktop = session?.desktopState;
-  const notice = desktop === "elevated" ? "键鼠已暂停。请在电脑上以管理员身份重开主机。" :
+  const notice = desktop === "elevated" ? "当前窗口以管理员权限运行，普通主机无法控制。请在电脑停止主机，再点「以管理员身份重开」并重新配对。" :
     desktop === "blocked" ? "Windows 暂停接收键鼠。可在电脑上切换窗口后重试。" : "";
   inputPausedNote.textContent = notice;
   inputPausedNote.hidden = !notice;
@@ -457,6 +457,7 @@ function showSessionMenu(show) {
   $("session-menu").hidden = !show;
   $("session-tools").setAttribute("aria-expanded", String(show));
   if (show) updateSessionTools();
+  if (show && session) updateStreamQuality(session);
   if (!show && session?.confirming) {
     session.confirming = undefined;
     featureStatus("");
@@ -469,13 +470,19 @@ function updateSessionTools() {
   const s = session;
   const info = s?.hostInfo;
   const tools = $("session-tools");
-  tools.hidden = !(info?.audio || info?.privacy || info?.game);
+  tools.hidden = !(info?.video || info?.audio || info?.privacy || info?.game || info?.speakerMute);
   if (tools.hidden) showSessionMenu(false);
   const audio = $("audio-toggle");
   audio.hidden = !info?.audio;
   audio.disabled = !s?.audioTrack || s.audioUnavailable === true;
   audio.textContent = s?.audioEnabled ? "关闭手机声音" : "开启手机声音";
   audio.setAttribute("aria-pressed", String(Boolean(s?.audioEnabled)));
+  const speakers = $("speaker-mute-toggle");
+  speakers.hidden = !info?.speakerMute;
+  speakers.disabled = Boolean(s?.speakerMutePending) || s?.control?.readyState !== "open";
+  speakers.textContent = s?.speakerMutePending ? "正在切换电脑声音…" :
+    s?.speakerMuted ? "恢复电脑原来声音" : "静音电脑扬声器";
+  speakers.setAttribute("aria-pressed", String(Boolean(s?.speakerMuted)));
   const privacy = $("privacy-toggle");
   privacy.hidden = !info?.privacy;
   privacy.disabled = Boolean(s?.privacyPending) || (!s?.privacyOn && (!active() || !videoAvailable()));
@@ -499,6 +506,14 @@ $("audio-toggle").addEventListener("click", () => {
   featureStatus(s.audioEnabled ? "正在播放主机声音。" : "手机声音已关闭。");
   updateSessionTools();
   if (s.audioEnabled) playVideo(s);
+});
+$("speaker-mute-toggle").addEventListener("click", () => {
+  const s = session;
+  if (!s?.hostInfo?.speakerMute || s.speakerMutePending) return;
+  if (sendControl(s, s.speakerMuted ? "speaker-mute-off" : "speaker-mute-on")) {
+    s.speakerMutePending = true;
+    updateSessionTools();
+  }
 });
 $("privacy-toggle").addEventListener("click", () => {
   const s = session;
@@ -631,15 +646,61 @@ async function connect(token, attempt = 0) {
     if (response.status === 503) throw new Error("主机暂不可用，请查看主机窗口。");
     if (!response.ok) throw new Error("主机未能建立会话（" + response.status + "）。");
     await pc.setRemoteDescription(await response.json());
+    for (const receiver of pc.getReceivers()) preferLowLatency(receiver);
   } catch (error) {
     loseConnection(s, error.message || "连接失败。", ![401, 403, 503].includes(s.offerStatus));
   }
 }
 
+function preferLowLatency(receiver) {
+  // Apply to both tracks: synchronized receivers use the larger target.
+  // A target is a request; the browser retains its network safety minimum.
+  for (const property of ["jitterBufferTarget", "playoutDelayHint"]) {
+    if (receiver && property in receiver) {
+      try { receiver[property] = 0; } catch { /* Older browser: keep its default. */ }
+    }
+  }
+}
+
+async function updateStreamQuality(s) {
+  if (session !== s || !s.pc || $("session-menu").hidden || s.statsPending) return;
+  s.statsPending = true;
+  try {
+    const report = await s.pc.getStats();
+    if (session !== s || $("session-menu").hidden) return;
+    const streams = Array.from(report.values());
+    const incoming = streams.find(item => item.type === "inbound-rtp" && item.kind === "video");
+    const display = $("stream-quality");
+    if (!incoming || !incoming.framesDecoded) {
+      display.hidden = true;
+      return;
+    }
+    const previous = s.videoStats;
+    s.videoStats = incoming;
+    const parts = [];
+    const fps = Number.isFinite(incoming.framesPerSecond) ? incoming.framesPerSecond :
+      previous?.id === incoming.id && incoming.timestamp > previous.timestamp ?
+        1000 * (incoming.framesDecoded - previous.framesDecoded) / (incoming.timestamp - previous.timestamp) : undefined;
+    if (Number.isFinite(fps)) parts.push("画面 " + Math.round(fps) + " 帧/秒");
+    const transport = streams.find(item => item.type === "transport" && item.selectedCandidatePairId);
+    const pair = report.get(transport?.selectedCandidatePairId) ||
+      streams.find(item => item.type === "candidate-pair" && item.nominated && item.state === "succeeded");
+    if (Number.isFinite(pair?.currentRoundTripTime)) parts.push("网络往返 " + Math.round(pair.currentRoundTripTime * 1000) + " 毫秒");
+    const emitted = incoming.jitterBufferEmittedCount - (previous?.id === incoming.id ? previous.jitterBufferEmittedCount : 0);
+    const delay = incoming.jitterBufferDelay - (previous?.id === incoming.id ? previous.jitterBufferDelay : 0);
+    if (emitted > 0 && Number.isFinite(delay) && delay >= 0) parts.push("接收缓冲 " + Math.round(delay * 1000 / emitted) + " 毫秒");
+    display.textContent = parts.join(" · ");
+    display.title = "接收缓冲仅是手机端等待时间，不包含电脑采集、编码和屏幕显示时间。";
+    display.hidden = parts.length === 0;
+  } catch { /* Connection may have ended, or stats are unavailable. */ }
+  finally { s.statsPending = false; }
+}
+
 function listenForPeer(s) {
   const pc = s.pc;
-  pc.addEventListener("track", ({track}) => {
+  pc.addEventListener("track", ({track, receiver}) => {
     if (session !== s) return;
+    preferLowLatency(receiver);
     if (!s.media) s.media = new MediaStream();
     s.media.addTrack(track);
     if (video.srcObject !== s.media) video.srcObject = s.media;
@@ -736,6 +797,15 @@ function listenForPeer(s) {
       updateSessionTools();
       return;
     }
+    if (response?.type === "speaker-mute") {
+      s.speakerMutePending = false;
+      s.speakerMuted = response.muted === true;
+      featureStatus(response.state === "unavailable" ?
+        (s.speakerMuted ? "恢复电脑声音失败，请在电脑检查播放设备。" : "无法静音，请在电脑检查播放设备。") :
+        s.speakerMuted ? "电脑扬声器已静音，手机声音独立控制。断线后恢复原状。" : "电脑声音已恢复原状。");
+      updateSessionTools();
+      return;
+    }
     if (response?.type === "game") {
       s.gamePending = false;
       featureStatus(response.state === "started" ? "游戏已启动。" :
@@ -781,6 +851,7 @@ function heartbeat(s) {
     return;
   }
   if (!sendControl(s, "ping")) return;
+  updateStreamQuality(s);
   if (resetPending && now - s.resetSentAt > 1500) {
     s.resetSentAt = now;
     sendControl(s, resetFrame(s.epoch));

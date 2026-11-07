@@ -60,6 +60,7 @@ type HostInfo struct {
 	Game        bool `json:"game"`
 	Audio       bool `json:"audio"`
 	Privacy     bool `json:"privacy"`
+	SpeakerMute bool `json:"speakerMute"`
 }
 
 type Registration struct {

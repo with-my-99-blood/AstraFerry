@@ -889,3 +889,5 @@ body[data-state="connected"] .pairing { display: none; }
 @media (prefers-reduced-motion: reduce) {
   body[data-state="connecting"] .status-light { animation: none; }
 }
+
+.stream-quality { margin: 6px 0 0; color: var(--muted, #aaa); font-size: 11px; line-height: 1.5; }

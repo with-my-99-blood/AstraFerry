@@ -43,7 +43,8 @@
 ## 声音和隐私屏
 
 - 在电脑启动器勾选 **同传电脑声音**。配对后手机会播放主机声音。如果浏览器拦截自动播放，点画面栏 **⋯ → 开启手机声音**。程序采集 Windows 输出而非麦克风，声音与画面在同一 WebRTC 会话播放。
-- 如果希望只在手机听见声音，请在 Windows 声音设置里把输出选到已经安装的虚拟音频端点或没有扬声器的播放端点，并让目标游戏输出到该端点。默认采集 Windows 的默认播放设备。命令行也可用 `--audio --audio-device <设备 ID>` 指定采集端点。直接静音物理设备可能一并静音环回采集，程序不自动改系统静音或切换默认输出。[Microsoft WASAPI 环回录音](https://learn.microsoft.com/en-us/windows/win32/coreaudio/loopback-recording)
+- 电脑启动器勾选 **允许手机静音电脑扬声器**，手机可在 **⋯ → 静音电脑扬声器** 切换。此开关独立于手机声音：只静音 Windows 默认播放设备，不改变音量和默认设备；关闭选项、正常断线或退出主机时恢复原来的静音状态。电脑原本已静音时，恢复后仍保持静音。手动在电脑取消静音优先于远程开关。命令行授权参数为 `--allow-speaker-mute`。
+- 环回采集默认位于设备音量/静音之前，通常可让手机继续听见电脑声音。[Microsoft 环回采集位置说明](https://learn.microsoft.com/en-us/windows/win32/api/audioclient/ne-audioclient-audclnt_streamoptions) 独占模式、特殊驱动、输出到非默认设备的应用可能需要单独设置。采集其他设备可用 `--audio --audio-device <设备 ID>`；静音开关仍作用于默认播放设备。播放设备故障或强制结束进程可能阻止自动恢复，此时在 Windows 声音设置检查静音状态。
 - 在电脑启动器勾选 **允许开启隐私屏**，配对后从手机 **⋯ → 开启电脑隐私屏** 操作。主机先确认当前采集能排除遮罩，再让本机显示器变黑。手机可关闭，电脑上的物理 **Esc** 也可退出。断线、主机退出、进入安全桌面或采集故障会撤掉遮罩。Windows 或当前采集方式不支持时会拒绝开启。[Microsoft 窗口采集排除](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity)
 
 ## 跨网连接
@@ -74,3 +75,5 @@
 按键、按钮和滚轮走可靠控制通道，相对移动走独立的低延迟通道。会话启动、失焦和退出指针锁定时使用 Reset 清理输入。连接中断后，主机根据通道状态或心跳超时释放输入。字节格式见 [输入协议 v1](docs/input-protocol-v1.md)。
 
 当前视频使用软件 VP8，默认最高约 1280×720、30 FPS、1800 kb/s，参数可用 `--width`、`--fps`、`--bitrate` 调整。建议用窗口化或无边框模式试游戏。独占全屏采集和目标游戏对 `SendInput` 的支持需分别验证。局域网信令默认用 HTTP，可用 `--tls-cert`、`--tls-key` 配置受信任的 HTTPS。每台主机同时接受一个控制端。
+
+接收端会请求尽量少的音画缓冲，浏览器仍按网络状况保留必要缓冲。在 **⋯** 菜单可查看帧率、网络往返与接收缓冲。接收缓冲不等于从电脑到手机的全部画面延迟；它不包含采集、编码、网络单程和屏幕显示时间。[WebRTC 缓冲目标](https://www.w3.org/TR/webrtc/#dom-rtcrtpreceiver-jitterbuffertarget)
