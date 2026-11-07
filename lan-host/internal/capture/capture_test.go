@@ -169,6 +169,14 @@ func TestFFmpegSyntheticPacing(t *testing.T) {
 }
 
 func TestFFmpegResumesNegotiatedTrack(t *testing.T) {
+	testFFmpegResumesNegotiatedTrack(t, "")
+}
+
+func TestH264ResumesNegotiatedTrack(t *testing.T) {
+	testFFmpegResumesNegotiatedTrack(t, "libx264")
+}
+
+func testFFmpegResumesNegotiatedTrack(t *testing.T, encoder string) {
 	path := os.Getenv("REMOTE_TEST_FFMPEG")
 	if path == "" {
 		t.Skip("set REMOTE_TEST_FFMPEG to test synthetic capture")
@@ -213,6 +221,7 @@ func TestFFmpegResumesNegotiatedTrack(t *testing.T) {
 	}
 	config := Config{
 		FFmpeg: path, FPS: 30, Width: 320, BitrateKbps: 300, TestPattern: true,
+		actual: encoder, level: 31,
 	}
 	args := config.args()
 	for i := range args {
@@ -270,7 +279,13 @@ func TestFFmpegResumesNegotiatedTrack(t *testing.T) {
 			for count := 1; count < 5; count++ {
 				select {
 				case stamp = <-frames:
-					if stamp.timestamp-previous.timestamp >= 16*90_000/30-1 {
+					minimumGap := uint32(16*90_000/30 - 1)
+					if encoder != "" {
+						// Annex-B retains real delivery elapsed time rather
+						// than the exact source PTS; tolerate scheduler jitter.
+						minimumGap = 90_000 * 450 / 1000
+					}
+					if stamp.timestamp-previous.timestamp >= minimumGap {
 						foundGap = true
 					}
 					previous = stamp

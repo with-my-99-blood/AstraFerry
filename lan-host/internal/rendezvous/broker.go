@@ -54,13 +54,17 @@ type Config struct {
 }
 
 type HostInfo struct {
-	Video       bool `json:"video"`
-	DryRun      bool `json:"dryRun"`
-	TestPattern bool `json:"testPattern"`
-	Game        bool `json:"game"`
-	Audio       bool `json:"audio"`
-	Privacy     bool `json:"privacy"`
-	SpeakerMute bool `json:"speakerMute"`
+	Video            bool   `json:"video"`
+	DryRun           bool   `json:"dryRun"`
+	TestPattern      bool   `json:"testPattern"`
+	Game             bool   `json:"game"`
+	Audio            bool   `json:"audio"`
+	Privacy          bool   `json:"privacy"`
+	SpeakerMute      bool   `json:"speakerMute"`
+	VideoProfile     string `json:"videoProfile,omitempty"`
+	VideoWidth       int    `json:"videoWidth,omitempty"`
+	VideoFPS         int    `json:"videoFPS,omitempty"`
+	VideoBitrateKbps int    `json:"videoBitrateKbps,omitempty"`
 }
 
 type Registration struct {

@@ -1,5 +1,5 @@
 // Package capture encodes a Windows desktop (or a synthetic test pattern)
-// with FFmpeg and sends its VP8 frames over a negotiated WebRTC video track.
+// with FFmpeg and sends H.264 or VP8 over a negotiated WebRTC video track.
 package capture
 
 import (
@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"math"
 	"os"
 	"os/exec"
@@ -26,8 +27,17 @@ type Config struct {
 	FPS         int
 	Width       int
 	BitrateKbps int
+	// Encoder is auto (prefer verified NVENC, then x264), software (x264),
+	// or vp8. Prepared capabilities are immutable and shared by sessions.
+	Encoder     string
 	TestPattern bool
 	OnFrame     func()
+	OnEncoder   func(string)
+	actual      string
+	softwareOK  bool
+	vp8OK       bool
+	level       byte
+	fmtp        string
 }
 
 // Prepare validates video options and resolves FFmpeg at host startup.
@@ -57,7 +67,7 @@ func (config Config) Prepare() (Config, error) {
 		return Config{}, fmt.Errorf("find FFmpeg (supply --ffmpeg or use --no-video): %w", err)
 	}
 	config.FFmpeg = path
-	return config, nil
+	return config.prepareEncoders()
 }
 
 // AddTrack attaches video to the peer for SDP negotiation using a prepared
@@ -70,11 +80,11 @@ func AddTrack(pc *webrtc.PeerConnection, config Config) (func(context.Context) e
 
 func addTrack(pc *webrtc.PeerConnection, config Config, args []string) (func(context.Context) error, error) {
 	track, err := webrtc.NewTrackLocalStaticSample(
-		webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeVP8, ClockRate: 90_000},
+		config.codecCapability(),
 		"desktop", "remote-input",
 	)
 	if err != nil {
-		return nil, fmt.Errorf("create VP8 track: %w", err)
+		return nil, fmt.Errorf("create video track: %w", err)
 	}
 	sender, err := pc.AddTrack(track)
 	if err != nil {
@@ -85,6 +95,12 @@ func addTrack(pc *webrtc.PeerConnection, config Config, args []string) (func(con
 	var lastFrame time.Time
 	fps := time.Duration(config.FPS)
 	duration := (time.Second + fps - 1) / fps
+	if config.CodecName() == "H264" {
+		// Annex-B has no declared sample durations. Advance to each AU's
+		// actual delivery time before writing it, rather than advancing a
+		// nominal frame afterwards (which can put burst frames in the future).
+		duration = 0
+	}
 	return func(ctx context.Context) error {
 		// Read feedback so Pion's interceptors can handle RTCP (e.g. NACK).
 		// The peer owner closes the PeerConnection when the session ends.
@@ -99,9 +115,16 @@ func addTrack(pc *webrtc.PeerConnection, config Config, args []string) (func(con
 			}()
 		})
 		return retryCapture(ctx, func() error {
+			if config.OnEncoder != nil {
+				config.OnEncoder(config.EncoderName())
+			}
 			firstFrame := true
 			var timeline frameTimeline
-			return stream(ctx, config.FFmpeg, args, func(frame []byte, presentation time.Duration) error {
+			run := stream
+			if config.CodecName() == "H264" {
+				run = streamH264
+			}
+			err := run(ctx, config.FFmpeg, args, func(frame []byte, presentation time.Duration) error {
 				now := time.Now()
 				if firstFrame && !lastFrame.IsZero() {
 					gap := now.Sub(lastFrame) - duration
@@ -132,6 +155,14 @@ func addTrack(pc *webrtc.PeerConnection, config Config, args []string) (func(con
 				}
 				return err
 			})
+			if err != nil && ctx.Err() == nil && config.actual == "h264_nvenc" && config.softwareOK {
+				// Keep the negotiated H.264 profile/track on a driver failure.
+				// Switching codecs inside an active session is not supported.
+				log.Printf("NVENC capture failed, retrying H.264 with software: %v", err)
+				config.actual = "libx264"
+				args = config.args()
+			}
+			return err
 		})
 	}, nil
 }
@@ -195,8 +226,11 @@ func (c Config) args() []string {
 		c.Width, height,
 	)
 	bitrate := fmt.Sprintf("%dk", c.BitrateKbps)
+	args = append(args, "-an", "-vf", scale, "-pix_fmt", "yuv420p")
+	if c.CodecName() == "H264" {
+		return c.h264Args(args)
+	}
 	return append(args,
-		"-an", "-vf", scale, "-pix_fmt", "yuv420p",
 		"-c:v", "libvpx", "-deadline", "realtime", "-cpu-used", "8",
 		"-lag-in-frames", "0", "-auto-alt-ref", "0", "-error-resilient", "1",
 		"-threads", "4", "-g", fps,
@@ -209,6 +243,12 @@ func (c Config) args() []string {
 }
 
 func stream(ctx context.Context, path string, args []string, send func([]byte, time.Duration) error) error {
+	return streamEncoded(ctx, path, args, readIVF, send)
+}
+
+type frameReader func(context.Context, io.Reader, func([]byte, time.Duration) error) error
+
+func streamEncoded(ctx context.Context, path string, args []string, read frameReader, send func([]byte, time.Duration) error) error {
 	if ctx.Err() != nil {
 		return nil
 	}
@@ -236,7 +276,7 @@ func stream(ctx context.Context, path string, args []string, send func([]byte, t
 		cancel()
 	})
 	defer watchdog.Stop()
-	readErr := readIVF(captureCtx, out, func(frame []byte, presentation time.Duration) error {
+	readErr := read(captureCtx, out, func(frame []byte, presentation time.Duration) error {
 		watchdog.Reset(frameTimeout)
 		return send(frame, presentation)
 	})

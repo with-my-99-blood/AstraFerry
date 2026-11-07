@@ -17,10 +17,25 @@ const playoutDelayURI = "http://www.webrtc.org/experiments/rtp-hdrext/playout-de
 // buffer target alone does not set the maximum playout delay: Chromium uses
 // that maximum to select its low-latency rendering path. The RTP extension is
 // a best-effort request, not a guarantee of zero network/decode/display delay.
-func lowLatencyAPI(settings webrtc.SettingEngine) (*webrtc.API, error) {
+func lowLatencyAPI(settings webrtc.SettingEngine, selected ...webrtc.RTPCodecCapability) (*webrtc.API, error) {
 	media := &webrtc.MediaEngine{}
 	if err := media.RegisterDefaultCodecs(); err != nil {
 		return nil, fmt.Errorf("register default WebRTC codecs: %w", err)
+	}
+	if len(selected) != 0 && strings.EqualFold(selected[0].MimeType, webrtc.MimeTypeH264) {
+		codec := selected[0]
+		codec.RTCPFeedback = []webrtc.RTCPFeedback{{Type: "goog-remb"}, {Type: "ccm", Parameter: "fir"},
+			{Type: "nack"}, {Type: "nack", Parameter: "pli"}}
+		// Preserve the selected receive level in the answer. Default H.264
+		// codecs advertise level 3.1, which is insufficient for 1080p60.
+		if err := media.RegisterCodec(webrtc.RTPCodecParameters{RTPCodecCapability: codec, PayloadType: 122}, webrtc.RTPCodecTypeVideo); err != nil {
+			return nil, fmt.Errorf("register selected H.264 receive format: %w", err)
+		}
+		if err := media.RegisterCodec(webrtc.RTPCodecParameters{RTPCodecCapability: webrtc.RTPCodecCapability{
+			MimeType: webrtc.MimeTypeRTX, ClockRate: 90000, SDPFmtpLine: "apt=122",
+		}, PayloadType: 123}, webrtc.RTPCodecTypeVideo); err != nil {
+			return nil, fmt.Errorf("register selected H.264 retransmission format: %w", err)
+		}
 	}
 	if err := media.RegisterHeaderExtension(webrtc.RTPHeaderExtensionCapability{URI: playoutDelayURI},
 		webrtc.RTPCodecTypeVideo, webrtc.RTPTransceiverDirectionSendonly); err != nil {

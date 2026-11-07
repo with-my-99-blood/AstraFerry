@@ -486,6 +486,14 @@ function updateSessionTools() {
   const tools = $("session-tools");
   tools.hidden = !(info?.video || info?.audio || info?.privacy || info?.game || info?.speakerMute);
   if (tools.hidden) showSessionMenu(false);
+  const target = $("video-target");
+  target.hidden = !info?.videoWidth || !info?.video;
+  if (!target.hidden) {
+    const height = Math.floor(info.videoWidth * 9 / 32) * 2;
+    const encoding = s.videoEncoder === "h264_nvenc" ? "显卡编码" :
+      s.videoEncoder === "libx264" ? "软件编码" : s.videoEncoder === "libvpx" ? "VP8 兼容" : "准备编码";
+    target.textContent = "目标 " + height + "p / " + info.videoFPS + "帧 · " + encoding;
+  }
   const audio = $("audio-toggle");
   audio.hidden = !info?.audio;
   audio.disabled = !s?.audioTrack || s.audioUnavailable === true;
@@ -530,7 +538,9 @@ $("copy-diagnostics").addEventListener("click", async () => {
     });
     const transport = rows.find(item => item.type === "transport" && item.selectedCandidatePairId);
     const pair = report.get(transport?.selectedCandidatePairId);
-    const diagnostic = JSON.stringify({version: "2026.11.07.3", browser: navigator.userAgent,
+    const diagnostic = JSON.stringify({version: "2026.11.08.1", browser: navigator.userAgent,
+      targetVideo: {profile: s.hostInfo.videoProfile, width: s.hostInfo.videoWidth,
+        fps: s.hostInfo.videoFPS, bitrateKbps: s.hostInfo.videoBitrateKbps, encoder: s.videoEncoder},
       state: s.pc.connectionState, networkRoundTripMs: Number.isFinite(pair?.currentRoundTripTime) ?
         Math.round(pair.currentRoundTripTime * 1000) : undefined,
       immediateVideo: s.pc.currentRemoteDescription?.sdp.includes("www.webrtc.org/experiments/rtp-hdrext/playout-delay"),
@@ -687,7 +697,14 @@ async function connect(token, attempt = 0) {
     listenForPeer(s);
     pc.addTransceiver("video", {direction: "recvonly"});
     if (s.hostInfo.audio) pc.addTransceiver("audio", {direction: "recvonly"});
-    await pc.setLocalDescription(await pc.createOffer());
+    const offers = await RemoteVideoOffer.create(pc, s.hostInfo);
+    if (session !== s) return;
+    try {
+      await pc.setLocalDescription(offers.offer);
+    } catch (error) {
+      if (offers.offer === offers.original) throw error;
+      await pc.setLocalDescription(offers.original);
+    }
     await waitForCandidates(pc, s.abort.signal, rendezvous ? 14000 : 8000);
     const response = await fetch(rendezvous ? "/api/relay/offer" : "/api/offer", {
       method: "POST",
@@ -736,12 +753,18 @@ async function updateStreamQuality(s) {
       return;
     }
     const previous = s.videoStats;
-    s.videoStats = incoming;
+    const elapsed = previous?.id === incoming.id ? incoming.timestamp - previous.timestamp : 0;
+    if (!previous || previous.id !== incoming.id || elapsed >= 750) s.videoStats = incoming;
     const parts = [];
-    const fps = Number.isFinite(incoming.framesPerSecond) ? incoming.framesPerSecond :
-      previous?.id === incoming.id && incoming.timestamp > previous.timestamp ?
-        1000 * (incoming.framesDecoded - previous.framesDecoded) / (incoming.timestamp - previous.timestamp) : undefined;
-    if (Number.isFinite(fps)) parts.push("画面 " + Math.round(fps) + " 帧/秒");
+    if (incoming.frameWidth && incoming.frameHeight) parts.push(incoming.frameWidth + "×" + incoming.frameHeight);
+    // A first packet burst makes some browsers report hundreds of FPS.
+    // Measure over a real interval instead of displaying that startup estimate.
+    const fps = elapsed >= 750 ? 1000 * (incoming.framesDecoded - previous.framesDecoded) / elapsed : undefined;
+    if (Number.isFinite(fps) && fps >= 0) parts.push("画面 " + Math.round(fps) + " 帧/秒");
+    if (elapsed >= 750) {
+      const rate = (incoming.bytesReceived - previous.bytesReceived) * 8 / (incoming.timestamp - previous.timestamp) / 1000;
+      if (Number.isFinite(rate) && rate >= 0) parts.push(rate.toFixed(1) + " Mb/s");
+    }
     const transport = streams.find(item => item.type === "transport" && item.selectedCandidatePairId);
     const pair = report.get(transport?.selectedCandidatePairId) ||
       streams.find(item => item.type === "candidate-pair" && item.nominated && item.state === "succeeded");
@@ -829,6 +852,11 @@ function listenForPeer(s) {
     }
     let response;
     try { response = JSON.parse(data); } catch { return; }
+    if (response?.type === "video-config") {
+      if (["h264_nvenc", "libx264", "libvpx"].includes(response.encoder)) s.videoEncoder = response.encoder;
+      updateSessionTools();
+      return;
+    }
     if (response?.type === "desktop") {
       updateDesktopState(s, response.state, response.resume);
       return;

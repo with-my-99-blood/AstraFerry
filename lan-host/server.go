@@ -60,11 +60,13 @@ func (h *hostService) handler(assets fs.FS) http.Handler {
 	})
 }
 
-func (cfg config) hostInfo() map[string]bool {
-	return map[string]bool{
+func (cfg config) hostInfo() map[string]any {
+	return map[string]any{
 		"video": cfg.video, "dryRun": cfg.dryRun, "testPattern": cfg.capture.TestPattern,
 		"game": cfg.game != nil, "audio": cfg.audio != nil, "privacy": cfg.privacyHelper != "",
-		"speakerMute": cfg.speakerMute,
+		"speakerMute":  cfg.speakerMute,
+		"videoProfile": cfg.videoProfile, "videoWidth": cfg.capture.Width,
+		"videoFPS": cfg.capture.FPS, "videoBitrateKbps": cfg.capture.BitrateKbps,
 	}
 }
 
@@ -238,7 +240,21 @@ func (h *hostService) answerOffer(
 	}
 	engine.SetSCTPMaxMessageSize(256)
 	engine.SetSCTPMaxReceiveBufferSize(64 << 10)
-	api, err := lowLatencyAPI(engine)
+	videoConfig := h.cfg.capture
+	var selected []webrtc.RTPCodecCapability
+	if h.cfg.video {
+		var err error
+		videoConfig, err = videoConfig.SelectForOffer(offer)
+		if err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		offer, err = selectedVideoOffer(offer, videoConfig.CodecCapability())
+		if err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		selected = append(selected, videoConfig.CodecCapability())
+	}
+	api, err := lowLatencyAPI(engine, selected...)
 	if err != nil {
 		return nil, http.StatusInternalServerError, err
 	}
@@ -264,8 +280,20 @@ func (h *hostService) answerOffer(
 		return nil, http.StatusBadRequest, err
 	}
 	if h.cfg.video {
-		cfg := h.cfg.capture
+		if err := preferSelectedVideoCodec(peer, videoConfig.CodecCapability()); err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		cfg := videoConfig
 		cfg.OnFrame = func() { session.lastVideoFrame.Store(int64(time.Since(session.created))) }
+		cfg.OnEncoder = func(encoder string) {
+			log.Printf("video encoder: %s (%s), target %dpx/%dfps/%dkbps", encoder, cfg.CodecName(), cfg.Width, cfg.FPS, cfg.BitrateKbps)
+			message, _ := json.Marshal(struct {
+				Type    string `json:"type"`
+				Encoder string `json:"encoder"`
+				Codec   string `json:"codec"`
+			}{"video-config", encoder, cfg.CodecName()})
+			session.sendText(session.channels[controlLane], string(message))
+		}
 		session.video, err = capture.AddTrack(peer, cfg)
 		if err != nil {
 			return nil, http.StatusInternalServerError, err

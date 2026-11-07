@@ -8,6 +8,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./layout.css">
+  <script src="./video-offer.js" defer></script>
   <script src="./app.js" defer></script>
   <script src="./controls.js" defer></script>
   <script src="./layout.js" defer></script>
@@ -128,7 +129,8 @@
             <button id="privacy-toggle" class="quiet" type="button" aria-pressed="false" hidden>开启电脑隐私屏</button>
             <button id="launch-game" class="quiet" type="button" hidden>启动已授权游戏</button>
             <button id="copy-diagnostics" class="quiet" type="button">复制连接诊断</button>
-            <small class="client-build">2026.11.07.3</small>
+            <small class="client-build">2026.11.08.1</small>
+            <p id="video-target" hidden></p>
             <p id="session-feature-status" role="status" aria-live="polite"></p>
             <p id="stream-quality" class="stream-quality" hidden></p>
             <textarea id="connection-diagnostics" aria-label="连接诊断，可长按复制" readonly hidden></textarea>

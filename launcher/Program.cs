@@ -44,6 +44,8 @@ namespace RemoteInput
         private const string LanCodePrefix = "配对令牌  ";
         private const string InvitePrefix = "跨网配对码  ";
         private const string RestorePrefix = "--restore-settings=";
+        private static readonly string[] VideoProfileIds = { "balanced", "quality", "data-saver", "compatible" };
+        private static readonly string[] VideoEncoderIds = { "auto", "software", "vp8" };
 
         private readonly RadioButton lanMode = ModeButton("局域网");
         private readonly RadioButton remoteMode = ModeButton("跨网配对");
@@ -55,6 +57,9 @@ namespace RemoteInput
         private readonly CheckBox audio = new CheckBox();
         private readonly CheckBox privacy = new CheckBox();
         private readonly CheckBox speakerMute = new CheckBox();
+        private readonly ComboBox videoProfile = new ComboBox();
+        private readonly ComboBox videoEncoder = new ComboBox();
+        private readonly Label videoTip = Caption("");
         private readonly TextBox game = TextField();
         private readonly Button chooseGame = ActionButton("选择游戏", false);
         private readonly Button clearGame = ActionButton("清除", false);
@@ -78,10 +83,12 @@ namespace RemoteInput
         private bool stopping;
         private bool closeWhenStopped;
         private string lastHostError;
+        private int preferredEncoderIndex;
+        private bool updatingVideo;
 
         internal Launcher(string[] args)
         {
-            Text = "远程互联 · Windows 主机 · 2026.11.07.3";
+            Text = "远程互联 · Windows 主机 · 2026.11.08.1";
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(658, 720);
             MinimumSize = new Size(642, 661);
@@ -174,6 +181,29 @@ namespace RemoteInput
             AddRow(setup, remoteFields, 5);
             AddRow(setup, modeTip, 4);
 
+            ConfigureVideoChoice(videoProfile, "画面档位", new[]
+            {
+                "流畅 · 720p / 60帧", "清晰 · 1080p / 60帧",
+                "省流 · 720p / 30帧", "兼容 · 720p / 30帧",
+            });
+            ConfigureVideoChoice(videoEncoder, "视频编码方式", new[] { "自动选择", "软件编码", "VP8 兼容" });
+            var videoFields = Grid(4, Panel);
+            videoFields.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            videoFields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60));
+            videoFields.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            videoFields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40));
+            var profileLabel = Caption("画面");
+            var encoderLabel = Caption("编码");
+            profileLabel.Anchor = encoderLabel.Anchor = AnchorStyles.Left;
+            encoderLabel.Margin = new Padding(12, 2, 5, 2);
+            videoFields.Controls.Add(profileLabel, 0, 0);
+            videoFields.Controls.Add(videoProfile, 1, 0);
+            videoFields.Controls.Add(encoderLabel, 2, 0);
+            videoFields.Controls.Add(videoEncoder, 3, 0);
+            AddRow(setup, videoFields, 5);
+            videoTip.MaximumSize = new Size(550, 0);
+            AddRow(setup, videoTip, 8);
+
             demo.Text = "演练模式";
             demo.AutoSize = true;
             demo.ForeColor = Ink;
@@ -230,6 +260,13 @@ namespace RemoteInput
             remoteMode.CheckedChanged += delegate { UpdateMode(); };
             refresh.Click += delegate { RefreshAddresses(); };
             demo.CheckedChanged += delegate { UpdateButtons(); };
+            videoProfile.SelectedIndexChanged += delegate { UpdateVideoSettings(); };
+            videoEncoder.SelectedIndexChanged += delegate
+            {
+                if (!updatingVideo && videoProfile.SelectedIndex != 3 && videoEncoder.SelectedIndex >= 0)
+                    preferredEncoderIndex = videoEncoder.SelectedIndex;
+                UpdateVideoSettings();
+            };
             chooseGame.Click += delegate
             {
                 using (var dialog = new OpenFileDialog
@@ -257,6 +294,7 @@ namespace RemoteInput
                 note.Text = remoteMode.Checked ? "已保留连接设置，请重新填写主机登记密钥后启动。"
                     : "已保留连接设置。确认后启动主机，并让手机重新连接。";
             UpdateMode();
+            UpdateVideoSettings();
             UpdateButtons();
         }
 
@@ -301,11 +339,13 @@ namespace RemoteInput
             // elevation command. Never add the enrollment key or game path.
             string payload = String.Join("\n", new[]
             {
-                "1", remoteMode.Checked ? "1" : "0",
+                "2", remoteMode.Checked ? "1" : "0",
                 address == null ? "" : address.IP.ToString(),
                 port.Value.ToString(CultureInfo.InvariantCulture), origin,
                 demo.Checked ? "1" : "0", audio.Checked ? "1" : "0",
                 privacy.Checked ? "1" : "0", speakerMute.Checked ? "1" : "0",
+                VideoProfileIds[Math.Max(0, videoProfile.SelectedIndex)],
+                VideoEncoderIds[preferredEncoderIndex],
             });
             return RestorePrefix + Convert.ToBase64String(Encoding.UTF8.GetBytes(payload));
         }
@@ -324,11 +364,17 @@ namespace RemoteInput
             }
             catch (FormatException) { return false; }
             catch (DecoderFallbackException) { return false; }
-            if (values.Length != 9 || values[0] != "1" || (values[1] != "0" && values[1] != "1"))
+            bool previousVersion = values.Length == 9 && values[0] == "1";
+            bool currentVersion = values.Length == 11 && values[0] == "2";
+            if ((!previousVersion && !currentVersion) || (values[1] != "0" && values[1] != "1"))
                 return false;
-            for (int i = 5; i < values.Length; i++)
+            for (int i = 5; i < 9; i++)
                 if (values[i] != "0" && values[i] != "1")
                     return false;
+            int restoredProfile = currentVersion ? Array.IndexOf(VideoProfileIds, values[9]) : 0;
+            int restoredEncoder = currentVersion ? Array.IndexOf(VideoEncoderIds, values[10]) : 0;
+            if (restoredProfile < 0 || restoredEncoder < 0)
+                return false;
             IPAddress ip = null;
             if (values[2].Length != 0 && (!IPAddress.TryParse(values[2], out ip) ||
                 ip.AddressFamily != AddressFamily.InterNetwork || (!IsPrivateV4(ip) && !IPAddress.IsLoopback(ip))))
@@ -351,6 +397,9 @@ namespace RemoteInput
             audio.Checked = values[6] == "1";
             privacy.Checked = values[7] == "1";
             speakerMute.Checked = values[8] == "1";
+            preferredEncoderIndex = restoredEncoder;
+            videoProfile.SelectedIndex = restoredProfile;
+            UpdateVideoSettings();
             remoteMode.Checked = values[1] == "1";
             lanMode.Checked = !remoteMode.Checked;
             return true;
@@ -416,7 +465,7 @@ namespace RemoteInput
                 ShowError("请把主机程序和输入组件与启动器放在同一个文件夹。");
                 return;
             }
-            string arguments = "--stop-on-stdin";
+            string arguments = "--stop-on-stdin" + VideoArguments();
             bool remote = remoteMode.Checked;
             if (remote)
             {
@@ -701,6 +750,36 @@ namespace RemoteInput
             remoteMode.ForeColor = remote ? Background : Ink;
         }
 
+        private string VideoArguments()
+        {
+            int profile = Math.Max(0, videoProfile.SelectedIndex);
+            int encoder = profile == 3 ? 2 : preferredEncoderIndex;
+            return " --profile " + VideoProfileIds[profile] + " --encoder " + VideoEncoderIds[encoder];
+        }
+
+        private void UpdateVideoSettings()
+        {
+            if (updatingVideo)
+                return;
+            updatingVideo = true;
+            int profile = Math.Max(0, videoProfile.SelectedIndex);
+            videoEncoder.SelectedIndex = profile == 3 ? 2 : preferredEncoderIndex;
+            updatingVideo = false;
+            string[] tips =
+            {
+                "720p、60帧/秒，目标约 5 Mb/s。优先流畅，适合日常游戏。",
+                "1080p、60帧/秒，目标约 12 Mb/s。细节更清晰，建议稳定的 Wi-Fi 或有线连接。",
+                "720p、30帧/秒，目标约 2.5 Mb/s。适合网络较慢或使用移动数据。",
+                "720p、30帧/秒，目标约 3 Mb/s。固定使用 VP8，供旧浏览器或播放异常时选择。",
+            };
+            videoTip.Text = tips[profile];
+            if (profile != 3 && preferredEncoderIndex == 1)
+                videoTip.Text += " 软件编码会增加电脑负载。";
+            else if (profile != 3 && preferredEncoderIndex == 2)
+                videoTip.Text += " 使用 VP8 兼容编码。";
+            UpdateButtons();
+        }
+
         private void RefreshAddresses()
         {
             var selected = addresses.SelectedItem as AddressChoice;
@@ -797,6 +876,8 @@ namespace RemoteInput
             lanMode.Enabled = remoteMode.Enabled = addresses.Enabled = port.Enabled =
                 relay.Enabled = enrollment.Enabled = refresh.Enabled = demo.Enabled = idle;
             audio.Enabled = idle;
+            videoProfile.Enabled = idle;
+            videoEncoder.Enabled = idle && videoProfile.SelectedIndex != 3;
             privacy.Enabled = speakerMute.Enabled = chooseGame.Enabled = clearGame.Enabled = idle && !demo.Checked;
             copyCode.Enabled = !stopping && pairCode.TextLength != 0;
             copyUrl.Enabled = !stopping && pageUrl.TextLength != 0;
@@ -859,6 +940,18 @@ namespace RemoteInput
         private static TextBox TextField()
         {
             return new TextBox { BackColor = Field, ForeColor = Ink, BorderStyle = BorderStyle.FixedSingle, Dock = DockStyle.Fill };
+        }
+
+        private static void ConfigureVideoChoice(ComboBox choice, string accessibleName, string[] items)
+        {
+            choice.DropDownStyle = ComboBoxStyle.DropDownList;
+            choice.BackColor = Field;
+            choice.ForeColor = Ink;
+            choice.FlatStyle = FlatStyle.Flat;
+            choice.Dock = DockStyle.Fill;
+            choice.AccessibleName = accessibleName;
+            choice.Items.AddRange(items);
+            choice.SelectedIndex = 0;
         }
 
         private static Button ActionButton(string text, bool primary)

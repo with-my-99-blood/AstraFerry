@@ -16,6 +16,51 @@ import (
 	"github.com/pion/webrtc/v4/pkg/media"
 )
 
+func TestSelectedH264LevelSurvivesAnswer(t *testing.T) {
+	capability := webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeH264, ClockRate: 90000,
+		SDPFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e02a"}
+	api, err := lowLatencyAPI(webrtc.SettingEngine{}, capability)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sender, err := api.NewPeerConnection(webrtc.Configuration{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sender.Close()
+	receiver, err := webrtc.NewPeerConnection(webrtc.Configuration{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer receiver.Close()
+	if _, err := receiver.AddTransceiverFromKind(webrtc.RTPCodecTypeVideo,
+		webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionRecvonly}); err != nil {
+		t.Fatal(err)
+	}
+	offer, err := receiver.CreateOffer(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	offer.SDP = strings.ReplaceAll(offer.SDP, "profile-level-id=42e01f", "profile-level-id=42e02a")
+	if err := sender.SetRemoteDescription(offer); err != nil {
+		t.Fatal(err)
+	}
+	track, err := webrtc.NewTrackLocalStaticSample(capability, "desktop", "remote-input")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sender.AddTrack(track); err != nil {
+		t.Fatal(err)
+	}
+	answer, err := sender.CreateAnswer(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(answer.SDP, "profile-level-id=42e02a") || strings.Contains(answer.SDP, "profile-level-id=42e01f") {
+		t.Fatalf("H264 level changed during negotiation: %s", answer.SDP)
+	}
+}
+
 func TestPlayoutExtensionUsesNegotiatedVideoID(t *testing.T) {
 	for _, test := range []struct {
 		name, mime string

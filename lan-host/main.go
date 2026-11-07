@@ -36,6 +36,7 @@ type config struct {
 	audio         *audio.Config
 	privacyHelper string
 	speakerMute   bool
+	videoProfile  string
 }
 
 func main() {
@@ -68,14 +69,23 @@ func run() error {
 	flag.StringVar(&cfg.tlsCert, "tls-cert", "", "HTTPS certificate PEM")
 	flag.StringVar(&cfg.tlsKey, "tls-key", "", "HTTPS private key PEM")
 	flag.StringVar(&cfg.capture.FFmpeg, "ffmpeg", "", "path to FFmpeg (default: next to host, then PATH)")
-	flag.IntVar(&cfg.capture.FPS, "fps", 30, "capture frame rate")
-	flag.IntVar(&cfg.capture.Width, "width", 1280, "maximum capture width")
-	flag.IntVar(&cfg.capture.BitrateKbps, "bitrate", 1800, "video bitrate in kb/s")
+	flag.StringVar(&cfg.videoProfile, "profile", "balanced", "video preset: balanced, quality, data-saver, compatible")
+	flag.StringVar(&cfg.capture.Encoder, "encoder", "auto", "video encoder: auto, software, vp8")
+	flag.IntVar(&cfg.capture.FPS, "fps", 60, "capture frame rate (overrides profile)")
+	flag.IntVar(&cfg.capture.Width, "width", 1280, "maximum capture width (overrides profile)")
+	flag.IntVar(&cfg.capture.BitrateKbps, "bitrate", 5000, "video bitrate in kb/s (overrides profile)")
 	flag.BoolVar(&cfg.capture.TestPattern, "test-pattern", false, "send a generated test pattern")
 	flag.Parse()
 
 	if flag.NArg() != 0 {
 		return errors.New("unexpected positional arguments; use --help")
+	}
+	explicit := make(map[string]bool)
+	flag.Visit(func(option *flag.Flag) { explicit[option.Name] = true })
+	var err error
+	cfg.capture, err = applyVideoProfile(cfg.capture, cfg.videoProfile, explicit)
+	if err != nil {
+		return err
 	}
 	addr, err := netip.ParseAddrPort(cfg.listen)
 	if err != nil || !localIPv4(addr.Addr()) {
