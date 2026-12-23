@@ -7,39 +7,72 @@ import (
 )
 
 type videoPreset struct {
-	width, fps, bitrate int
+	stream         capture.StreamSpec
+	defaultEncoder string
 }
 
 var videoPresets = map[string]videoPreset{
-	"balanced":   {1280, 60, 5000},
-	"quality":    {1920, 60, 12000},
-	"data-saver": {1280, 30, 2500},
-	"compatible": {1280, 30, 3000},
+	"balanced":   {stream: capture.StreamSpec{Width: 1280, FPS: 60, BitrateKbps: 5000}},
+	"quality":    {stream: capture.StreamSpec{Width: 1920, FPS: 60, BitrateKbps: 12000}},
+	"data-saver": {stream: capture.StreamSpec{Width: 1280, FPS: 30, BitrateKbps: 2500}},
+	"compatible": {stream: capture.StreamSpec{Width: 1280, FPS: 30, BitrateKbps: 3000}, defaultEncoder: capture.EncoderVP8},
 }
 
 func applyVideoProfile(cfg capture.Config, name string, explicit map[string]bool) (capture.Config, error) {
-	preset, ok := videoPresets[name]
-	if !ok {
-		return cfg, fmt.Errorf("unknown --profile %q; choose balanced, quality, data-saver or compatible", name)
+	var preset videoPreset
+	if name == "" || name == "custom" {
+		preset = videoPresets["balanced"]
+	} else {
+		var ok bool
+		preset, ok = videoPresets[name]
+		if !ok {
+			return cfg, fmt.Errorf("unknown --profile %q; choose balanced, quality, data-saver, compatible or custom", name)
+		}
 	}
+
+	spec := cfg.StreamSpec()
 	if !explicit["width"] {
-		cfg.Width = preset.width
+		spec.Width = preset.stream.Width
 	}
 	if !explicit["fps"] {
-		cfg.FPS = preset.fps
+		spec.FPS = preset.stream.FPS
 	}
 	if !explicit["bitrate"] {
-		cfg.BitrateKbps = preset.bitrate
+		spec.BitrateKbps = preset.stream.BitrateKbps
 	}
-	if name == "compatible" {
-		if explicit["encoder"] && cfg.Encoder != "auto" && cfg.Encoder != "vp8" {
-			return cfg, fmt.Errorf("compatible profile uses VP8; choose --encoder vp8 or a different profile")
+	if err := spec.Validate(); err != nil {
+		return cfg, err
+	}
+
+	policy := cfg.EncoderPolicy()
+	if err := policy.Validate(); err != nil {
+		return cfg, err
+	}
+	if preset.defaultEncoder != "" {
+		if explicit["encoder"] && policy.Mode != capture.EncoderAuto && policy.Mode != preset.defaultEncoder {
+			return cfg, fmt.Errorf("%s profile uses %s; choose --encoder %s or a different profile", name, preset.defaultEncoder, preset.defaultEncoder)
 		}
-		cfg.Encoder = "vp8"
+		policy = capture.NormalizeEncoderPolicy(preset.defaultEncoder)
 	}
-	if cfg.FPS < 1 || cfg.FPS > 60 || cfg.Width < 320 || cfg.Width > 1920 || cfg.Width%2 != 0 ||
-		cfg.BitrateKbps < 100 || cfg.BitrateKbps > 20000 {
-		return cfg, fmt.Errorf("video requires 1–60 fps, an even width between 320 and 1920, and 100–20000 kb/s")
+
+	return cfg.WithStreamSpec(spec).WithEncoderPolicy(policy), nil
+}
+
+func resolveVideoProfileLabel(requested string, cfg capture.Config, explicit map[string]bool) string {
+	if requested == "" || requested == "custom" ||
+		(!explicit["profile"] && (explicit["width"] || explicit["fps"] || explicit["bitrate"])) {
+		spec := cfg.StreamSpec()
+		enc := cfg.EncoderPolicy().Mode
+		for _, id := range []string{"balanced", "quality", "data-saver", "compatible"} {
+			preset := videoPresets[id]
+			if preset.stream != spec {
+				continue
+			}
+			if preset.defaultEncoder == "" || preset.defaultEncoder == enc {
+				return id
+			}
+		}
+		return "custom"
 	}
-	return cfg, nil
+	return requested
 }

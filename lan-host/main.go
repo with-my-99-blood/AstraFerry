@@ -80,7 +80,7 @@ func run() error {
 	flag.StringVar(&cfg.tlsCert, "tls-cert", "", "HTTPS certificate PEM")
 	flag.StringVar(&cfg.tlsKey, "tls-key", "", "HTTPS private key PEM")
 	flag.StringVar(&cfg.capture.FFmpeg, "ffmpeg", "", "path to FFmpeg (default: next to host, then PATH)")
-	flag.StringVar(&cfg.videoProfile, "profile", "balanced", "video preset: balanced, quality, data-saver, compatible")
+	flag.StringVar(&cfg.videoProfile, "profile", "balanced", "video preset: balanced, quality, data-saver, compatible, custom")
 	flag.StringVar(&cfg.capture.Encoder, "encoder", "auto", "video encoder: auto, software, vp8")
 	flag.IntVar(&cfg.capture.FPS, "fps", 60, "capture frame rate (overrides profile)")
 	flag.IntVar(&cfg.capture.Width, "width", 1280, "maximum capture width (overrides profile)")
@@ -98,6 +98,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	cfg.videoProfile = resolveVideoProfileLabel(cfg.videoProfile, cfg.capture, explicit)
 	addr, err := netip.ParseAddrPort(cfg.listen)
 	if err != nil || !allowedListenAddr(addr.Addr()) {
 		return errors.New("--listen must be a local IPv4/IPv6 address, loopback, or wildcard (0.0.0.0 / [::]) with a port")

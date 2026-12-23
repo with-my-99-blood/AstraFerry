@@ -46,20 +46,16 @@ func (config Config) Prepare() (Config, error) {
 	if config.FFmpeg == "" {
 		config.FFmpeg = "ffmpeg"
 	}
-	if config.FPS == 0 {
-		config.FPS = 30
+	spec := config.StreamSpec().WithDefaults()
+	if err := spec.Validate(); err != nil {
+		return Config{}, err
 	}
-	if config.Width == 0 {
-		config.Width = 1280
+	config = config.WithStreamSpec(spec)
+	policy := config.EncoderPolicy()
+	if err := policy.Validate(); err != nil {
+		return Config{}, err
 	}
-	if config.BitrateKbps == 0 {
-		config.BitrateKbps = 1800
-	}
-	if config.FPS < 1 || config.FPS > 60 ||
-		config.Width < 320 || config.Width > 1920 || config.Width%2 != 0 ||
-		config.BitrateKbps < 100 || config.BitrateKbps > 20_000 {
-		return Config{}, errors.New("video requires 1–60 fps, an even width between 320 and 1920, and 100–20000 kb/s")
-	}
+	config = config.WithEncoderPolicy(policy)
 	if !config.TestPattern && runtime.GOOS != "windows" {
 		return Config{}, errors.New("desktop capture requires Windows")
 	}
@@ -215,12 +211,12 @@ func retryCapture(ctx context.Context, run func() error) error {
 }
 
 func (c Config) args() []string {
-	fps := strconv.Itoa(c.FPS)
-	height := c.Width * 9 / 16
-	height -= height % 2
+	spec := c.StreamSpec()
+	fps := strconv.Itoa(spec.FPS)
+	height := spec.TargetHeight()
 	args := []string{"-hide_banner", "-loglevel", "warning", "-nostdin"}
 	if c.TestPattern {
-		pattern := fmt.Sprintf("testsrc2=size=%dx%d:rate=%s", c.Width, height, fps)
+		pattern := fmt.Sprintf("testsrc2=size=%dx%d:rate=%s", spec.Width, height, fps)
 		// FFmpeg's readrate defaults allow a 0.5s initial burst. Pace test
 		// sources from the beginning so pacing measurements are meaningful.
 		args = append(args, "-re", "-readrate_initial_burst", "0.001", "-f", "lavfi", "-i", pattern)
@@ -232,9 +228,9 @@ func (c Config) args() []string {
 	}
 	scale := fmt.Sprintf(
 		"scale=w='min(iw,%d)':h='min(ih,%d)':force_original_aspect_ratio=decrease:force_divisible_by=2:flags=fast_bilinear,setsar=1",
-		c.Width, height,
+		spec.Width, height,
 	)
-	bitrate := fmt.Sprintf("%dk", c.BitrateKbps)
+	bitrate := fmt.Sprintf("%dk", spec.BitrateKbps)
 	args = append(args, "-an", "-vf", scale, "-pix_fmt", "yuv420p")
 	if c.CodecName() == "H264" {
 		return c.h264Args(args)
@@ -243,7 +239,7 @@ func (c Config) args() []string {
 		"-c:v", "libvpx", "-deadline", "realtime", "-cpu-used", "8",
 		"-lag-in-frames", "0", "-auto-alt-ref", "0", "-error-resilient", "1",
 		"-threads", "4", "-g", fps,
-		"-b:v", bitrate, "-maxrate", bitrate, "-bufsize", fmt.Sprintf("%dk", c.BitrateKbps/2),
+		"-b:v", bitrate, "-maxrate", bitrate, "-bufsize", fmt.Sprintf("%dk", spec.BitrateKbps/2),
 		// VFR retains capture gaps rather than encoding duplicate catch-up
 		// frames. The output queue is one packet (FFmpeg 9 defaults to eight).
 		"-fps_mode", "vfr", "-thread_queue_size", "1",

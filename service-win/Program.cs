@@ -209,7 +209,7 @@ namespace RemoteInputService
 
         private static readonly HashSet<string> AllowedProfiles = new HashSet<string>(StringComparer.Ordinal)
         {
-            "balanced", "quality", "data-saver", "compatible",
+            "balanced", "quality", "data-saver", "compatible", "custom",
         };
 
         private static readonly HashSet<string> AllowedEncoders = new HashSet<string>(StringComparer.Ordinal)

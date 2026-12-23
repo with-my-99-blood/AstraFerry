@@ -125,16 +125,19 @@ namespace RemoteInput
                 origin = "";
             // A fixed, validated payload avoids quoting user text in the
             // elevation command. Never add the enrollment key or game path.
+            var video = CurrentVideoSettings();
             string modeValue = remoteMode.Checked ? "1" : meshMode.Checked ? "2" : "0";
             string payload = String.Join("\n", new[]
             {
-                "5", modeValue,
+                "6", modeValue,
                 (address == null || address.IP == null) ? "" : address.IP.ToString(),
                 port.Value.ToString(CultureInfo.InvariantCulture), origin,
                 demo.Checked ? "1" : "0", audio.Checked ? "1" : "0",
                 privacy.Checked ? "1" : "0", speakerMute.Checked ? "1" : "0",
-                VideoProfileIds[Math.Max(0, videoProfile.SelectedIndex)],
-                VideoEncoderIds[preferredEncoderIndex],
+                video.Width.ToString(CultureInfo.InvariantCulture),
+                video.Fps.ToString(CultureInfo.InvariantCulture),
+                video.BitrateKbps.ToString(CultureInfo.InvariantCulture),
+                video.Encoder,
                 autoStartEasyTier ? (quickMesh ? "2" : "1") : "0",
                 virtualScreen.Checked ? "1" : "0",
                 systemDesktopMode.Checked ? "1" : "0",
@@ -159,24 +162,46 @@ namespace RemoteInput
             catch (DecoderFallbackException) { return false; }
             bool version1 = values.Length == 9 && values[0] == "1";
             bool version2 = values.Length == 11 && values[0] == "2";
+            bool version6 = values.Length == 17 && values[0] == "6";
             bool version5 = values.Length == 15 && values[0] == "5";
             bool version4 = version5 || (values.Length == 13 && values[0] == "4");
             bool version3 = version4 || (values.Length == 12 && values[0] == "3");
-            if ((!version1 && !version2 && !version3) || (values[1] != "0" && values[1] != "1" && values[1] != "2"))
+            if ((!version1 && !version2 && !version3 && !version6) || (values[1] != "0" && values[1] != "1" && values[1] != "2"))
                 return false;
             for (int i = 5; i < 9; i++)
                 if (values[i] != "0" && values[i] != "1")
                     return false;
-            if (version4 && values[12] != "0" && values[12] != "1") return false;
-            if (version5 && ((values[13] != "0" && values[13] != "1") || (values[14] != "0" && values[14] != "1")))
+
+            int autoEasyIdx = version6 ? 13 : 11;
+            int virtualIdx = version6 ? 14 : 12;
+            int sysDesktopIdx = version6 ? 15 : 13;
+            int autoHostIdx = version6 ? 16 : 14;
+            bool hasVirtual = version4 || version6;
+            bool hasServiceFlags = version5 || version6;
+            bool hasAutoEasy = version3 || version6;
+            if (hasVirtual && values[virtualIdx] != "0" && values[virtualIdx] != "1") return false;
+            if (hasServiceFlags && ((values[sysDesktopIdx] != "0" && values[sysDesktopIdx] != "1") || (values[autoHostIdx] != "0" && values[autoHostIdx] != "1")))
                 return false;
-            if (version3 && values[11] != "0" && values[11] != "1" && !(version4 && values[11] == "2"))
+            if (hasAutoEasy && values[autoEasyIdx] != "0" && values[autoEasyIdx] != "1" && !(hasVirtual && values[autoEasyIdx] == "2"))
                 return false;
-            bool hasVideo = version2 || version3;
-            int restoredProfile = hasVideo ? Array.IndexOf(VideoProfileIds, values[9]) : 0;
-            int restoredEncoder = hasVideo ? Array.IndexOf(VideoEncoderIds, values[10]) : 0;
-            if (restoredProfile < 0 || restoredEncoder < 0)
-                return false;
+
+            int restoredWidth = 0, restoredFps = 0, restoredBitrate = 0;
+            string restoredEncoder = null;
+            string legacyProfile = null;
+            if (version6)
+            {
+                if (!Int32.TryParse(values[9], NumberStyles.None, CultureInfo.InvariantCulture, out restoredWidth) ||
+                    !Int32.TryParse(values[10], NumberStyles.None, CultureInfo.InvariantCulture, out restoredFps) ||
+                    !Int32.TryParse(values[11], NumberStyles.None, CultureInfo.InvariantCulture, out restoredBitrate))
+                    return false;
+                restoredEncoder = values[12];
+            }
+            else if (version2 || version3)
+            {
+                legacyProfile = values[9];
+                restoredEncoder = values[10];
+            }
+
             IPAddress ip = null;
             if (values[2].Length != 0 && (!IPAddress.TryParse(values[2], out ip) || !IsAllowedLanHttpIP(ip)))
                 return false;
@@ -188,26 +213,34 @@ namespace RemoteInput
             if (values[4].Length != 0 && !TryOrigin(values[4], values[5] == "1", out origin))
                 return false;
 
+            if (version6)
+            {
+                if (!ApplyVideoSettings(restoredWidth, restoredFps, restoredBitrate, restoredEncoder))
+                    return false;
+            }
+            else if (legacyProfile != null)
+            {
+                if (!ApplyLegacyVideoPreset(legacyProfile, restoredEncoder))
+                    return false;
+            }
+
             port.Value = restoredPort;
             relay.Text = origin;
             demo.Checked = values[5] == "1";
             audio.Checked = values[6] == "1";
             privacy.Checked = values[7] == "1";
             speakerMute.Checked = values[8] == "1";
-            preferredEncoderIndex = restoredEncoder;
-            videoProfile.SelectedIndex = restoredProfile;
-            UpdateVideoSettings();
             remoteMode.Checked = values[1] == "1";
             meshMode.Checked = values[1] == "2";
             lanMode.Checked = values[1] == "0";
-            quickMesh = version4 && values[11] == "2";
-            virtualScreen.Checked = version4 && values[12] == "1";
-            if (version5)
+            quickMesh = hasVirtual && values[autoEasyIdx] == "2";
+            virtualScreen.Checked = hasVirtual && values[virtualIdx] == "1";
+            if (hasServiceFlags)
             {
-                systemDesktopMode.Checked = values[13] == "1" && SystemServiceConfigured();
-                autoStartHostPending = values[14] == "1";
+                systemDesktopMode.Checked = values[sysDesktopIdx] == "1" && SystemServiceConfigured();
+                autoStartHostPending = values[autoHostIdx] == "1";
             }
-            autoStartEasyTierPending = version3 && values[11] != "0";
+            autoStartEasyTierPending = hasAutoEasy && values[autoEasyIdx] != "0";
             PopulateAddressList(ip);
             return true;
         }
@@ -387,15 +420,10 @@ namespace RemoteInput
             if (privacy.Checked && virtualScreen.Checked && !demo.Checked && !ValidateVirtualScreen()) return;
 
             bool useSystemService = UseSystemServiceMode();
-            int profileIdx = Math.Max(0, videoProfile.SelectedIndex);
-            int encoderIdx = profileIdx == 3 ? 2 : preferredEncoderIndex;
-            var argList = new List<string>
-            {
-                "--stop-on-stdin",
-                "--profile", VideoProfileIds[profileIdx],
-                "--encoder", VideoEncoderIds[encoderIdx],
-            };
-            string arguments = "--stop-on-stdin" + VideoArguments();
+            var video = CurrentVideoSettings();
+            var argList = new List<string> { "--stop-on-stdin" };
+            video.AppendHostArguments(argList);
+            string arguments = "--stop-on-stdin" + video.FormatHostArguments();
             bool remote = remoteMode.Checked;
             bool allInterfaces = false;
             int selectedPort = (int)port.Value;
@@ -880,36 +908,6 @@ namespace RemoteInput
             await Task.Delay(TimeSpan.FromSeconds(15));
             if (!IsDisposed && host == child)
                 note.Text = "主机还在结束会话，窗口会等它退出。";
-        }
-
-        private string VideoArguments()
-        {
-            int profile = Math.Max(0, videoProfile.SelectedIndex);
-            int encoder = profile == 3 ? 2 : preferredEncoderIndex;
-            return " --profile " + VideoProfileIds[profile] + " --encoder " + VideoEncoderIds[encoder];
-        }
-
-        private void UpdateVideoSettings()
-        {
-            if (updatingVideo)
-                return;
-            updatingVideo = true;
-            int profile = Math.Max(0, videoProfile.SelectedIndex);
-            videoEncoder.SelectedIndex = profile == 3 ? 2 : preferredEncoderIndex;
-            updatingVideo = false;
-            string[] tips =
-            {
-                "720p、60帧/秒，目标约 5 Mb/s。优先流畅，适合日常游戏。",
-                "1080p、60帧/秒，目标约 12 Mb/s。细节更清晰，建议稳定的 Wi-Fi 或有线连接。",
-                "720p、30帧/秒，目标约 2.5 Mb/s。适合网络较慢或使用移动数据。",
-                "720p、30帧/秒，目标约 3 Mb/s。固定使用 VP8，供旧浏览器或播放异常时选择。",
-            };
-            videoTip.Text = tips[profile];
-            if (profile != 3 && preferredEncoderIndex == 1)
-                videoTip.Text += " 软件编码会增加电脑负载。";
-            else if (profile != 3 && preferredEncoderIndex == 2)
-                videoTip.Text += " 使用 VP8 兼容编码。";
-            UpdateButtons();
         }
     }
 }

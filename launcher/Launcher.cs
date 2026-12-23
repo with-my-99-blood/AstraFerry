@@ -30,8 +30,6 @@ namespace RemoteInput
         private const string LanCodePrefix = "配对令牌  ";
         private const string InvitePrefix = "跨网配对码  ";
         private const string RestorePrefix = "--restore-settings=";
-        private static readonly string[] VideoProfileIds = { "balanced", "quality", "data-saver", "compatible" };
-        private static readonly string[] VideoEncoderIds = { "auto", "software", "vp8" };
 
         private readonly RadioButton lanMode = ModeButton("局域网");
         private readonly RadioButton meshMode = ModeButton("异地组网 · 自动选路");
@@ -45,6 +43,9 @@ namespace RemoteInput
         private readonly CheckBox privacy = new CheckBox();
         private readonly CheckBox speakerMute = new CheckBox();
         private readonly ComboBox videoProfile = new ComboBox();
+        private readonly ComboBox videoResolution = new ComboBox();
+        private readonly ComboBox videoFps = new ComboBox();
+        private readonly ComboBox videoBitrate = new ComboBox();
         private readonly ComboBox videoEncoder = new ComboBox();
         private readonly Label videoTip = Caption("");
         private readonly TextBox game = TextField();
@@ -101,7 +102,6 @@ namespace RemoteInput
         private bool firewallReady;
         private string activeProxyTun;
         private string lastHostError;
-        private int preferredEncoderIndex;
         private bool updatingVideo;
         private bool updatingAddresses;
         private bool setupExpanded;
@@ -249,15 +249,24 @@ namespace RemoteInput
             modeTip.MaximumSize = new Size(560, 0);
             AddRow(setup, modeTip, 4);
 
-            ConfigureVideoChoice(videoProfile, "画面档位", new[]
-            {
-                "流畅 · 720p / 60帧", "清晰 · 1080p / 60帧",
-                "省流 · 720p / 30帧", "兼容 · 720p / 30帧",
-            });
-            ConfigureVideoChoice(videoEncoder, "视频编码方式", new[] { "自动选择", "软件编码", "VP8 兼容" });
-            var videoFields = VideoRow("编码", videoEncoder);
+            InitializeVideoControls();
+            var videoGrid = Grid(2, Panel);
+            videoGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            videoGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            var resRow = VideoRow("分辨率", videoResolution);
+            var fpsRow = VideoRow("帧率", videoFps);
+            var bitrateRow = VideoRow("码率", videoBitrate);
+            var encoderRow = VideoRow("编码", videoEncoder);
+            resRow.Margin = new Padding(0, 0, 8, 4);
+            fpsRow.Margin = new Padding(0, 0, 0, 4);
+            bitrateRow.Margin = new Padding(0, 0, 8, 0);
+            encoderRow.Margin = Padding.Empty;
+            videoGrid.Controls.Add(resRow, 0, 0);
+            videoGrid.Controls.Add(fpsRow, 1, 0);
+            videoGrid.Controls.Add(bitrateRow, 0, 1);
+            videoGrid.Controls.Add(encoderRow, 1, 1);
             var quality = VideoRow("画面", videoProfile);
-            AddRow(setup, videoFields, 5);
+            AddRow(setup, videoGrid, 5);
             videoTip.MaximumSize = new Size(550, 0);
             AddRow(setup, videoTip, 8);
 
@@ -393,13 +402,11 @@ namespace RemoteInput
             openHotspot.Click += delegate { OpenHotspotSettings(); };
             meshGuide.Click += delegate { OpenMeshGuide(); };
             demo.CheckedChanged += delegate { UpdatePermissionLabel(); UpdateButtons(); };
-            videoProfile.SelectedIndexChanged += delegate { UpdateVideoSettings(); };
-            videoEncoder.SelectedIndexChanged += delegate
-            {
-                if (!updatingVideo && videoProfile.SelectedIndex != 3 && videoEncoder.SelectedIndex >= 0)
-                    preferredEncoderIndex = videoEncoder.SelectedIndex;
-                UpdateVideoSettings();
-            };
+            videoProfile.SelectedIndexChanged += delegate { HandleVideoPresetChanged(); };
+            videoResolution.SelectedIndexChanged += delegate { HandleVideoDetailChanged(); };
+            videoFps.SelectedIndexChanged += delegate { HandleVideoDetailChanged(); };
+            videoBitrate.SelectedIndexChanged += delegate { HandleVideoDetailChanged(); };
+            videoEncoder.SelectedIndexChanged += delegate { HandleVideoDetailChanged(); };
             chooseGame.Click += delegate
             {
                 using (var dialog = new OpenFileDialog
@@ -447,7 +454,7 @@ namespace RemoteInput
                 note.Text = remoteMode.Checked ? "已保留连接设置，请重新填写主机登记密钥后启动。"
                     : "已保留连接设置。确认后启动主机，并让手机重新连接。";
             UpdateMode();
-            UpdateVideoSettings();
+            UpdateVideoTip();
             UpdatePermissionLabel();
             UpdateButtons();
             UpdateQrCode();
@@ -591,7 +598,10 @@ namespace RemoteInput
             addresses.Enabled = refresh.Enabled = canSwitchAddress;
             audio.Enabled = idle;
             videoProfile.Enabled = idle;
-            videoEncoder.Enabled = idle && videoProfile.SelectedIndex != 3;
+            videoResolution.Enabled = idle;
+            videoFps.Enabled = idle;
+            videoBitrate.Enabled = idle;
+            videoEncoder.Enabled = idle;
             privacy.Enabled = speakerMute.Enabled = idle && !demo.Checked;
             chooseGame.Enabled = clearGame.Enabled = idle && !demo.Checked && !UseSystemServiceMode();
             copyCode.Enabled = !stopping && pairCode.TextLength != 0;

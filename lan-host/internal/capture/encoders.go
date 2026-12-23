@@ -62,37 +62,27 @@ var baselineLimits = map[byte]h264Limits{
 }
 
 func (c Config) macroblocks() int {
-	height := c.Width * 9 / 16
-	height -= height % 2
-	return ((c.Width + 15) / 16) * ((height + 15) / 16)
+	return c.StreamSpec().Macroblocks()
 }
 
 func (c Config) minimumLevel() byte {
-	blocks := c.macroblocks()
-	for _, level := range []byte{31, 32, 40, 41, 42} {
-		limit := baselineLimits[level]
-		if blocks <= limit.fs && blocks*c.FPS <= limit.mbps && c.BitrateKbps <= limit.kbps {
-			return level
-		}
-	}
-	return 42 // Config validation bounds dimensions, framerate and bitrate.
+	return c.StreamSpec().MinimumH264Level()
 }
 
 func (c Config) prepareEncoders() (Config, error) {
-	c.Encoder = strings.ToLower(strings.TrimSpace(c.Encoder))
-	if c.Encoder == "" {
-		c.Encoder = "auto"
+	policy := c.EncoderPolicy()
+	if err := policy.Validate(); err != nil {
+		return Config{}, err
 	}
-	if c.Encoder != "auto" && c.Encoder != "software" && c.Encoder != "vp8" {
-		return Config{}, errors.New("--encoder must be auto, software or vp8")
-	}
-	c.level = c.minimumLevel()
+	c = c.WithEncoderPolicy(policy)
+	spec := c.StreamSpec()
+	c.level = spec.MinimumH264Level()
 	probe := c
 	probe.TestPattern = true
-	if c.Encoder != "vp8" {
+	if policy.Mode != EncoderVP8 {
 		probe.actual = "libx264"
 		c.softwareOK = probeEncoder(probe) == nil
-		if c.Encoder == "auto" {
+		if policy.Mode == EncoderAuto {
 			probe.actual = "h264_nvenc"
 			if err := probeEncoder(probe); err == nil {
 				c.actual = "h264_nvenc"
@@ -112,7 +102,7 @@ func (c Config) prepareEncoders() (Config, error) {
 	if c.actual == "" {
 		return Config{}, errors.New("FFmpeg could not encode a synthetic video with the requested encoder/profile")
 	}
-	log.Printf("video encoder ready: %s, %dx%d at up to %d fps, %d kb/s", c.EncoderName(), c.Width, c.Width*9/16, c.FPS, c.BitrateKbps)
+	log.Printf("video encoder ready: %s, %dx%d at up to %d fps, %d kb/s", c.EncoderName(), spec.Width, spec.TargetHeight(), spec.FPS, spec.BitrateKbps)
 	return c, nil
 }
 
