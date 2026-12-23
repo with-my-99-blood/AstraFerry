@@ -21,11 +21,8 @@ const (
 )
 
 const (
-	maxPacket            = 18
-	controllerSilence    = 7 * time.Second
-	desktopProbeInterval = 150 * time.Millisecond
-	maxDesktopRetryDelay = 450 * time.Millisecond
-	maxDesktopDenials    = 6
+	maxPacket         = 18
+	controllerSilence = 7 * time.Second
 )
 
 type inputFrame struct {
@@ -40,136 +37,6 @@ func (f inputFrame) resetEpoch() uint32 {
 		return 0
 	}
 	return binary.LittleEndian.Uint32(f.packet[2:6])
-}
-
-type desktopState string
-
-const (
-	desktopAvailable desktopState = "available"
-	desktopProtected desktopState = "protected"
-	desktopElevated  desktopState = "elevated"
-	desktopBlocked   desktopState = "blocked"
-)
-
-type desktopSnapshot struct {
-	locked  bool
-	state   desktopState
-	window  uintptr
-	desktop string
-}
-
-func canonicalSystemDesktop(name string) (string, bool) {
-	switch {
-	case strings.EqualFold(name, "Default"):
-		return `WinSta0\Default`, true
-	case strings.EqualFold(name, "Winlogon"):
-		return `WinSta0\Winlogon`, true
-	default:
-		return "", false
-	}
-}
-
-func inputDesktopReady(systemDesktop bool) bool {
-	if !systemDesktop {
-		return ordinaryInputDesktop()
-	}
-	name, receivesInput := activeInputDesktop()
-	if !receivesInput {
-		return false
-	}
-	_, ok := canonicalSystemDesktop(name)
-	return ok
-}
-
-func newSystemDesktopProbe(
-	active func() (string, bool),
-	lockStatus func() (bool, bool),
-	nowFn func() time.Time,
-) func() desktopSnapshot {
-	var locked bool
-	var nextCheck time.Time
-	return func() desktopSnapshot {
-		name, receivesInput := active()
-		if receivesInput {
-			if desktop, ok := canonicalSystemDesktop(name); ok {
-				nextCheck = time.Time{}
-				return desktopSnapshot{state: desktopAvailable, desktop: desktop}
-			}
-		}
-		if now := nowFn(); !now.Before(nextCheck) {
-			locked, _ = lockStatus()
-			nextCheck = now.Add(time.Second)
-		}
-		return desktopSnapshot{state: desktopProtected, locked: locked}
-	}
-}
-
-// This gate belongs to the single input loop. A resume marker on the ordered
-// control channel prevents controls queued before the pause from being replayed.
-type desktopGate struct {
-	state           desktopState
-	waiting         bool
-	resume          uint32
-	resumeSeen      bool
-	failedWindow    uintptr
-	failedDesktop   string
-	failures        int
-	retryAfter      time.Time
-	locked          bool
-	announcedLocked bool
-	announcedState  desktopState
-	announcedToken  uint32
-}
-
-func (g *desktopGate) observe(snapshot desktopSnapshot, now time.Time) {
-	state := snapshot.state
-	g.locked = state == desktopProtected && snapshot.locked
-	if state != desktopAvailable || snapshot.window != g.failedWindow || snapshot.desktop != g.failedDesktop {
-		g.failures = 0
-	}
-	if state == desktopAvailable && g.failures > 0 &&
-		(g.failures >= maxDesktopDenials || now.Before(g.retryAfter)) {
-		state = desktopBlocked
-	}
-	if g.state == state {
-		return
-	}
-	g.state = state
-	g.resumeSeen = false
-	if state == desktopAvailable {
-		g.resume++
-	} else {
-		g.waiting = true
-	}
-}
-
-func (g *desktopGate) reject(snapshot desktopSnapshot, now time.Time) {
-	if snapshot.state == desktopAvailable {
-		if snapshot.window != g.failedWindow || snapshot.desktop != g.failedDesktop {
-			g.failures = 0
-		}
-		g.failedWindow = snapshot.window
-		g.failedDesktop = snapshot.desktop
-		g.failures++
-		// Retry a fresh Reset promptly when Windows has just changed focus.
-		// Repeated denials still require a different foreground window.
-		retryDelay := min(time.Duration(g.failures)*desktopProbeInterval, maxDesktopRetryDelay)
-		g.retryAfter = now.Add(retryDelay)
-	}
-	g.observe(snapshot, now)
-}
-
-func (g *desktopGate) allow(frame inputFrame, epoch uint32) bool {
-	if frame.resume != 0 {
-		if g.state == desktopAvailable && g.waiting && frame.resume == g.resume {
-			g.resumeSeen = true
-		}
-		return false
-	}
-	if g.state != desktopAvailable {
-		return false
-	}
-	return !g.waiting || (g.resumeSeen && frame.resetEpoch() > epoch)
 }
 
 type controllerSession struct {
@@ -490,36 +357,7 @@ func (s *controllerSession) run() {
 			s.videoFresh(), time.Since(s.created), time.Duration(s.displayGrace.Load())) {
 			s.stopPrivacy()
 		}
-		mediaAllowed := gate.state != desktopProtected &&
-			s.channels[controlLane].ReadyState() == webrtc.DataChannelStateOpen
-		if s.video != nil {
-			if s.displayChanged.Swap(false) {
-				video.update(s, false, "video", s.video)
-			}
-			if change := s.quality.Swap(0); change != 0 && mediaAllowed && gate.state == desktopAvailable &&
-				time.Now().After(nextChange) && s.videoFresh() && int64(time.Since(s.created)) > s.displayGrace.Load() {
-				old := int(s.targetKbps.Load())
-				if target := adjustRate(old, s.host.cfg.capture.BitrateKbps, change); old != target {
-					s.targetKbps.Store(int32(target))
-					if s.hasPrivacy() {
-						s.displayGrace.Store(int64(time.Since(s.created) + 3*time.Second))
-					}
-					// Restart just the encoder. Keep the same RTP track, peer and input epoch.
-					video.update(s, false, "video", s.video)
-					nextChange = time.Now().Add(12 * time.Second)
-				}
-			}
-			// An elevated window can still be viewed. The protected desktop
-			// itself must stay out of the stream.
-			video.update(s, mediaAllowed && (s.live.Load() || gate.state != desktopAvailable), "video", s.video)
-		}
-		if s.audio != nil {
-			wanted := mediaAllowed && s.live.Load()
-			sound.update(s, wanted, "audio", s.audio)
-			s.audioAllowed.Store(wanted && !sound.failed)
-		}
-		// Restore local output if independent phone capture fails or pauses.
-		s.restoreSpeakersIfAudioStops()
+		s.syncMedia(&video, &sound, &gate, &nextChange)
 		frame, ok := s.nextFrame(bridge.done, tick.C)
 		if !ok || s.ctx.Err() != nil {
 			return
@@ -527,17 +365,7 @@ func (s *controllerSession) run() {
 		if frame.size == 0 && frame.resume == 0 {
 			snap := probe()
 			gate.observe(snap, time.Now())
-			if s.host.cfg.systemDesktop && snap.desktop != "" && snap.desktop != currentDesktop {
-				currentDesktop = snap.desktop
-				s.activeDesktop.Store(snap.desktop)
-				s.drainMotion()
-				if s.hasPrivacy() {
-					s.extendDisplayGrace(3 * time.Second)
-				}
-				if s.video != nil {
-					video.update(s, false, "video", s.video)
-				}
-			}
+			s.handleDesktopSwitch(snap, &currentDesktop, &video)
 			continue
 		}
 		if !gate.allow(frame, activeEpoch) {
@@ -595,95 +423,6 @@ func (s *controllerSession) run() {
 		s.live.Store(true)
 		s.desktopWait.Store(false)
 		s.sendText(s.channels[controlLane], fmt.Sprintf(`{"type":"ready","epoch":%d}`, activeEpoch))
-	}
-}
-
-func (s *controllerSession) reportDesktop(gate *desktopGate) {
-	if gate.waiting && !s.desktopWait.Swap(true) {
-		fmt.Println("控制已暂停")
-		s.drainMotion()
-		if s.lastContact.Load() == 0 {
-			s.noteActivity()
-		}
-	}
-	if gate.state == gate.announcedState && gate.resume == gate.announcedToken && gate.locked == gate.announcedLocked {
-		return
-	}
-	channel := s.channels[controlLane]
-	if channel.ReadyState() != webrtc.DataChannelStateOpen {
-		return
-	}
-	gate.announcedState, gate.announcedToken = gate.state, gate.resume
-	gate.announcedLocked = gate.locked
-	if gate.state == desktopAvailable {
-		s.sendText(channel, fmt.Sprintf(`{"type":"desktop","state":"available","resume":%d}`, gate.resume))
-	} else {
-		s.sendText(channel, fmt.Sprintf(`{"type":"desktop","state":"%s","locked":%t}`, gate.state, gate.locked))
-	}
-}
-
-func adjustRate(old, ceiling int, change int32) int {
-	if change < 0 {
-		return min(ceiling, max(700, old*2/3))
-	}
-	return min(ceiling, old+max(250, old/4))
-}
-
-type desktopMedia struct {
-	retryAt time.Time
-	cancel  context.CancelFunc
-	done    <-chan error
-	stopped bool
-	failed  bool
-	resume  bool
-}
-
-func (v *desktopMedia) update(s *controllerSession, wanted bool, kind string, run func(context.Context) error) {
-	if !wanted {
-		if v.cancel != nil && !v.stopped {
-			v.stopped, v.resume = true, true
-			v.cancel()
-		}
-		v.failed = false
-	}
-	if v.done != nil {
-		select {
-		case err := <-v.done:
-			v.cancel()
-			v.cancel, v.done = nil, nil
-			if !v.stopped && s.ctx.Err() == nil {
-				log.Printf("%s capture stopped: %v", kind, err)
-				v.failed, v.resume = true, true
-				v.retryAt = time.Now().Add(4 * time.Second)
-				// GDI can stop just before the next lock notification. For virtual
-				// output the freshness watchdog distinguishes a pause from failure.
-				if kind == "video" && !s.host.cfg.virtualScreen {
-					s.stopPrivacy()
-				}
-				s.sendText(s.channels[controlLane], fmt.Sprintf(`{"type":"%s","state":"unavailable"}`, kind))
-			}
-		default:
-		}
-	}
-	if kind == "video" && v.failed && time.Now().After(v.retryAt) {
-		v.failed = false
-	}
-	if wanted && !v.failed && v.done == nil && s.ctx.Err() == nil {
-		ctx, cancel := context.WithCancel(s.ctx)
-		done := make(chan error, 1)
-		v.cancel, v.done, v.stopped = cancel, done, false
-		go func() { done <- run(ctx) }()
-		if v.resume {
-			v.resume = false
-			s.sendText(s.channels[controlLane], fmt.Sprintf(`{"type":"%s","state":"available"}`, kind))
-		}
-	}
-}
-
-func (v *desktopMedia) close() {
-	if v.cancel != nil {
-		v.cancel()
-		<-v.done
 	}
 }
 
