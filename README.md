@@ -1,20 +1,54 @@
 # 远程互联
 
-简体中文 · [English](README.en.md)
+简体中文 · [English](README.en.md) · [License (MPL-2.0)](LICENSE) · [Security](SECURITY.md)
 
 用手机、平板或另一台电脑，控制一台已授权的 Windows PC。项目面向手机游戏操作：可以一边按住 WASD，一边直接滑动画面转动视角，也能使用完整键盘、系统输入法和自定义全屏按键布局。
 
 当前提供 **Windows 主机和启动器 + 浏览器/PWA 客户端 + 安卓一体化客户端（内置 EasyTier 异地组网）**。同网可直接连接；不同网络可使用「异地组网」（EasyTier / Tailscale / ZeroTier）或自建配对服务与 TURN。原生 iOS 客户端与公网托管服务尚未提供。
+
+## 系统架构
+
+```mermaid
+flowchart LR
+    Client["Android App (EasyTier VPN + 离线 WebView)\n或 浏览器 / PWA 客户端"]
+
+    subgraph Signaling["配对与信令 (HTTPS / 证书钉扎 / 自建中继)"]
+        LAN["局域网 / EasyTier 虚拟网\nECDSA 公钥钉扎 + 一次性二维码"]
+        Relay["自建跨网配对服务\nremote-input-rendezvous"]
+    end
+
+    subgraph Host["Windows 主机 (Go · Pion WebRTC)"]
+        Conn["connection.go / server.go / mobile.go\nICE 策略 · 信令校验 · 设备授权"]
+        Session["session.go / desktop_gate.go\n双通道输入路由 · 安全桌面门控"]
+        Media["media.go / capture / audio / speakermute\n解耦视频配置 · 独立回环音频 · 可逆静音"]
+    end
+
+    subgraph Native["Windows 本地隔离组件"]
+        Bridge["Rust 输入桥 (core + host-win)\n防卡键状态机 · SendInput · 桌面跟随"]
+        FFmpeg["FFmpeg 编码进程\nNVENC / libx264 / VP8 · Opus"]
+        Privacy["隐私屏组件 (privacy-win)\n虚拟显示器停用实体屏 / UIAccess 遮罩"]
+        Service["可选受保护系统服务 (service-win)\nACL + SHA-256 + Kill-on-Close JobObject"]
+    end
+
+    Client -->|"TLS / HTTP 信令"| Signaling
+    Signaling --> Conn
+    Client <-->|"WebRTC: 可靠控制 + 不可靠鼠标位移"| Session
+    Media -->|"WebRTC: H.264/VP8 + 独立 Opus 流"| Client
+    Session -->|"私有管道 (防卡键释放)"| Bridge
+    Media --> FFmpeg
+    Session --> Privacy
+    Service -.->|"受保护 Runtime 托管 (锁屏 PIN / UAC)"| Host
+```
 
 ## 已有功能
 
 - **同时操作键鼠**：每个触点独立跟踪，支持多点触控、完整物理键位、左右修饰键、F1–F24 和小键盘。
 - **直接触屏与锁视角**：点按/拖拽画面控制桌面；锁视角后滑动画面发送相对移动，桌面浏览器还支持指针锁定。
 - **全屏控制**：全屏时仍可呼出键盘、手机输入法和游戏按键，移动、添加、删除及重新绑定按键布局。
-- **画质与帧率档位**：最高 1080p / 60 FPS，支持 H.264 编码和 VP8 兼容模式。
+- **解耦画质与编码配置**：支持快捷档位及完全独立的分辨率（720p / 900p / 1080p）、帧率（30 / 45 / 60 FPS）、码率（2.5–16 Mb/s）与编码器（NVENC H.264 / 软件 x264 / VP8）组合。
 - **独立声音同传**：视频不等待音频缓冲，优先保证游戏画面的响应；声音可能有少量时间差。
 - **电脑扬声器静音与隐私屏**：手机分别控制声音播放、电脑静音和电脑黑屏；电脑物理 Esc 可退出隐私屏。
-- **配对和恢复**：同网配对令牌、跨网一次性码、连接心跳、暂停后恢复与断线释放按键。
+- **配对、安全加固与恢复**：同网公钥钉扎配对、跨网一次性码、连接心跳、暂停后恢复、断线释放按键，以及可选受保护系统服务支持锁屏输 PIN 与 UAC。
 
 ## 安卓常用连接
 
@@ -52,14 +86,15 @@ FFmpeg 不包含在源码仓库或构建脚本下载中。为使用全部模式�
 
 ## 提高帧率和画质
 
-在电脑启动器选择档位，重启主机后生效。已授权手机通常无需再次扫码。
+在电脑启动器顶部可一键选择快捷档位，也可在 **高级设置** 中独立调整 **分辨率（720p / 900p / 1080p）、帧率（30 / 45 / 60 帧）、目标码率（2.5–16 Mb/s）和视频编码（自动选择 / 软件编码 / VP8 兼容）**。修改任意单项后，顶部档位会自动同步为对应的预设或 **自定义**，不再把兼容档位与编码器强制绑定。修改后重启主机生效，已授权手机通常无需再次扫码。
 
 | 档位 | 命令行名称 | 画面上限 | 目标视频码率 | 适用情况 |
 | --- | --- | --- | --- | --- |
 | 流畅 | `balanced`（默认） | 1280×720 / 60 FPS | 5000 kb/s | 优先操作手感 |
 | 清晰 | `quality` | 1920×1080 / 60 FPS | 12000 kb/s | 网络较好，想看清文字和细节 |
 | 省流 | `data-saver` | 1280×720 / 30 FPS | 2500 kb/s | 降低带宽需求 |
-| 兼容 | `compatible` | 1280×720 / 30 FPS | 3000 kb/s | 使用 VP8，排查 H.264 兼容问题 |
+| 兼容 | `compatible` | 1280×720 / 30 FPS | 3000 kb/s | 默认使用 VP8，排查 H.264 兼容问题 |
+| 自定义 | `custom` | 320–1920（偶数）/ 1–60 FPS | 100–20000 kb/s | 完全独立组合分辨率、帧率、码率与编码器 |
 
 尺寸保持原桌面比例，表中是上限；宽屏、多显示器或竖屏桌面的实际尺寸可能不同。码率不含声音及协议开销。设置 60 FPS 只是目标，实际帧率仍取决于桌面/游戏刷新、采集与编码负载、网络和手机解码能力。
 
@@ -145,8 +180,8 @@ HTTPS 页面在浏览器支持时可安装或添加到主屏幕，作为 PWA 使
 # 清晰档位，同时启用手机声音和电脑静音授权
 .\dist\remote-input-host.exe --listen 192.168.1.23:8765 --profile quality --audio --allow-speaker-mute
 
-# 自定义目标参数，覆盖档位中的对应值
-.\dist\remote-input-host.exe --listen 192.168.1.23:8765 --profile balanced --width 1600 --fps 60 --bitrate 8000
+# 自定义解耦参数（独立指定分辨率、帧率、码率与编码器）
+.\dist\remote-input-host.exe --listen 192.168.1.23:8765 --profile custom --width 1600 --fps 45 --bitrate 8000 --encoder auto
 ```
 
 其他常用参数：`--encoder auto|software|vp8`、`--ffmpeg <路径>`、`--no-video`、`--privacy`、`--relay <HTTPS 服务地址>`。`--dry-run` 单独使用时没有实时桌面，添加 `--test-pattern` 才显示测试图；真实桌面控制请关闭演练模式。终端 **Ctrl+C** 会正常关闭主机。
@@ -161,21 +196,19 @@ HTTPS 页面在浏览器支持时可安装或添加到主屏幕，作为 PWA 使
 
 默认产物在 `dist`。可用 `-OutputDirectory <目录>` 指定其他目录，用 `-SkipRendezvous` 跳过配对服务，用 `-Clean` 在构建前清理目标目录中的旧 `remote-input*.exe`（保留 `ffmpeg.exe`）。构建脚本不下载或复制 FFmpeg，请另行准备。
 
+若需本地构建安卓客户端 APK，需另行准备上游未修改的 EasyTier v2.6.4 `arm64-v8a` 动态库并放置到 `android-client/app/src/main/jniLibs/arm64-v8a/libeasytier_android_jni.so`（大体积预编译 `.so` 不提交进 Git 仓库），发行签名步骤见 [android-client/README.md](android-client/README.md)。
+
 ```powershell
 cargo test --workspace --offline
 Push-Location .\lan-host
-go test ./...
+go test -count=1 ./...
 go vet ./...
 Pop-Location
+node --test lan-host/web/video-offer.test.cjs lan-host/web/input-guard.test.cjs
+powershell -NoProfile -ExecutionPolicy Bypass -File .\diagnostics\Test-ServiceProtection.ps1
 ```
 
 设置 `REMOTE_TEST_FFMPEG` 为 FFmpeg 路径可启用实际合成视频/声音编码测试。原生音频、专用时钟窗口和真实静音测试有单独的可选环境变量开关（其中静音测试会短暂改变设备状态）。
-
-浏览器视频能力选择的独立测试可用 Node.js 20 或更新版本运行，无需安装前端依赖：
-
-```powershell
-node --test lan-host/web/video-offer.test.cjs
-```
 
 ## 排查问题
 
@@ -205,13 +238,22 @@ node --test lan-host/web/video-offer.test.cjs
 | 目录 | 内容 |
 | --- | --- |
 | `core` | Rust 输入协议、去重、按住状态和断线清理 |
-| `host-win` | Windows 扫描码、相对鼠标和文字注入 |
-| `lan-host` | Go/Pion 会话、视频/声音、配对服务和网页/PWA |
-| `launcher` | Windows 启动器（含局域网、异地组网、自建跨网与二维码） |
-| `privacy-win` | 本机隐私屏组件及 UIAccess 安装/卸载脚本 |
-| `android-client` | 安卓一体化客户端（内置 EasyTier VPN 核心与远程控制界面） |
-| `docs` | 组网部署与输入协议说明（见 [文档索引](docs/README.md)） |
+| `host-win` | Windows 扫描码、相对鼠标、文字注入与安全桌面跟随 |
+| `lan-host` | Go/Pion 模块化主机（`connection` / `server` / `session` / `desktop_gate` / `media` / `capture` / `audio` / `speakermute` / `rendezvous`）与模块化网页前端（`web/app-*.js`） |
+| `launcher` | 模块化 Windows 启动器（界面、独立视频配置、网卡/防火墙、内置 EasyTier、配对二维码与服务管道客户端） |
+| `service-win` | 受保护 Windows `LocalSystem` 系统服务（ACL、SHA-256 校验与 JobObject 进程清理） |
+| `privacy-win` | 本机隐私屏组件（虚拟屏停用实体屏 / 普通遮罩）及 UIAccess 安装卸载脚本 |
+| `setup` | 虚拟显示驱动、专用组网 RDP 防火墙与受保护系统服务安装器 |
+| `android-client` | 安卓一体化客户端（内置 EasyTier VPN 核心、证书钉扎、Keystore 凭据保护与离线 WebView 控屏） |
+| `diagnostics` | 服务安全防护、崩溃清理与安全桌面诊断验证脚本 |
+| `docs` | 组网部署、安全复核与输入协议说明（见 [文档索引](docs/README.md)） |
 
 按键、按钮和滚轮走可靠通道，鼠标移动走独立的不可靠低延迟通道，避免键位释放丢失与移动积压互相影响。[输入协议 v1](docs/input-protocol-v1.md)
 
-当前主机采集使用 Windows GDI，可能包含整个多显示器虚拟桌面。DXGI/WGC 采集、其他主机系统、原生 iOS 客户端、游戏手柄、剪贴板和文件传输属于后续方向，尚未实现。
+当前主机采集使用 Windows GDI，可能包含整个多显示器虚拟桌面。DXGI/WGC 采集、AMD/Intel 硬件编码、其他主机系统、原生 iOS 客户端、游戏手柄、剪贴板和文件传输属于后续方向，尚未实现。
+
+## 安全与开源协议
+
+- **许可证**：本项目源码采用 [Mozilla Public License Version 2.0 (MPL-2.0)](LICENSE) 开源。
+- **第三方声明**：所使用或可选调用的第三方开源组件许可信息见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+- **安全政策**：安全边界、已知限制与漏洞反馈渠道见 [SECURITY.md](SECURITY.md) 及 [1.2.2 安全复核记录](docs/security-review-1.2.2.md)。

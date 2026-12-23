@@ -1,6 +1,6 @@
 # Remote Input
 
-[简体中文](README.md) · English
+[简体中文](README.md) · English · [License (MPL-2.0)](LICENSE) · [Security](SECURITY.md)
 
 Control an authorized Windows PC from a phone, tablet, or another computer. The project focuses on mobile game controls: hold WASD while swiping directly on the picture to look around, use a full keyboard or the phone's input method, and customize controls in full screen.
 
@@ -8,15 +8,49 @@ The current application provides a **Windows host and launcher, a browser/PWA cl
 
 The interface currently uses Chinese labels. This guide includes those labels alongside their English meanings.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    Client["Android App (EasyTier VPN + Offline WebView)\nor Browser / PWA Console"]
+
+    subgraph Signaling["Pairing & Signaling (HTTPS / Pinned TLS / Relay)"]
+        LAN["LAN / EasyTier Mesh\nECDSA SPKI Pinning + One-Time QR"]
+        Relay["Self-Hosted Rendezvous\nremote-input-rendezvous"]
+    end
+
+    subgraph Host["Windows Host (Go · Pion WebRTC)"]
+        Conn["connection.go / server.go / mobile.go\nICE Policy · Signaling · Device Auth"]
+        Session["session.go / desktop_gate.go\nDual-Lane Input · Secure Desktop Gate"]
+        Media["media.go / capture / audio / speakermute\nDecoupled Video Spec · Process Loopback · Mute"]
+    end
+
+    subgraph Native["Isolated Windows Components"]
+        Bridge["Rust Input Bridge (core + host-win)\nAnti-Stuck State Machine · SendInput"]
+        FFmpeg["FFmpeg Child Process\nNVENC / libx264 / VP8 · Opus"]
+        Privacy["Privacy Helper (privacy-win)\nVirtual Display Cutout / UIAccess Curtain"]
+        Service["Optional System Service (service-win)\nStrict ACL + SHA-256 + Kill-on-Close Job"]
+    end
+
+    Client -->|"TLS / HTTP Signaling"| Signaling
+    Signaling --> Conn
+    Client <-->|"WebRTC: Reliable Control + Unreliable Motion"| Session
+    Media -->|"WebRTC: H.264/VP8 + Independent Opus"| Client
+    Session -->|"Private Pipe (Guaranteed Release)"| Bridge
+    Media --> FFmpeg
+    Session --> Privacy
+    Service -.->|"Protected Runtime Host (Lock PIN / UAC)"| Host
+```
+
 ## Features
 
 - **Simultaneous keyboard and mouse input:** independent touch tracking, multitouch, physical key codes, left/right modifiers, F1–F24, and the numeric keypad.
 - **Direct touch and relative aiming:** tap or drag the picture to control the desktop; swipe in aim mode to send relative movement. Desktop browsers also support pointer lock.
 - **Full-screen controls:** open the keyboard, phone input method, or game controls without leaving full screen. Move, add, remove, and rebind buttons.
-- **Quality and frame-rate presets:** up to 1080p / 60 FPS, with H.264 encoding and a VP8 compatibility mode.
+- **Decoupled video & encoder configuration:** choose quick presets or independently combine resolution (`720p / 900p / 1080p`), frame rate (`30 / 45 / 60 FPS`), bitrate (`2.5–16 Mb/s`), and encoder (`NVENC H.264 / software x264 / VP8`).
 - **Independent system audio:** video does not wait for audio buffering. Game response takes priority, so sound and picture may differ slightly in timing.
 - **Host speaker mute and privacy screen:** control phone playback, host mute, and host blackout separately. Physical Esc on the PC exits the privacy screen.
-- **Pairing and recovery:** LAN tokens, single-use cross-network codes, heartbeats, pause/recovery handling, and held-input cleanup on disconnect.
+- **Pairing, hardening, and recovery:** LAN/pinned-TLS pairing, single-use cross-network codes, heartbeats, pause/recovery handling, held-input cleanup on disconnect, and an optional hardened Windows service for lock-screen PIN and UAC.
 
 ## Android 1.1
 
@@ -48,14 +82,15 @@ FFmpeg is not included in the source repository or downloaded by the build scrip
 
 ## Higher frame rates and picture quality
 
-Choose a preset in the PC launcher, restart the host, and pair the phone again to apply it.
+Choose a quick preset in the PC launcher, or open **Advanced Settings (高级设置)** to independently configure **Resolution (`720p / 900p / 1080p`)**, **Frame rate (`30 / 45 / 60 FPS`)**, **Target bitrate (`2.5–16 Mb/s`)**, and **Encoder (`Automatic / Software / VP8`)**. Editing any individual field automatically updates the top preset selector to a matching preset or **Custom (自定义)** without locking the encoder. Restart the host to apply changes; already-paired phones do not need to re-scan.
 
 | Preset | CLI name | Maximum frame size/rate | Target video bitrate | Use case |
 | --- | --- | --- | --- | --- |
 | Smooth | `balanced` (default) | 1280×720 / 60 FPS | 5000 kb/s | Responsive game controls |
 | Clear | `quality` | 1920×1080 / 60 FPS | 12000 kb/s | Better text and detail on a good connection |
 | Data saver | `data-saver` | 1280×720 / 30 FPS | 2500 kb/s | Lower bandwidth use |
-| Compatible | `compatible` | 1280×720 / 30 FPS | 3000 kb/s | VP8, for troubleshooting H.264 compatibility |
+| Compatible | `compatible` | 1280×720 / 30 FPS | 3000 kb/s | Defaults to VP8 for troubleshooting H.264 compatibility |
+| Custom | `custom` | 320–1920 (even) / 1–60 FPS | 100–20000 kb/s | Independently combine resolution, FPS, bitrate, and encoder |
 
 The desktop's aspect ratio is preserved; these are upper bounds. Ultrawide, multiple-monitor, and portrait desktops can produce different frame sizes. Bitrates exclude audio and protocol overhead. A 60 FPS setting is a target, not a guarantee: the source refresh rate, capture/encoding load, network, and phone decoder all matter.
 
@@ -137,8 +172,8 @@ These examples run from the repository root. In a packaged application directory
 # Clear preset, with phone audio and permission to mute PC speakers
 .\dist\remote-input-host.exe --listen 192.168.1.23:8765 --profile quality --audio --allow-speaker-mute
 
-# Override individual preset targets
-.\dist\remote-input-host.exe --listen 192.168.1.23:8765 --profile balanced --width 1600 --fps 60 --bitrate 8000
+# Fully decoupled custom video parameters
+.\dist\remote-input-host.exe --listen 192.168.1.23:8765 --profile custom --width 1600 --fps 45 --bitrate 8000 --encoder auto
 ```
 
 Other useful options: `--encoder auto|software|vp8`, `--ffmpeg <path>`, `--no-video`, `--privacy`, and `--relay <HTTPS service address>`. `--dry-run` alone has no live desktop picture; add `--test-pattern` for generated video. Disable rehearsal mode for real desktop control. Terminal **Ctrl+C** shuts down the host normally.
@@ -153,21 +188,19 @@ Install Rust/Cargo, Windows C++ build tools and SDK, the .NET Framework 4.x C# c
 
 Output goes to `dist` by default. Use `-OutputDirectory <directory>` for another destination, `-SkipRendezvous` to omit the pairing service, or `-Clean` to remove stale `remote-input*.exe` files in the output directory before building (preserving `ffmpeg.exe`). The build script does not download or copy FFmpeg; provide it separately.
 
+To build the Android APK locally, place the unmodified upstream EasyTier v2.6.4 `arm64-v8a` library at `android-client/app/src/main/jniLibs/arm64-v8a/libeasytier_android_jni.so` (excluded from Git). Release signing instructions are in [android-client/README.md](android-client/README.md).
+
 ```powershell
 cargo test --workspace --offline
 Push-Location .\lan-host
-go test ./...
+go test -count=1 ./...
 go vet ./...
 Pop-Location
+node --test lan-host/web/video-offer.test.cjs lan-host/web/input-guard.test.cjs
+powershell -NoProfile -ExecutionPolicy Bypass -File .\diagnostics\Test-ServiceProtection.ps1
 ```
 
 Set `REMOTE_TEST_FFMPEG` to an FFmpeg executable to enable actual synthetic video/audio encoding tests. Native audio, the dedicated clock-window test, and real mute verification have separate opt-in environment variables (the mute test briefly changes device state).
-
-The browser video-capability selection tests can run with Node.js 20 or later, without installing frontend dependencies:
-
-```powershell
-node --test lan-host/web/video-offer.test.cjs
-```
 
 ## Troubleshooting
 
@@ -188,13 +221,22 @@ After updating, stop the old host, start the new build, refresh the phone page, 
 | Directory | Contents |
 | --- | --- |
 | `core` | Rust input protocol, deduplication, held state, and disconnect cleanup |
-| `host-win` | Windows scan-code, relative mouse, and text injection |
-| `lan-host` | Go/Pion sessions, video/audio, pairing service, and web/PWA client |
-| `launcher` | Windows launcher (LAN, Mesh VPN, cross-network pairing, and QR code) |
-| `privacy-win` | Local privacy screen component and UIAccess install/uninstall scripts |
-| `android-client` | All-in-one Android client with built-in EasyTier VPN core |
-| `docs` | Networking, deployment, and protocol documentation ([index](docs/README.md)) |
+| `host-win` | Windows scan-code, relative mouse, text injection, and active-desktop tracking |
+| `lan-host` | Modular Go/Pion host (`connection`, `server`, `session`, `desktop_gate`, `media`, `capture`, `audio`, `speakermute`, `rendezvous`) and modular web console (`web/app-*.js`) |
+| `launcher` | Modular Windows launcher (UI, decoupled video settings, network/firewall, EasyTier, QR pairing, and service pipe client) |
+| `service-win` | Hardened Windows `LocalSystem` service (strict ACLs, SHA-256 verification, and kill-on-close JobObject) |
+| `privacy-win` | Local privacy screen helper (virtual display cutout / overlay) and UIAccess install/uninstall scripts |
+| `setup` | Virtual display driver, dedicated mesh RDP firewall, and protected system service installer |
+| `android-client` | All-in-one Android client with built-in EasyTier VPN, pinned TLS, Keystore credentials, and offline WebView console |
+| `diagnostics` | Service protection, crash-cleanup, and secure-desktop verification scripts |
+| `docs` | Networking, deployment, security review, and protocol documentation ([index](docs/README.md)) |
 
 Keys, buttons, and wheel events use a reliable channel. Mouse motion uses a separate unreliable low-latency channel, keeping release events reliable without accumulating old movement. [Input protocol v1](docs/input-protocol-v1.md) (Chinese)
 
-The host currently captures through Windows GDI and may include the whole multiple-monitor virtual desktop. DXGI/WGC capture, other host operating systems, native mobile clients, gamepads, clipboard synchronization, and file transfer are future work, not implemented features.
+The host currently captures through Windows GDI and may include the whole multiple-monitor virtual desktop. DXGI/WGC capture, AMD/Intel hardware encoders, other host operating systems, native iOS clients, gamepads, clipboard synchronization, and file transfer are future work, not implemented features.
+
+## Security and license
+
+- **License:** Source code in this repository is licensed under the [Mozilla Public License Version 2.0 (MPL-2.0)](LICENSE).
+- **Third-party notices:** See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for licenses and upstream links of all dependencies and optional binaries.
+- **Security policy:** See [SECURITY.md](SECURITY.md) and the [1.2.2 security review](docs/security-review-1.2.2.md) for architecture boundaries, known limitations, and vulnerability reporting.
