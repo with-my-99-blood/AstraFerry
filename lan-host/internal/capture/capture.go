@@ -10,7 +10,6 @@ import (
 	"io"
 	"log"
 	"math"
-	"os"
 	"os/exec"
 	"runtime"
 	"strconv"
@@ -31,7 +30,9 @@ type Config struct {
 	// or vp8. Prepared capabilities are immutable and shared by sessions.
 	Encoder     string
 	TestPattern bool
+	Desktop     func() string
 	OnFrame     func()
+	TargetKbps  func() int
 	OnEncoder   func(string)
 	actual      string
 	softwareOK  bool
@@ -102,6 +103,10 @@ func addTrack(pc *webrtc.PeerConnection, config Config, args []string) (func(con
 		duration = 0
 	}
 	return func(ctx context.Context) error {
+		if config.TargetKbps != nil {
+			config.BitrateKbps = config.TargetKbps()
+			args = config.args()
+		}
 		// Read feedback so Pion's interceptors can handle RTCP (e.g. NACK).
 		// The peer owner closes the PeerConnection when the session ends.
 		feedback.Do(func() {
@@ -118,13 +123,17 @@ func addTrack(pc *webrtc.PeerConnection, config Config, args []string) (func(con
 			if config.OnEncoder != nil {
 				config.OnEncoder(config.EncoderName())
 			}
+			desktop := ""
+			if config.Desktop != nil {
+				desktop = config.Desktop()
+			}
 			firstFrame := true
 			var timeline frameTimeline
-			run := stream
+			read := readIVF
 			if config.CodecName() == "H264" {
-				run = streamH264
+				read = readH264
 			}
-			err := run(ctx, config.FFmpeg, args, func(frame []byte, presentation time.Duration) error {
+			err := streamEncoded(ctx, config.FFmpeg, args, desktop, read, func(frame []byte, presentation time.Duration) error {
 				now := time.Now()
 				if firstFrame && !lastFrame.IsZero() {
 					gap := now.Sub(lastFrame) - duration
@@ -243,30 +252,23 @@ func (c Config) args() []string {
 }
 
 func stream(ctx context.Context, path string, args []string, send func([]byte, time.Duration) error) error {
-	return streamEncoded(ctx, path, args, readIVF, send)
+	return streamEncoded(ctx, path, args, "", readIVF, send)
 }
 
 type frameReader func(context.Context, io.Reader, func([]byte, time.Duration) error) error
 
-func streamEncoded(ctx context.Context, path string, args []string, read frameReader, send func([]byte, time.Duration) error) error {
+func streamEncoded(ctx context.Context, path string, args []string, desktop string, read frameReader, send func([]byte, time.Duration) error) error {
 	if ctx.Err() != nil {
 		return nil
 	}
 	captureCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	cmd := exec.CommandContext(captureCtx, path, args...)
-	hideConsole(cmd)
-	cmd.Stderr = os.Stderr
-	out, err := cmd.StdoutPipe()
+	out, wait, err := startCaptureProcess(captureCtx, path, args, desktop)
 	if err != nil {
-		return fmt.Errorf("open FFmpeg output: %w", err)
-	}
-	if err := cmd.Start(); err != nil {
-		_ = out.Close()
 		if ctx.Err() != nil {
 			return nil
 		}
-		return fmt.Errorf("start FFmpeg: %w", err)
+		return err
 	}
 
 	const frameTimeout = 5 * time.Second
@@ -284,7 +286,7 @@ func streamEncoded(ctx context.Context, path string, args []string, read frameRe
 		// A malformed frame or track error may leave FFmpeg trying to write.
 		cancel()
 	}
-	waitErr := cmd.Wait()
+	waitErr := wait()
 	if ctx.Err() != nil {
 		return nil
 	}

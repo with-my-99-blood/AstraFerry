@@ -2,11 +2,9 @@
 
 [简体中文](README.md) · English
 
-Current version: **2026.11.08.1**. [Quality, frame-rate, and latency validation](docs/quality-validation-2026-11-08.md) (Chinese).
-
 Control an authorized Windows PC from a phone, tablet, or another computer. The project focuses on mobile game controls: hold WASD while swiping directly on the picture to look around, use a full keyboard or the phone's input method, and customize controls in full screen.
 
-The current application is a **Windows host and launcher with a browser/PWA client**. Connect directly on a LAN, or use a self-hosted pairing service and TURN across networks. Native Android/iOS clients and a hosted public service are not provided yet.
+The current application provides a **Windows host and launcher, a browser/PWA client, and an all-in-one Android APK with built-in EasyTier Mesh VPN**. Connect directly on a LAN, via Mesh VPN (EasyTier / Tailscale / ZeroTier), or via a self-hosted pairing service and TURN. Native iOS clients and a hosted public service are not provided yet.
 
 The interface currently uses Chinese labels. This guide includes those labels alongside their English meanings.
 
@@ -20,6 +18,10 @@ The interface currently uses Chinese labels. This guide includes those labels al
 - **Host speaker mute and privacy screen:** control phone playback, host mute, and host blackout separately. Physical Esc on the PC exits the privacy screen.
 - **Pairing and recovery:** LAN tokens, single-use cross-network codes, heartbeats, pause/recovery handling, and held-input cleanup on disconnect.
 
+## Android 1.1
+
+Select **异地组网 · 自动选路** for isolated networks. Start the host and choose **添加手机**. Scan the single-use, two-minute invitation from the new Android app. The phone pins the PC public key and stores a device credential protected by Android Keystore. Use **已配对设备** on the PC to revoke a device. Browser and previous clients use **临时连接**. Network and encoder options are under **高级设置**. The native listener uses the next TCP port (default 8767). LAN and EasyTier endpoints are probed when both were included at enrollment. The controller can retry the other path after ICE or video failure.
+
 ## Quick start
 
 Build the project or obtain a complete Windows package. Keep these components together:
@@ -29,7 +31,9 @@ remote-input.exe              Windows launcher
 remote-input-host.exe         Video, audio, and session host
 remote-input-bridge.exe       Windows input component
 remote-input-privacy.exe      Privacy screen component
-ffmpeg.exe                   Video/audio encoder (provided separately)
+remote-input-rendezvous.exe   Self-hosted cross-network pairing server (optional)
+ffmpeg.exe                    Video/audio encoder (provided separately)
+remote-input-android.apk      All-in-one Android client with EasyTier VPN (optional)
 ```
 
 1. Connect the PC and phone to the same trusted network. Open `remote-input.exe`, choose **LAN (局域网)**, and select the active Wi-Fi/Ethernet adapter's IPv4 address.
@@ -87,11 +91,15 @@ Windows build 20348 and later use independent process-mix capture, which continu
 
 Disabling mute, a normal disconnect, or a normal host exit restores the previous mute state. An already-muted PC remains muted afterward; a local manual unmute takes precedence over the remote option. Forced termination, removed devices, or an audio-service failure can prevent restoration. Check Windows sound settings in that case. Applications using a non-default output need that device checked separately.
 
-### Black out the PC display
+### Display privacy
 
-Enable **Allow privacy screen (允许开启隐私屏)** in the launcher, then use **⋯ → Enable PC privacy screen (开启电脑隐私屏)**. The host first verifies that its capture can exclude the black overlay, then covers the local monitors while leaving the remote picture visible.
+In 1.2.1, enable **允许开启隐私屏** and keep **停用实体屏 · 仅保留虚拟显示器** checked. This mode needs one supported active virtual output and at least one physical output. The helper requests the primary desktop pixel dimensions, verifies them after switching and restores the original outputs on exit. While the controller stays connected, locking pauses capture and input without releasing virtual output. Use **恢复实体屏** on the paused screen to restore it. Opening another app may disconnect the controller. Test locally before relying on it. **高级设置 → 显示与登录** offers an optional signed virtual display driver and an optional EasyTier-only Windows Remote Desktop configuration with NLA. The paired Android app can hand the verified mesh address to an RDP client from the home screen. Use the Windows account password in that client and start elevated tasks in the remote desktop session. The streaming client cannot act on existing secure desktop prompts. See the [1.2 guide in Chinese](docs/mobile-1.2.md).
+
+Enable **Allow privacy screen (允许开启隐私屏)** in the launcher, then use **⋯ → Enable PC overlay (开启电脑遮罩)**. The host first verifies that its capture can exclude the black overlay, then covers the local monitors while leaving the remote picture visible.
 
 Turn it off on the phone or press physical **Esc** on the PC. Disconnects, normal host exit, a switch to the secure desktop, or video capture failures remove the overlay. Unsupported Windows/capture environments refuse activation. Windowed or borderless games are recommended. [Microsoft window capture exclusion](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity)
+
+On Windows 11, an unsigned portable window cannot cover higher-band shell overlays such as the Start Menu or Taskbar. To cover them reliably (including when pressing the Win key) while keeping remote capture visible, run `.\privacy-win\install-uiaccess.ps1` once as Administrator to install and locally sign `C:\Program Files\RemoteInput\remote-input-privacy.exe` with `ZBID_UIACCESS`. The host will auto-discover and launch it silently afterward. Run `.\privacy-win\uninstall-uiaccess.ps1` to remove it.
 
 ## Windows permission prompts
 
@@ -108,6 +116,10 @@ The administrator launcher can **Choose game (选择游戏)** to authorize one e
 Select **Cross-network pairing (跨网配对)** in the launcher and enter the service address and host enrollment key. Open that service address on the phone and enter the host's single-use code. The host connects outward to the service, so you do not need to expose the PC listener directly to the internet. Codes expire or become invalid after use; obtain a new code after disconnecting.
 
 Where supported, install the HTTPS page or add it to the home screen as a PWA. System keyboard access, pointer lock, full screen, and background behavior remain subject to browser restrictions. See the [deployment and local-only rehearsal guide](docs/cross-network.md) (Chinese).
+
+### Without a public server: Mesh VPN mode (异地组网)
+
+If you do not host a pairing server, select **Mesh VPN (异地组网)** in the launcher and connect both devices via **EasyTier**, **Tailscale**, **ZeroTier**, or **WireGuard**. The launcher automatically detects Mesh VPN adapters, generates a scannable QR code, and accepts CGNAT (`100.64.0.0/10`), private IPv4, and IPv6 ULA (`fc00::/7`) peers. On Android, install `dist/remote-input-android.apk` to scan/import EasyTier settings in one step. If a proxy TUN adapter (such as Clash/Mihomo) is active on the PC, turn it off or bypass the mesh subnet. See the [Mesh VPN guide](docs/mesh-vpn.md) (Chinese).
 
 LAN mode uses HTTP by default for trusted networks. Supply `--tls-cert` and `--tls-key` for trusted HTTPS. WebRTC encrypts media and input, but the pairing page and signaling still need a trusted connection environment.
 
@@ -139,7 +151,7 @@ Install Rust/Cargo, Windows C++ build tools and SDK, the .NET Framework 4.x C# c
 .\build.ps1
 ```
 
-Output goes to `dist` by default. Use `-OutputDirectory <directory>` for another destination or `-SkipRendezvous` to omit the pairing service. The build script does not download or copy FFmpeg; provide it separately.
+Output goes to `dist` by default. Use `-OutputDirectory <directory>` for another destination, `-SkipRendezvous` to omit the pairing service, or `-Clean` to remove stale `remote-input*.exe` files in the output directory before building (preserving `ffmpeg.exe`). The build script does not download or copy FFmpeg; provide it separately.
 
 ```powershell
 cargo test --workspace --offline
@@ -149,7 +161,7 @@ go vet ./...
 Pop-Location
 ```
 
-Set `REMOTE_TEST_FFMPEG` to an FFmpeg executable to enable actual synthetic video/audio encoding tests. Native audio, the dedicated clock-window test, and real mute verification have separate opt-in switches. The mute test briefly changes device state; see the [validation notes](docs/validation-2026-11-07.md) (Chinese).
+Set `REMOTE_TEST_FFMPEG` to an FFmpeg executable to enable actual synthetic video/audio encoding tests. Native audio, the dedicated clock-window test, and real mute verification have separate opt-in environment variables (the mute test briefly changes device state).
 
 The browser video-capability selection tests can run with Node.js 20 or later, without installing frontend dependencies:
 
@@ -161,7 +173,8 @@ node --test lan-host/web/video-offer.test.cjs
 
 | Symptom | Check first |
 | --- | --- |
-| Phone cannot open the page | Use the active PC adapter's address, not `127.0.0.1`; check the private-network firewall, guest Wi-Fi, and client isolation |
+| Phone cannot open the page | Use the active PC adapter's address, not `127.0.0.1`; check Windows Firewall (`Allow Firewall` in launcher), proxy TUN adapters, and Wi-Fi client isolation |
+| Timeout on campus, hotel, or corporate Wi-Fi | Many public/campus Wi-Fi networks enforce AP client isolation. Try the **IPv6** address in the launcher dropdown, enable PC **Mobile Hotspot** (built-in shortcut in launcher), or switch to **Mesh VPN (异地组网)** ([guide](docs/mesh-vpn.md)) |
 | Colored test pattern instead of the desktop | Disable rehearsal mode, restart the real host, and pair again |
 | Stutter or fewer frames than requested | Lower the preset and check actual FPS, network round trip, and receive buffering under **⋯** |
 | Game picture works but controls do not | Check administrator permissions and whether the game accepts simulated input |
@@ -177,9 +190,10 @@ After updating, stop the old host, start the new build, refresh the phone page, 
 | `core` | Rust input protocol, deduplication, held state, and disconnect cleanup |
 | `host-win` | Windows scan-code, relative mouse, and text injection |
 | `lan-host` | Go/Pion sessions, video/audio, pairing service, and web/PWA client |
-| `launcher` | Windows launcher |
-| `privacy-win` | Local privacy screen component |
-| `docs` | Protocol, deployment, and validation notes |
+| `launcher` | Windows launcher (LAN, Mesh VPN, cross-network pairing, and QR code) |
+| `privacy-win` | Local privacy screen component and UIAccess install/uninstall scripts |
+| `android-client` | All-in-one Android client with built-in EasyTier VPN core |
+| `docs` | Networking, deployment, and protocol documentation ([index](docs/README.md)) |
 
 Keys, buttons, and wheel events use a reliable channel. Mouse motion uses a separate unreliable low-latency channel, keeping release events reliable without accumulating old movement. [Input protocol v1](docs/input-protocol-v1.md) (Chinese)
 

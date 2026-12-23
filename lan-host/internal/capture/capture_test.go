@@ -8,6 +8,9 @@ import (
 	"io"
 	"net"
 	"os"
+	"runtime"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -318,5 +321,43 @@ func testFFmpegResumesNegotiatedTrack(t *testing.T, encoder string) {
 	after := readFrameAndStop(false)
 	if before.ssrc != after.ssrc || after.timestamp-before.timestamp < 90_000/6 {
 		t.Fatalf("resume changed the track or lost the pause in its timeline: %v -> %v", before, after)
+	}
+}
+
+func TestAddTrackQueriesDesktopOnEveryAttempt(t *testing.T) {
+	pc, err := webrtc.NewPeerConnection(webrtc.Configuration{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = pc.Close() })
+
+	desktops := []string{`WinSta0\Default`, `WinSta0\Winlogon`, `WinSta0\Winlogon`}
+	var calls atomic.Int32
+	cfg := Config{
+		FFmpeg:      `C:\nonexistent\remote-input-missing-ffmpeg.exe`,
+		FPS:         30,
+		Width:       320,
+		BitrateKbps: 300,
+		Desktop: func() string {
+			idx := int(calls.Add(1)) - 1
+			if idx < len(desktops) {
+				return desktops[idx]
+			}
+			return `WinSta0\Default`
+		},
+	}
+	run, err := addTrack(pc, cfg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = run(context.Background())
+	if err == nil {
+		t.Fatal("expected capture failure for nonexistent FFmpeg")
+	}
+	if got := calls.Load(); got != 3 {
+		t.Fatalf("Desktop() invoked %d times across retries, want 3", got)
+	}
+	if runtime.GOOS == "windows" && !strings.Contains(err.Error(), `WinSta0\Winlogon`) {
+		t.Fatalf("expected final Winlogon attempt error to mention WinSta0\\Winlogon, got: %v", err)
 	}
 }

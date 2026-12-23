@@ -5,26 +5,92 @@
   const consoleRoot = byId("console");
   const screenInput = byId("screen-input");
   const fullscreenToggle = byId("fullscreen-toggle");
+  const dockToggle = byId("fullscreen-dock-toggle");
   const gameToggle = byId("fullscreen-game-toggle");
+  const fullscreenMoveMode = byId("fullscreen-move-mode");
+  const moveModeKeys = byId("move-mode-keys");
+  const moveModeWheel = byId("move-mode-wheel");
   const keyboard = byId("keyboard-panel");
   const keyboardBody = byId("keyboard-body");
   const keyboardScroll = byId("keyboard-scroll");
   const previousKeys = byId("keyboard-prev");
   const nextKeys = byId("keyboard-next");
+  const mobileKeys = byId("mobile-keys");
   const compactKeys = byId("compact-keys");
   const fullKeys = byId("keyboard-keys");
-  const expand = byId("keyboard-expand");
+  const keyboardModeButtons = Array.from(document.querySelectorAll("[data-kb-mode]"));
   const keyboardToggles = [byId("keyboard-toggle"), byId("fullscreen-keyboard-toggle")];
   const pointerLock = byId("pointer-lock");
   const immersivePointerLock = byId("fullscreen-pointer-lock");
   const draft = byId("text-draft");
+  const imeInput = byId("ime-input");
   const viewport = window.visualViewport;
   const historyKey = "remoteInputImmersive";
+  const moveModeKey = "remote-input.move-mode.v1";
+  const keyboardModeKey = "remote-input.keyboard-mode.v1";
   let immersive = false;
+  let dockExpanded = false;
+  let moveMode = readMoveMode();
+  let keyboardMode = readKeyboardMode();
   let inPage = false;
   let fallbackHistory = false;
   let entering = false;
   let leaving = false;
+
+  function readKeyboardMode() {
+    try {
+      const saved = localStorage.getItem(keyboardModeKey);
+      if (saved === "mobile" || saved === "compact" || saved === "full") return saved;
+    } catch {}
+    return "mobile";
+  }
+
+  function setKeyboardMode(mode, persist = true) {
+    keyboardMode = (mode === "compact" || mode === "full") ? mode : "mobile";
+    if (persist) {
+      try { localStorage.setItem(keyboardModeKey, keyboardMode); } catch {}
+    }
+    mobileKeys.hidden = keyboardMode !== "mobile";
+    compactKeys.hidden = keyboardMode !== "compact";
+    fullKeys.hidden = keyboardMode !== "full";
+    for (const button of keyboardModeButtons) {
+      button.setAttribute("aria-pressed", String(button.dataset.kbMode === keyboardMode));
+    }
+    keyboardBody.scrollTop = 0;
+    syncPaging();
+  }
+
+  function readMoveMode() {
+    try {
+      return localStorage.getItem(moveModeKey) === "wheel" ? "wheel" : "keys";
+    } catch {
+      return "keys";
+    }
+  }
+
+  function setMoveMode(mode, notify = true) {
+    moveMode = mode === "wheel" ? "wheel" : "keys";
+    consoleRoot.dataset.moveMode = moveMode;
+    try { localStorage.setItem(moveModeKey, moveMode); } catch {}
+    moveModeKeys.setAttribute("aria-pressed", String(moveMode === "keys"));
+    moveModeWheel.setAttribute("aria-pressed", String(moveMode === "wheel"));
+    fullscreenMoveMode.setAttribute("aria-pressed", String(moveMode === "wheel"));
+    fullscreenMoveMode.title = moveMode === "wheel" ? "当前：方向轮盘（点按切回 WASD 按键）" : "当前：WASD 按键（点按切换方向轮盘）";
+    fullscreenMoveMode.setAttribute("aria-label", fullscreenMoveMode.title);
+    if (notify) {
+      document.dispatchEvent(new CustomEvent("remote-move-mode-change", {detail: {mode: moveMode}}));
+    }
+  }
+
+  function setDockExpanded(expanded) {
+    dockExpanded = Boolean(expanded);
+    consoleRoot.dataset.dockExpanded = String(dockExpanded);
+    dockToggle.setAttribute("aria-expanded", String(dockExpanded));
+    dockToggle.title = dockExpanded ? "收起控制栏" : "展开控制栏";
+    dockToggle.setAttribute("aria-label", dockToggle.title);
+    const chevron = dockToggle.querySelector(".dock-chevron");
+    if (chevron) chevron.textContent = dockExpanded ? "▴" : "▾";
+  }
 
   function syncPaging() {
     const maxScroll = keyboardBody.scrollHeight - keyboardBody.clientHeight;
@@ -33,19 +99,14 @@
     nextKeys.disabled = keyboardBody.scrollTop >= maxScroll - 1;
   }
 
-  function showAllKeys(expanded) {
-    compactKeys.hidden = expanded;
-    fullKeys.hidden = !expanded;
-    expand.setAttribute("aria-expanded", String(expanded));
-    expand.textContent = expanded ? "常用" : "全部";
-    keyboardBody.scrollTop = 0;
-    syncPaging();
-  }
-
   function showKeyboard(open) {
     keyboard.hidden = !open;
     for (const toggle of keyboardToggles) toggle.setAttribute("aria-expanded", String(open));
-    if (!open) showAllKeys(false);
+    if (!open) {
+      document.dispatchEvent(new CustomEvent("remote-keyboard-close"));
+    } else {
+      setKeyboardMode(keyboardMode, false);
+    }
     if (open && !immersive) keyboard.scrollIntoView({block: "nearest"});
     syncPaging();
   }
@@ -68,13 +129,18 @@
   }
 
   function setImmersive(enabled) {
+    const enteringImmersive = enabled && !immersive;
     immersive = enabled;
     consoleRoot.dataset.immersive = String(enabled);
     document.body.classList.toggle("immersive-view", enabled);
     fullscreenToggle.setAttribute("aria-pressed", String(enabled));
     fullscreenToggle.title = enabled ? "退出全屏" : "全屏";
     fullscreenToggle.setAttribute("aria-label", fullscreenToggle.title);
+    if (enteringImmersive) {
+      setDockExpanded(false);
+    }
     if (!enabled) {
+      setDockExpanded(false);
       consoleRoot.dataset.gameControls = "false";
       gameToggle.setAttribute("aria-pressed", "false");
     }
@@ -133,7 +199,9 @@
     showKeyboard(false);
     if (focusInside) keyboardToggles[immersive ? 1 : 0].focus({preventScroll: true});
   });
-  expand.addEventListener("click", () => showAllKeys(fullKeys.hidden));
+  for (const button of keyboardModeButtons) {
+    button.addEventListener("click", () => setKeyboardMode(button.dataset.kbMode));
+  }
   previousKeys.addEventListener("click", () => {
     keyboardBody.scrollTop -= Math.max(44, keyboardBody.clientHeight - 36);
   });
@@ -147,6 +215,10 @@
     gameToggle.setAttribute("aria-pressed", String(visible));
     syncPaging();
   });
+  dockToggle.addEventListener("click", () => setDockExpanded(!dockExpanded));
+  moveModeKeys.addEventListener("click", () => setMoveMode("keys"));
+  moveModeWheel.addEventListener("click", () => setMoveMode("wheel"));
+  fullscreenMoveMode.addEventListener("click", () => setMoveMode(moveMode === "wheel" ? "keys" : "wheel"));
   immersivePointerLock.addEventListener("click", () => pointerLock.click());
   fullscreenToggle.addEventListener("click", () => {
     if (immersive) exitFullscreen().catch(() => {});
@@ -157,7 +229,7 @@
       setImmersive(true);
     } else if (immersive && !inPage) {
       // Some mobile browsers end native fullscreen when the OS keyboard opens.
-      if (!leaving && document.activeElement === draft) enterInPage();
+      if (!leaving && (document.activeElement === draft || document.activeElement === imeInput)) enterInPage();
       else setImmersive(false);
     }
   });
@@ -186,5 +258,8 @@
   observer.observe(screenInput, {attributes: true, attributeFilter: ["data-enabled"]});
   observer.observe(pointerLock, {attributes: true, attributeFilter: ["disabled", "aria-pressed"]});
   observer.observe(document.body, {attributes: true, attributeFilter: ["data-state"]});
+  setMoveMode(moveMode, false);
+  setKeyboardMode(keyboardMode, false);
+  setDockExpanded(false);
   syncButtons();
 })();

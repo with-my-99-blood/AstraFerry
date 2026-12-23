@@ -4,20 +4,41 @@ package privacy
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 )
 
-// Session owns a curtain. Closing its input pipe restores the physical display.
+var installedPathFunc = installedHelperPath
+
+// ResolveHelper returns the installed UIAccess privacy helper under
+// %ProgramFiles%\RemoteInput\remote-input-privacy.exe when present,
+// otherwise falling back to the portable helper path.
+func ResolveHelper(fallback string) string {
+	candidate := installedPathFunc()
+	if candidate != "" && filepath.IsAbs(candidate) {
+		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+			return candidate
+		}
+	}
+	return fallback
+}
+
+// Session owns a curtain. Closing its input lease restores the physical display.
 type Session struct {
+	virtual bool
 	process *os.Process
+	handle  uintptr
 	input   io.WriteCloser
 	done    chan struct{}
 	stop    sync.Once
@@ -38,7 +59,42 @@ func Start(ctx context.Context, helper string) (*Session, error) {
 		return nil, err
 	}
 
-	cmd := exec.Command(helper, "--run")
+	resolved := ResolveHelper(helper)
+	if !samePath(resolved, helper) {
+		session, err := startViaLease(ctx, resolved, shellExecuteHidden)
+		if err == nil {
+			return session, nil
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		// Fall back to the portable helper if the installed UIAccess binary
+		// cannot start (e.g. certificate removed or signature invalid).
+	}
+	return startViaStdio(ctx, helper, false)
+}
+
+func samePath(a, b string) bool {
+	ca, cb := filepath.Clean(a), filepath.Clean(b)
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(ca, cb)
+	}
+	return ca == cb
+}
+
+func StartVirtual(ctx context.Context, helper string) (*Session, error) {
+	if runtime.GOOS != "windows" || !filepath.IsAbs(helper) {
+		return nil, errors.New("invalid virtual screen helper")
+	}
+	return startViaStdio(ctx, helper, true)
+}
+
+func startViaStdio(ctx context.Context, helper string, virtual bool) (*Session, error) {
+	arg := "--run"
+	if virtual {
+		arg = "--virtual"
+	}
+	cmd := exec.Command(helper, arg)
 	configureCommand(cmd)
 	cmd.Stderr = os.Stderr
 	input, err := cmd.StdinPipe()
@@ -56,7 +112,7 @@ func Start(ctx context.Context, helper string) (*Session, error) {
 		return nil, fmt.Errorf("start privacy helper: %w", err)
 	}
 
-	session := &Session{process: cmd.Process, input: input, done: make(chan struct{})}
+	session := &Session{virtual: virtual, process: cmd.Process, input: input, done: make(chan struct{})}
 	ready := make(chan bool, 1)
 	go func() {
 		reader := bufio.NewScanner(output)
@@ -71,7 +127,93 @@ func Start(ctx context.Context, helper string) (*Session, error) {
 	}
 	go session.keepAlive(ctx)
 
-	timer := time.NewTimer(5 * time.Second)
+	return waitReady(ctx, session, ready)
+}
+
+func startViaLease(ctx context.Context, helper string, launch func(exePath, args string) (uintptr, error)) (*Session, error) {
+	var raw [16]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return nil, fmt.Errorf("generate privacy lease token: %w", err)
+	}
+	token := hex.EncodeToString(raw[:])
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, fmt.Errorf("listen for privacy helper: %w", err)
+	}
+	defer func() {
+		if listener != nil {
+			_ = listener.Close()
+		}
+	}()
+
+	args := fmt.Sprintf("--run --lease %s %s", listener.Addr().String(), token)
+	handle, err := launch(helper, args)
+	if err != nil {
+		return nil, err
+	}
+
+	conn, br, err := acceptLeaseConn(ctx, listener, token, 5*time.Second)
+	if err != nil {
+		closeProcessHandle(handle)
+		return nil, err
+	}
+	_ = listener.Close()
+	listener = nil
+
+	session := &Session{handle: handle, input: conn, done: make(chan struct{})}
+	ready := make(chan bool, 1)
+	go func() {
+		defer closeProcessHandle(session.handle)
+		reader := bufio.NewScanner(br)
+		ready <- reader.Scan() && reader.Text() == "ready"
+		_, _ = io.Copy(io.Discard, br)
+		close(session.done)
+	}()
+	if _, err := io.WriteString(conn, "P"); err != nil {
+		session.Close()
+		return nil, fmt.Errorf("signal privacy helper: %w", err)
+	}
+	go session.keepAlive(ctx)
+
+	return waitReady(ctx, session, ready)
+}
+
+func acceptLeaseConn(ctx context.Context, listener net.Listener, token string, timeout time.Duration) (net.Conn, *bufio.Reader, error) {
+	tcpListener, _ := listener.(*net.TCPListener)
+	deadline := time.Now().Add(timeout)
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
+		if tcpListener != nil {
+			_ = tcpListener.SetDeadline(deadline)
+		}
+		conn, err := listener.Accept()
+		if err != nil {
+			return nil, nil, fmt.Errorf("wait for privacy helper connection: %w", err)
+		}
+		_ = conn.SetReadDeadline(deadline)
+		br := bufio.NewReader(conn)
+		line, err := br.ReadString('\n')
+		if err != nil || strings.TrimSpace(line) != token {
+			_ = conn.Close()
+			if time.Now().After(deadline) {
+				return nil, nil, errors.New("privacy helper lease authentication timed out")
+			}
+			continue
+		}
+		_ = conn.SetReadDeadline(time.Time{})
+		return conn, br, nil
+	}
+}
+
+func waitReady(ctx context.Context, session *Session, ready <-chan bool) (*Session, error) {
+	timeout := 5 * time.Second
+	if session.virtual {
+		timeout = 10 * time.Second
+	}
+	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	select {
 	case success := <-ready:
@@ -79,6 +221,9 @@ func Start(ctx context.Context, helper string) (*Session, error) {
 			return session, nil
 		}
 		session.Close()
+		if session.virtual {
+			return nil, errors.New("unable to activate isolated virtual output")
+		}
 		return nil, errors.New("privacy curtain could not verify capture exclusion")
 	case <-ctx.Done():
 		session.Close()
@@ -106,6 +251,12 @@ func (s *Session) Err() error {
 func (s *Session) Close() {
 	s.stop.Do(func() {
 		_ = s.input.Close()
+		if s.virtual {
+			// A process that has changed display topology must finish restoring it.
+			// Closing stdin also covers unexpected host termination.
+			<-s.done
+			return
+		}
 		timer := time.NewTimer(2 * time.Second)
 		defer timer.Stop()
 		select {
@@ -114,7 +265,9 @@ func (s *Session) Close() {
 		case <-timer.C:
 			// The process owns every cover. If its GUI thread stalls,
 			// terminating it also removes the covers.
-			_ = s.process.Kill()
+			if s.process != nil {
+				_ = s.process.Kill()
+			}
 		}
 		timer.Reset(time.Second)
 		select {

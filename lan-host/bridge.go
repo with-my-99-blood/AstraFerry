@@ -16,7 +16,18 @@ type bridgeProcess struct {
 	err    error // Written before done is closed.
 }
 
-func startBridge(ctx context.Context, path string, dryRun bool) (*bridgeProcess, error) {
+func bridgeArgs(dryRun, followDesktop bool) []string {
+	var args []string
+	if dryRun {
+		args = append(args, "--dry-run")
+	}
+	if followDesktop && !dryRun {
+		args = append(args, "--follow-desktop")
+	}
+	return args
+}
+
+func startBridge(ctx context.Context, path string, dryRun, followDesktop bool) (*bridgeProcess, error) {
 	childInput, input, err := os.Pipe()
 	if err != nil {
 		return nil, err
@@ -28,10 +39,7 @@ func startBridge(ctx context.Context, path string, dryRun bool) (*bridgeProcess,
 		return nil, err
 	}
 	defer childOutput.Close()
-	var args []string
-	if dryRun {
-		args = append(args, "--dry-run")
-	}
+	args := bridgeArgs(dryRun, followDesktop)
 	command := exec.Command(path, args...)
 	configureBridge(command)
 	command.Stdin, command.Stdout, command.Stderr = childInput, childOutput, os.Stderr

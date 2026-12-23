@@ -1,2 +1,41 @@
+# Build outputs and local release backups
 /target/
 /dist/
+/backups/
+
+# Android / Gradle build artifacts, prebuilt native libs, and local SDK path
+android-client/.gradle/
+android-client/build/
+android-client/**/build/
+android-client/local.properties
+android-client/app/src/main/jniLibs/**/*.so
+*.apk
+*.jks
+*.keystore
+*.p12
+signing.properties
+keystore.properties
+
+# Compiled binaries and debug symbols outside build dirs
+*.exe
+*.dll
+*.pdb
+
+# Logs, test outputs, and temporary files
+*.log
+*.tmp
+*.bak
+*.orig
+*.out
+*.prof
+*.test
+coverage.out
+
+# OS and editor metadata
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo

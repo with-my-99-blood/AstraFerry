@@ -1,8 +1,17 @@
-use std::mem::size_of;
+use std::{
+    mem::size_of,
+    time::{Duration, Instant},
+};
 
 #[cfg(windows)]
 use remote_input_core::InputInjector;
 use remote_input_core::{KeyCode, MouseButton, TextPayload};
+
+#[cfg(windows)]
+const DESKTOP_ALL_ACCESS: u32 = 0x000F_01FF;
+#[cfg(windows)]
+const UOI_NAME: i32 = 2;
+const DESKTOP_CHECK_INTERVAL: Duration = Duration::from_millis(100);
 
 const INPUT_MOUSE: u32 = 0;
 const INPUT_KEYBOARD: u32 = 1;
@@ -82,6 +91,20 @@ const _: () = assert!(size_of::<Input>() == 40);
 extern "system" {
     #[link_name = "SendInput"]
     fn send_input(count: u32, inputs: *mut Input, input_size: i32) -> u32;
+    #[link_name = "OpenInputDesktop"]
+    fn open_input_desktop(flags: u32, inherit: i32, desired_access: u32) -> isize;
+    #[link_name = "SetThreadDesktop"]
+    fn set_thread_desktop(desktop: isize) -> i32;
+    #[link_name = "CloseDesktop"]
+    fn close_desktop(desktop: isize) -> i32;
+    #[link_name = "GetUserObjectInformationW"]
+    fn get_user_object_information_w(
+        object: isize,
+        index: i32,
+        info: *mut u16,
+        length: u32,
+        length_needed: *mut u32,
+    ) -> i32;
 }
 
 #[cfg(windows)]
@@ -122,13 +145,108 @@ impl std::error::Error for SendInputError {
 #[cfg(windows)]
 /// An input injector for the Windows session running the host agent.
 #[derive(Debug, Default)]
-pub struct SendInputInjector;
+pub struct SendInputInjector {
+    follow_desktop: bool,
+    attached_desktop: String,
+    attached_handle: isize,
+    last_desktop_check: Option<Instant>,
+}
 
 #[cfg(windows)]
 impl SendInputInjector {
     /// Constructs the adapter without sending input or changing system settings.
     pub const fn new() -> Self {
-        Self
+        Self::with_follow_desktop(false)
+    }
+
+    /// Constructs an adapter that follows active input desktop switches (such as
+    /// between `Default` and `Winlogon` when running as SYSTEM with UIAccess).
+    pub const fn new_following_desktop() -> Self {
+        Self::with_follow_desktop(true)
+    }
+
+    /// Constructs an adapter with configurable active input desktop tracking.
+    pub const fn with_follow_desktop(follow_desktop: bool) -> Self {
+        Self {
+            follow_desktop,
+            attached_desktop: String::new(),
+            attached_handle: 0,
+            last_desktop_check: None,
+        }
+    }
+
+    /// Synchronizes the current thread's desktop with the active input desktop
+    /// when desktop following is enabled. Returns `true` if the thread attached
+    /// or switched desktops.
+    pub fn sync_input_desktop(&mut self, force: bool) -> bool {
+        if !self.follow_desktop {
+            return false;
+        }
+        let now = Instant::now();
+        if is_desktop_check_throttled(self.last_desktop_check, now, force) {
+            return false;
+        }
+        self.last_desktop_check = Some(now);
+
+        // SAFETY: OpenInputDesktop takes plain Win32 flags and returns a desktop
+        // handle or 0 on failure.
+        let desktop = unsafe { open_input_desktop(0, 0, DESKTOP_ALL_ACCESS) };
+        if desktop == 0 {
+            return false;
+        }
+
+        let name = read_desktop_name(desktop).unwrap_or_default();
+        if !should_attach_desktop(&self.attached_desktop, &name, force) {
+            // SAFETY: `desktop` is a freshly opened handle not attached to any thread.
+            unsafe {
+                close_desktop(desktop);
+            }
+            return false;
+        }
+
+        // SAFETY: `desktop` is a valid HDESK handle with DESKTOP_ALL_ACCESS.
+        let attached = unsafe { set_thread_desktop(desktop) } != 0;
+        if !attached {
+            // SAFETY: SetThreadDesktop failed, so `desktop` is not in use and must be closed.
+            unsafe {
+                close_desktop(desktop);
+            }
+            return false;
+        }
+
+        let previous = std::mem::replace(&mut self.attached_handle, desktop);
+        if previous != 0 && previous != desktop {
+            // SAFETY: The thread is now attached to `desktop`, so closing the
+            // previous desktop handle releases our reference cleanly.
+            unsafe {
+                close_desktop(previous);
+            }
+        }
+        self.attached_desktop = name;
+        true
+    }
+
+    fn submit_inputs(&mut self, inputs: &mut [Input]) -> Result<(), SendInputError> {
+        let follow = self.follow_desktop;
+        submit_with_desktop_retry(
+            inputs,
+            follow,
+            |force| self.sync_input_desktop(force),
+            submit,
+        )
+    }
+}
+
+#[cfg(windows)]
+impl Drop for SendInputInjector {
+    fn drop(&mut self) {
+        if self.attached_handle != 0 {
+            // SAFETY: `attached_handle` was opened by this injector via OpenInputDesktop.
+            unsafe {
+                close_desktop(self.attached_handle);
+            }
+            self.attached_handle = 0;
+        }
     }
 }
 
@@ -137,39 +255,30 @@ impl InputInjector for SendInputInjector {
     type Error = SendInputError;
 
     fn temporarily_blocked(&self, error: &SendInputError) -> bool {
-        // UIPI can reject SendInput with no extended error. A protected
-        // desktop can also deny the operation during a desktop transition.
-        error.inserted == 0
-            && matches!(
-                error
-                    .os_error
-                    .as_ref()
-                    .and_then(std::io::Error::raw_os_error),
-                None | Some(5 | 1314)
-            )
+        is_temporarily_blocked(error)
     }
 
     fn key(&mut self, code: KeyCode, down: bool) -> Result<(), Self::Error> {
-        submit(&mut [key_event(code, down)])
+        self.submit_inputs(&mut [key_event(code, down)])
     }
 
     fn text(&mut self, text: TextPayload) -> Result<(), Self::Error> {
-        submit_text(text, submit)
+        submit_text(text, |inputs| self.submit_inputs(inputs))
     }
 
     fn button(&mut self, button: MouseButton, down: bool) -> Result<(), Self::Error> {
-        submit(&mut [button_event(button, down)])
+        self.submit_inputs(&mut [button_event(button, down)])
     }
 
     fn move_relative(&mut self, dx: i32, dy: i32) -> Result<(), Self::Error> {
         if let Some(input) = relative_event(dx, dy) {
-            submit(&mut [input])?;
+            self.submit_inputs(&mut [input])?;
         }
         Ok(())
     }
 
     fn position_absolute(&mut self, x: u16, y: u16) -> Result<(), Self::Error> {
-        submit(&mut [absolute_event(x, y)])
+        self.submit_inputs(&mut [absolute_event(x, y)])
     }
 
     fn position_button(
@@ -181,17 +290,120 @@ impl InputInjector for SendInputInjector {
     ) -> Result<(), Self::Error> {
         // Keep the move and click adjacent in the Windows input stream. If
         // only the first event was inserted, the button state is unchanged.
-        submit(&mut [absolute_event(x, y), button_event(button, down)])
+        self.submit_inputs(&mut [absolute_event(x, y), button_event(button, down)])
     }
 
     fn wheel(&mut self, dx: i32, dy: i32) -> Result<(), Self::Error> {
         match wheel_events(dx, dy) {
             // Move both axes in one call while keeping distinct mouseData fields.
-            [Some(h), Some(v)] => submit(&mut [h, v]),
-            [Some(input), None] | [None, Some(input)] => submit(&mut [input]),
+            [Some(h), Some(v)] => self.submit_inputs(&mut [h, v]),
+            [Some(input), None] | [None, Some(input)] => self.submit_inputs(&mut [input]),
             [None, None] => Ok(()),
         }
     }
+}
+
+fn is_temporarily_blocked(error: &SendInputError) -> bool {
+    // UIPI can reject SendInput with no extended error. A protected
+    // desktop can also deny the operation during a desktop transition.
+    error.inserted == 0
+        && matches!(
+            error
+                .os_error
+                .as_ref()
+                .and_then(std::io::Error::raw_os_error),
+            None | Some(5 | 1314)
+        )
+}
+
+fn is_desktop_check_throttled(last_check: Option<Instant>, now: Instant, force: bool) -> bool {
+    !force
+        && last_check
+            .is_some_and(|last| now.saturating_duration_since(last) < DESKTOP_CHECK_INTERVAL)
+}
+
+fn desktop_names_equal(a: &str, b: &str) -> bool {
+    a.eq_ignore_ascii_case(b)
+}
+
+fn should_attach_desktop(attached: &str, active: &str, force: bool) -> bool {
+    !desktop_names_equal(attached, active) || (force && attached.is_empty())
+}
+
+fn decode_utf16_name(buf: &[u16], byte_len: u32) -> String {
+    let unit_len = (byte_len as usize / size_of::<u16>()).min(buf.len());
+    let slice = &buf[..unit_len];
+    let end = slice.iter().position(|&u| u == 0).unwrap_or(slice.len());
+    String::from_utf16_lossy(&slice[..end])
+}
+
+fn submit_with_desktop_retry<S, F>(
+    inputs: &mut [Input],
+    follow_desktop: bool,
+    mut sync_desktop: S,
+    mut send: F,
+) -> Result<(), SendInputError>
+where
+    S: FnMut(bool) -> bool,
+    F: FnMut(&mut [Input]) -> Result<(), SendInputError>,
+{
+    if follow_desktop {
+        sync_desktop(false);
+    }
+    match send(inputs) {
+        Ok(()) => Ok(()),
+        Err(err) if follow_desktop && is_temporarily_blocked(&err) => {
+            if sync_desktop(true) {
+                send(inputs)
+            } else {
+                Err(err)
+            }
+        }
+        Err(err) => Err(err),
+    }
+}
+
+#[cfg(windows)]
+fn read_desktop_name(desktop: isize) -> Option<String> {
+    let mut stack_buf = [0u16; 256];
+    let mut needed_bytes = 0u32;
+    let buf_bytes = (stack_buf.len() * size_of::<u16>()) as u32;
+    // SAFETY: `desktop` is a valid HDESK handle, `stack_buf` is writable for
+    // `buf_bytes` bytes, and `needed_bytes` is a valid out pointer.
+    let ok = unsafe {
+        get_user_object_information_w(
+            desktop,
+            UOI_NAME,
+            stack_buf.as_mut_ptr(),
+            buf_bytes,
+            &mut needed_bytes,
+        )
+    };
+    if ok != 0 {
+        return Some(decode_utf16_name(&stack_buf, needed_bytes));
+    }
+
+    const MAX_DESKTOP_NAME_BYTES: u32 = 64 * 1024;
+    if needed_bytes <= buf_bytes || needed_bytes > MAX_DESKTOP_NAME_BYTES {
+        return None;
+    }
+
+    let unit_cap = (needed_bytes as usize + size_of::<u16>() - 1) / size_of::<u16>();
+    let mut heap_buf = vec![0u16; unit_cap];
+    let heap_bytes = (heap_buf.len() * size_of::<u16>()) as u32;
+    let mut written_bytes = 0u32;
+    // SAFETY: `heap_buf` is writable for `heap_bytes` bytes, and `written_bytes`
+    // is a valid out pointer.
+    let ok = unsafe {
+        get_user_object_information_w(
+            desktop,
+            UOI_NAME,
+            heap_buf.as_mut_ptr(),
+            heap_bytes,
+            &mut written_bytes,
+        )
+    };
+    (ok != 0).then(|| decode_utf16_name(&heap_buf, written_bytes))
 }
 
 #[cfg(windows)]
@@ -588,5 +800,195 @@ mod tests {
         let forward = mouse(button_event(MouseButton::Forward, false));
         assert_eq!((back.flags, back.mouse_data), (0x0080, 1));
         assert_eq!((forward.flags, forward.mouse_data), (0x0100, 2));
+    }
+
+    #[test]
+    fn utf16_desktop_name_decoding_handles_nul_termination_and_edge_cases() {
+        let winlogon: Vec<u16> = "Winlogon\0garbage".encode_utf16().collect();
+        assert_eq!(decode_utf16_name(&winlogon, 18), "Winlogon");
+
+        let default_exact: Vec<u16> = "Default".encode_utf16().collect();
+        assert_eq!(
+            decode_utf16_name(&default_exact, (default_exact.len() * 2) as u32),
+            "Default"
+        );
+
+        let unicode: Vec<u16> = "桌面\0".encode_utf16().collect();
+        assert_eq!(
+            decode_utf16_name(&unicode, (unicode.len() * 2) as u32),
+            "桌面"
+        );
+
+        // Oversized byte length clamps to buffer length; odd byte length truncates cleanly.
+        assert_eq!(decode_utf16_name(&default_exact, 999), "Default");
+        assert_eq!(decode_utf16_name(&default_exact, 3), "D");
+        assert_eq!(decode_utf16_name(&[], 0), "");
+
+        // Unpaired surrogate decodes lossily without panicking.
+        assert_eq!(decode_utf16_name(&[0xD800, 0], 4), "\u{FFFD}");
+    }
+
+    #[test]
+    fn desktop_name_comparison_and_attach_policy_are_case_insensitive() {
+        assert!(desktop_names_equal("Default", "default"));
+        assert!(desktop_names_equal("Winlogon", "WINLOGON"));
+        assert!(!desktop_names_equal("Default", "Winlogon"));
+
+        // First attach always triggers when active desktop has a name.
+        assert!(should_attach_desktop("", "Default", false));
+        // Same desktop (case-insensitive) skips redundant SetThreadDesktop.
+        assert!(!should_attach_desktop("Default", "default", false));
+        assert!(!should_attach_desktop("Default", "DEFAULT", true));
+        // Switch between desktops attaches regardless of force.
+        assert!(should_attach_desktop("Default", "Winlogon", false));
+        assert!(should_attach_desktop("Winlogon", "default", false));
+        // Forced resync attaches even if attached_desktop is still empty and name query returned "".
+        assert!(!should_attach_desktop("", "", false));
+        assert!(should_attach_desktop("", "", true));
+    }
+
+    #[test]
+    fn desktop_check_throttle_respects_interval_and_force() {
+        let base = Instant::now();
+        assert!(!is_desktop_check_throttled(None, base, false));
+        assert!(is_desktop_check_throttled(
+            Some(base),
+            base + Duration::from_millis(99),
+            false
+        ));
+        assert!(!is_desktop_check_throttled(
+            Some(base),
+            base + Duration::from_millis(100),
+            false
+        ));
+        assert!(!is_desktop_check_throttled(
+            Some(base),
+            base + Duration::from_millis(10),
+            true
+        ));
+    }
+
+    #[test]
+    fn submit_with_desktop_retry_follows_and_retries_once_on_blocked() {
+        let mut inputs = [key_event(KeyCode::KeyA, true)];
+
+        // Disabled follow_desktop never syncs or retries.
+        let mut syncs = Vec::new();
+        let mut sends = 0;
+        let err = submit_with_desktop_retry(
+            &mut inputs,
+            false,
+            |force| {
+                syncs.push(force);
+                true
+            },
+            |_| {
+                sends += 1;
+                Err(SendInputError {
+                    expected: 1,
+                    inserted: 0,
+                    os_error: None,
+                })
+            },
+        )
+        .unwrap_err();
+        assert_eq!((err.expected, err.inserted), (1, 0));
+        assert!(syncs.is_empty());
+        assert_eq!(sends, 1);
+
+        // Enabled follow_desktop syncs before submit, force-syncs on blocked error, and retries once.
+        let mut syncs = Vec::new();
+        let mut sends = 0;
+        submit_with_desktop_retry(
+            &mut inputs,
+            true,
+            |force| {
+                syncs.push(force);
+                force
+            },
+            |_| {
+                sends += 1;
+                if sends == 1 {
+                    Err(SendInputError {
+                        expected: 1,
+                        inserted: 0,
+                        os_error: Some(std::io::Error::from_raw_os_error(5)),
+                    })
+                } else {
+                    Ok(())
+                }
+            },
+        )
+        .unwrap();
+        assert_eq!(syncs, [false, true]);
+        assert_eq!(sends, 2);
+
+        // If forced sync did not switch desktops, do not retry.
+        let mut syncs = Vec::new();
+        let mut sends = 0;
+        let _ = submit_with_desktop_retry(
+            &mut inputs,
+            true,
+            |force| {
+                syncs.push(force);
+                false
+            },
+            |_| {
+                sends += 1;
+                Err(SendInputError {
+                    expected: 1,
+                    inserted: 0,
+                    os_error: None,
+                })
+            },
+        )
+        .unwrap_err();
+        assert_eq!(syncs, [false, true]);
+        assert_eq!(sends, 1);
+
+        // Partial insertion is never treated as temporarily_blocked and must not retry.
+        let mut syncs = Vec::new();
+        let mut sends = 0;
+        let _ = submit_with_desktop_retry(
+            &mut inputs,
+            true,
+            |force| {
+                syncs.push(force);
+                true
+            },
+            |_| {
+                sends += 1;
+                Err(SendInputError {
+                    expected: 2,
+                    inserted: 1,
+                    os_error: Some(std::io::Error::from_raw_os_error(5)),
+                })
+            },
+        )
+        .unwrap_err();
+        assert_eq!(syncs, [false]);
+        assert_eq!(sends, 1);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn injector_constructors_set_follow_desktop_and_disabled_sync_is_noop() {
+        let mut default_injector = SendInputInjector::new();
+        assert!(!default_injector.follow_desktop);
+        assert!(default_injector.attached_desktop.is_empty());
+        assert_eq!(default_injector.attached_handle, 0);
+        assert!(default_injector.last_desktop_check.is_none());
+        assert!(!default_injector.sync_input_desktop(false));
+        assert!(!default_injector.sync_input_desktop(true));
+        assert!(default_injector.last_desktop_check.is_none());
+
+        let derived_default = SendInputInjector::default();
+        assert!(!derived_default.follow_desktop);
+
+        let following = SendInputInjector::new_following_desktop();
+        assert!(following.follow_desktop);
+        assert!(following.attached_desktop.is_empty());
+        assert_eq!(following.attached_handle, 0);
+        assert!(following.last_desktop_check.is_none());
     }
 }

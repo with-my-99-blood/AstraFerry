@@ -105,6 +105,9 @@ func runRemote(ctx context.Context, cfg config, address string) error {
 	if cfg.dryRun {
 		fmt.Println("演练模式。不会向 Windows 发送输入。")
 	}
+	if cfg.systemDesktop {
+		fmt.Println("安全桌面模式已就绪")
+	}
 	for ctx.Err() == nil {
 		host.mu.Lock()
 		stopping := host.stopping
@@ -113,7 +116,12 @@ func runRemote(ctx context.Context, cfg config, address string) error {
 			return errors.New("input release uncertain; restart host before pairing again")
 		}
 		var invite invitation
-		status, err := broker.post(ctx, "register", enrollment, cfg.hostInfo(), &invite)
+		details := cfg.hostInfo()
+		// The relay uses a strict registration schema. Announce the optional
+		// features only through the local and pinned listeners.
+		delete(details, "virtualScreen")
+		delete(details, "adaptive")
+		status, err := broker.post(ctx, "register", enrollment, details, &invite)
 		if err == nil && status == http.StatusUnauthorized {
 			return errors.New("rendezvous rejected the host key")
 		}

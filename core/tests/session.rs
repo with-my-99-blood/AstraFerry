@@ -472,3 +472,33 @@ fn failed_motion_injection_closes_the_session_and_releases_held_inputs() {
         ]
     );
 }
+
+#[test]
+fn sequence_exhaustion_recovers_cleanly_on_next_epoch_reset() {
+    let mut session = start(Recorder::default());
+    assert_eq!(
+        apply(&mut session, motion(1, u32::MAX - 1, 4, -2)),
+        Outcome::Applied
+    );
+    assert_eq!(
+        apply(&mut session, motion(1, u32::MAX, -1, 3)),
+        Outcome::Applied
+    );
+    assert_eq!(
+        apply(&mut session, motion(1, u32::MAX, -1, 3)),
+        Outcome::Ignored
+    );
+    assert_eq!(
+        apply(&mut session, Packet::Reset { epoch: 2 }),
+        Outcome::Applied
+    );
+    assert_eq!(apply(&mut session, motion(2, 0, 5, 6)), Outcome::Applied);
+    assert_eq!(
+        session.injector().attempts,
+        [
+            Event::Move(4, -2),
+            Event::Move(-1, 3),
+            Event::Move(5, 6),
+        ]
+    );
+}

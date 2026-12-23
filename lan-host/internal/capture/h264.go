@@ -11,7 +11,7 @@ import (
 )
 
 func streamH264(ctx context.Context, path string, args []string, send func([]byte, time.Duration) error) error {
-	return streamEncoded(ctx, path, args, readH264, send)
+	return streamEncoded(ctx, path, args, "", readH264, send)
 }
 
 func readH264(ctx context.Context, reader io.Reader, send func([]byte, time.Duration) error) error {

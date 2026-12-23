@@ -7,11 +7,48 @@ use remote_input_core::{
 use std::{
     convert::Infallible,
     error::Error,
+    ffi::OsStr,
     io::{self, Read, Write},
     process::ExitCode,
     thread,
     time::Duration,
 };
+
+const USAGE: &str = "usage: remote-input-bridge [--dry-run] [--follow-desktop]";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct BridgeOptions {
+    dry_run: bool,
+    follow_desktop: bool,
+}
+
+fn parse_args<I, S>(args: I) -> Result<BridgeOptions, &'static str>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<OsStr>,
+{
+    let mut options = BridgeOptions {
+        dry_run: false,
+        follow_desktop: false,
+    };
+    for arg in args {
+        let arg = arg.as_ref();
+        if arg == "--dry-run" {
+            if options.dry_run {
+                return Err(USAGE);
+            }
+            options.dry_run = true;
+        } else if arg == "--follow-desktop" {
+            if options.follow_desktop {
+                return Err(USAGE);
+            }
+            options.follow_desktop = true;
+        } else {
+            return Err(USAGE);
+        }
+    }
+    Ok(options)
+}
 
 fn main() -> ExitCode {
     if let Err(error) = start() {
@@ -22,16 +59,23 @@ fn main() -> ExitCode {
 }
 
 fn start() -> Result<(), Box<dyn Error>> {
-    let mut args = std::env::args_os().skip(1);
-    match (args.next(), args.next()) {
-        (None, None) => {
-            #[cfg(windows)]
-            return run(remote_input_win::SendInputInjector::new());
-            #[cfg(not(windows))]
-            return Err("live input requires Windows; use --dry-run to test".into());
-        }
-        (Some(flag), None) if flag == "--dry-run" => run(TraceInjector),
-        _ => Err("usage: remote-input-bridge [--dry-run]".into()),
+    let options = parse_args(std::env::args_os().skip(1))?;
+    if options.dry_run {
+        return run(TraceInjector);
+    }
+    #[cfg(windows)]
+    {
+        let injector = if options.follow_desktop {
+            remote_input_win::SendInputInjector::new_following_desktop()
+        } else {
+            remote_input_win::SendInputInjector::new()
+        };
+        run(injector)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = options.follow_desktop;
+        Err("live input requires Windows; use --dry-run to test".into())
     }
 }
 
@@ -157,5 +201,57 @@ impl InputInjector for TraceInjector {
     fn wheel(&mut self, dx: i32, dy: i32) -> Result<(), Self::Error> {
         eprintln!("dry-run wheel {dx} {dy}");
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_args_supports_default_dry_run_and_follow_desktop_flags() {
+        assert_eq!(
+            parse_args::<[&str; 0], _>([]),
+            Ok(BridgeOptions {
+                dry_run: false,
+                follow_desktop: false,
+            })
+        );
+        assert_eq!(
+            parse_args(["--follow-desktop"]),
+            Ok(BridgeOptions {
+                dry_run: false,
+                follow_desktop: true,
+            })
+        );
+        assert_eq!(
+            parse_args(["--dry-run"]),
+            Ok(BridgeOptions {
+                dry_run: true,
+                follow_desktop: false,
+            })
+        );
+        assert_eq!(
+            parse_args(["--dry-run", "--follow-desktop"]),
+            Ok(BridgeOptions {
+                dry_run: true,
+                follow_desktop: true,
+            })
+        );
+        assert_eq!(
+            parse_args(["--follow-desktop", "--dry-run"]),
+            Ok(BridgeOptions {
+                dry_run: true,
+                follow_desktop: true,
+            })
+        );
+    }
+
+    #[test]
+    fn parse_args_rejects_unknown_and_duplicate_flags() {
+        assert!(parse_args(["--unknown"]).is_err());
+        assert!(parse_args(["--dry-run", "--dry-run"]).is_err());
+        assert!(parse_args(["--follow-desktop", "--follow-desktop"]).is_err());
+        assert!(parse_args(["--dry-run", "--follow-desktop", "extra"]).is_err());
     }
 }

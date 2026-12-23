@@ -10,12 +10,20 @@
   const binding = byId("layout-binding");
   const remove = byId("layout-remove");
   const add = byId("layout-add");
+  const presetSelect = byId("layout-preset");
+  const applyPresetButton = byId("layout-apply-preset");
+  const sizeSlider = byId("layout-key-size");
+  const sizeValue = byId("layout-key-size-value");
+  const sizeAllButton = byId("layout-size-all");
   const storageKey = "remote-input.fullscreen-layout.v1";
   const maxControls = 18;
   const labels = new Map([
+    ["w:wasd", "方向轮盘"],
     ["b:0", "左键"],
     ["b:1", "中键"],
     ["b:2", "右键"],
+    ["s:up", "上滚 ↑"],
+    ["s:down", "下滚 ↓"],
   ]);
   for (const button of byId("keyboard-keys").querySelectorAll("[data-key]")) {
     labels.set("k:" + button.dataset.key, button.textContent.trim());
@@ -38,12 +46,7 @@
   function readLayout() {
     try {
       const value = JSON.parse(localStorage.getItem(storageKey));
-      if (!Array.isArray(value) || value.length > maxControls || !value.every((entry) =>
-        entry && labels.has(entry.value) &&
-        Number.isFinite(entry.x) && entry.x >= 0 && entry.x <= 1 &&
-        Number.isFinite(entry.y) && entry.y >= 0 && entry.y <= 1
-      )) return null;
-      return value.map(({value, x, y}) => ({value, x, y}));
+      return RemoteInputGuard.normalizeLayoutEntries(value, labels, maxControls);
     } catch {
       return null;
     }
@@ -59,37 +62,96 @@
 
   function defaultLayout() {
     const area = layer.getBoundingClientRect();
-    return Array.from(root.querySelectorAll(".movement [data-key], .mouse-buttons [data-button]"), (button) => {
+    const isWheel = root.dataset.moveMode === "wheel";
+    const items = [];
+    if (isWheel) {
+      const wheel = byId("move-wheel");
+      if (wheel) {
+        const rect = wheel.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          items.push({
+            value: "w:wasd",
+            x: clamp((rect.left + rect.width / 2 - area.left) / Math.max(1, area.width)),
+            y: clamp((rect.top + rect.height / 2 - area.top) / Math.max(1, area.height)),
+            scale: RemoteInputGuard.DEFAULT_LAYOUT_SCALE,
+          });
+        }
+      }
+    }
+    const wasdKeys = new Set(["KeyW", "KeyA", "KeyS", "KeyD"]);
+    for (const button of root.querySelectorAll(".movement [data-key], .mouse-buttons [data-button], .mouse-buttons [data-scroll]")) {
+      if (isWheel && wasdKeys.has(button.dataset.key)) continue;
       const rect = button.getBoundingClientRect();
-      const value = button.dataset.key ? "k:" + button.dataset.key : "b:" + button.dataset.button;
-      return {
+      const value = button.dataset.key ? "k:" + button.dataset.key :
+        button.dataset.button ? "b:" + button.dataset.button : "s:" + button.dataset.scroll;
+      items.push({
         value,
         x: clamp((rect.left + rect.width / 2 - area.left) / Math.max(1, area.width)),
         y: clamp((rect.top + rect.height / 2 - area.top) / Math.max(1, area.height)),
-      };
-    });
+        scale: RemoteInputGuard.DEFAULT_LAYOUT_SCALE,
+      });
+    }
+    return items;
   }
 
   function moveButton(button, entry) {
+    const scale = RemoteInputGuard.clampLayoutScale(entry.scale);
     button.style.setProperty("--layout-x", entry.x * 100 + "%");
     button.style.setProperty("--layout-y", entry.y * 100 + "%");
+    button.style.setProperty("--key-scale", String(scale));
   }
 
   function applyBinding(button, value) {
     const label = labels.get(value);
+    delete button.dataset.key;
+    delete button.dataset.button;
+    delete button.dataset.wheel;
+    delete button.dataset.scroll;
+    button.classList.remove("layout-wheel", "move-wheel", "scroll-btn");
+    if (value === "w:wasd") {
+      button.title = label;
+      button.classList.remove("modifier");
+      button.classList.add("layout-wheel", "move-wheel");
+      button.replaceChildren();
+      for (const [code, text, cls] of [
+        ["KeyW", "W", "wheel-dir-w"],
+        ["KeyA", "A", "wheel-dir-a"],
+        ["KeyS", "S", "wheel-dir-s"],
+        ["KeyD", "D", "wheel-dir-d"],
+      ]) {
+        const dir = document.createElement("span");
+        dir.className = "wheel-dir " + cls;
+        dir.dataset.dir = code;
+        dir.setAttribute("aria-hidden", "true");
+        dir.textContent = text;
+        button.append(dir);
+      }
+      const knob = document.createElement("span");
+      knob.className = "move-wheel-knob";
+      knob.setAttribute("aria-hidden", "true");
+      button.append(knob);
+      if (!draft) button.dataset.wheel = "wasd";
+      return;
+    }
     button.textContent = label;
     button.title = label;
-    button.classList.toggle("modifier", label.length > 2 || value.startsWith("b:"));
+    button.classList.toggle("modifier", label.length > 2 || value.startsWith("b:") || value.startsWith("s:"));
+    button.classList.toggle("scroll-btn", value.startsWith("s:"));
     if (!draft) {
       if (value.startsWith("k:")) button.dataset.key = value.slice(2);
-      else button.dataset.button = value.slice(2);
+      else if (value.startsWith("b:")) button.dataset.button = value.slice(2);
+      else if (value.startsWith("s:")) button.dataset.scroll = value.slice(2);
     }
   }
+
+  const wasdBindings = new Set(["k:KeyW", "k:KeyA", "k:KeyS", "k:KeyD"]);
 
   function renderLayout(force = false) {
     const entries = draft ?? saved;
     const visible = fullscreenConnected() && root.dataset.gameControls === "true" && entries !== null;
     root.dataset.customLayout = String(visible);
+    root.dataset.customWheel = String(visible && entries.some((entry) => entry.value === "w:wasd"));
+    root.dataset.customWasd = String(visible && entries.some((entry) => wasdBindings.has(entry.value)));
     layer.hidden = !visible;
     // Status changes can occur while a player is holding a button. Keep its
     // DOM node and pointer capture intact unless the layout itself changes.
@@ -109,15 +171,34 @@
     if (draft) select(selected);
   }
 
+  function syncSizeControls(entry) {
+    const scale = entry ? RemoteInputGuard.clampLayoutScale(entry.scale) : RemoteInputGuard.DEFAULT_LAYOUT_SCALE;
+    sizeSlider.disabled = !entry;
+    sizeAllButton.disabled = !draft?.length;
+    sizeSlider.value = String(scale);
+    sizeValue.textContent = scale.toFixed(2) + "×";
+  }
+
   function select(index) {
     selected = draft[index] ? index : -1;
     const entry = draft[selected];
     binding.disabled = remove.disabled = !entry;
     binding.value = entry?.value ?? "";
     add.disabled = draft.length >= maxControls;
+    syncSizeControls(entry);
     for (const button of layer.children) {
       button.dataset.selected = String(Number(button.dataset.layoutIndex) === selected);
     }
+  }
+
+  function applySelectedPreset() {
+    if (!draft || !presetSelect.value) return;
+    const preset = RemoteInputGuard.getLayoutPreset(presetSelect.value, root.dataset.moveMode);
+    if (!preset) return;
+    draft = preset;
+    draftIsDefault = false;
+    selected = 0;
+    renderLayout(true);
   }
 
   function beginEdit() {
@@ -130,20 +211,26 @@
     if (!byId("text-entry").hidden) byId("text-close").click();
     if (!gamesWereVisible) gameToggle.click();
     layer.hidden = false;
-    draft = saved ? saved.map((entry) => ({...entry})) : defaultLayout();
+    draft = saved ? saved.map((entry) => ({...entry, scale: RemoteInputGuard.clampLayoutScale(entry.scale)})) : defaultLayout();
     draftIsDefault = saved === null;
     selected = 0;
+    presetSelect.value = "";
     gameToggle.disabled = true;
     panel.hidden = false;
     toggle.setAttribute("aria-expanded", "true");
-    renderLayout();
+    renderLayout(true);
     panel.focus({preventScroll: true});
   }
 
   function endEdit(commit, restoreFocus = true) {
     if (!draft) return;
     if (commit) {
-      saved = draftIsDefault ? null : draft.map((entry) => ({...entry}));
+      saved = draftIsDefault ? null : draft.map((entry) => ({
+        value: entry.value,
+        x: clamp(entry.x),
+        y: clamp(entry.y),
+        scale: RemoteInputGuard.clampLayoutScale(entry.scale),
+      }));
       try {
         if (saved) localStorage.setItem(storageKey, JSON.stringify(saved));
         else localStorage.removeItem(storageKey);
@@ -167,15 +254,41 @@
     if (!draft) return;
     draft = defaultLayout();
     draftIsDefault = true;
+    presetSelect.value = "";
     selected = 0;
-    renderLayout();
+    renderLayout(true);
+  });
+  presetSelect.addEventListener("change", applySelectedPreset);
+  applyPresetButton.addEventListener("click", applySelectedPreset);
+  sizeSlider.addEventListener("input", () => {
+    if (!draft?.[selected]) return;
+    const scale = RemoteInputGuard.clampLayoutScale(sizeSlider.valueAsNumber);
+    draft[selected].scale = scale;
+    draftIsDefault = false;
+    sizeValue.textContent = scale.toFixed(2) + "×";
+    moveButton(layer.children[selected], draft[selected]);
+  });
+  sizeAllButton.addEventListener("click", () => {
+    if (!draft?.length) return;
+    const scale = RemoteInputGuard.clampLayoutScale(sizeSlider.valueAsNumber);
+    draft.forEach((entry, index) => {
+      entry.scale = scale;
+      if (layer.children[index]) moveButton(layer.children[index], entry);
+    });
+    draftIsDefault = false;
+    sizeValue.textContent = scale.toFixed(2) + "×";
   });
   add.addEventListener("click", () => {
     if (!draft || draft.length >= maxControls) return;
     const value = ["k:KeyE", "k:KeyF", "k:KeyR", "k:KeyQ", "k:KeyC", "k:KeyG"]
       .find((option) => !draft.some((entry) => entry.value === option)) ?? "k:KeyE";
     selected = draft.length;
-    draft.push({value, x: 0.46 + selected % 3 * 0.065, y: 0.72 + selected % 2 * 0.13});
+    draft.push({
+      value,
+      x: 0.46 + selected % 3 * 0.065,
+      y: 0.72 + selected % 2 * 0.13,
+      scale: RemoteInputGuard.DEFAULT_LAYOUT_SCALE,
+    });
     draftIsDefault = false;
     renderLayout(true);
     layer.children[selected].focus({preventScroll: true});

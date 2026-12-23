@@ -8,6 +8,29 @@ import (
 	"remoteinput/lan-host/internal/privacy"
 )
 
+// Only the established display lease survives the intentional pause in
+// capture. Input and media remain governed independently by desktopGate.
+// Cancellation, lost heartbeats and explicit off always release the lease.
+type privacyWatch struct {
+	paused      bool
+	resumeUntil time.Duration
+}
+
+func (w *privacyWatch) restore(state desktopState, virtual, fresh bool, elapsed, grace time.Duration) bool {
+	if state == desktopProtected {
+		w.paused = virtual
+		return !virtual
+	}
+	if w.paused {
+		w.paused = false
+		w.resumeUntil = elapsed + 8*time.Second
+	}
+	if fresh {
+		w.resumeUntil = 0
+	}
+	return !fresh && elapsed > max(grace, w.resumeUntil)
+}
+
 type privacyLease struct {
 	cancel context.CancelFunc
 	done   chan struct{}
@@ -48,7 +71,15 @@ func (s *controllerSession) runPrivacy(ctx context.Context, lease *privacyLease)
 	defer close(lease.done)
 	defer lease.cancel()
 	channel := s.channels[controlLane]
-	mode, err := privacy.Start(ctx, s.host.cfg.privacyHelper)
+	start := privacy.Start
+	if s.host.cfg.virtualScreen {
+		start = privacy.StartVirtual
+		s.displayGrace.Store(int64(time.Since(s.created) + 8*time.Second))
+	}
+	mode, err := start(ctx, s.host.cfg.privacyHelper)
+	if s.host.cfg.virtualScreen {
+		s.displayChanged.Store(true)
+	}
 	if err == nil {
 		if ctx.Err() == nil {
 			s.sendText(channel, `{"type":"privacy","state":"on"}`)
@@ -62,8 +93,12 @@ func (s *controllerSession) runPrivacy(ctx context.Context, lease *privacyLease)
 		mode.Close()
 	}
 	s.privacyMu.Lock()
+	if s.host.cfg.virtualScreen {
+		s.displayChanged.Store(true)
+		s.displayGrace.Store(0)
+	}
 	s.privacyLease = nil
-	if err != nil && ctx.Err() == nil {
+	if err != nil && (ctx.Err() == nil || s.host.cfg.virtualScreen) {
 		log.Printf("privacy screen: %v", err)
 		s.sendText(channel, `{"type":"privacy","state":"unavailable"}`)
 	} else {
@@ -90,4 +125,10 @@ func (s *controllerSession) closePrivacy() {
 	if lease != nil {
 		<-lease.done
 	}
+}
+
+func (s *controllerSession) hasPrivacy() bool {
+	s.privacyMu.Lock()
+	defer s.privacyMu.Unlock()
+	return s.privacyLease != nil
 }

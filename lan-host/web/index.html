@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./layout.css">
   <script src="./video-offer.js" defer></script>
+  <script src="./input-guard.js" defer></script>
   <script src="./app.js" defer></script>
   <script src="./controls.js" defer></script>
   <script src="./layout.js" defer></script>
@@ -60,7 +61,11 @@
             <span class="section-index" aria-hidden="true">01</span>
             <h2 id="screen-heading">主机画面</h2>
           </div>
-          <div class="screen-tools">
+          <button id="fullscreen-dock-toggle" class="quiet screen-action immersive-action dock-toggle" type="button" aria-controls="screen-tools" aria-expanded="false" title="展开控制栏" aria-label="展开控制栏">
+            <span class="dock-label">控制栏</span>
+            <span class="dock-chevron" aria-hidden="true">▾</span>
+          </button>
+          <div id="screen-tools" class="screen-tools">
             <span id="video-mode-status" class="panel-note">等待画面</span>
             <div class="screen-modes" role="group" aria-label="画面操控方式">
               <button id="screen-touch" type="button" aria-pressed="true" title="点按或拖动主机鼠标" disabled>触屏</button>
@@ -72,6 +77,13 @@
                 <path d="M6 5v4M4 7h4m5-.6h.1m2.7 1.4h.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
               </svg>
               <span>游戏键</span>
+            </button>
+            <button id="fullscreen-move-mode" class="quiet screen-action immersive-action" type="button" aria-pressed="false" title="切换 WASD 按键/轮盘" aria-label="切换 WASD 按键/轮盘">
+              <svg viewBox="0 0 18 18" width="16" height="16" fill="none" aria-hidden="true">
+                <circle cx="9" cy="9" r="7" stroke="currentColor" stroke-width="1.35"/>
+                <circle cx="9" cy="9" r="2.6" fill="currentColor"/>
+              </svg>
+              <span>轮盘</span>
             </button>
             <button id="fullscreen-layout-toggle" class="quiet screen-action immersive-action" type="button" aria-controls="layout-panel" aria-expanded="false" title="自定义游戏按键" aria-label="自定义游戏按键">
               <svg viewBox="0 0 18 18" width="17" height="17" fill="none" aria-hidden="true">
@@ -85,6 +97,12 @@
                 <path d="M5 6h.1M8.3 6h.1m3.3 0h.1M15 6h.1M5 10h.1m3 0h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
               </svg>
               <span>键盘</span>
+            </button>
+            <button id="fullscreen-ime-toggle" class="quiet screen-action immersive-action" type="button" aria-controls="ime-bar" aria-expanded="false" title="手机输入法" aria-label="手机输入法">
+              <svg viewBox="0 0 18 18" width="16" height="16" fill="none" aria-hidden="true">
+                <path d="M2.5 4.5h6.5M5.75 2.5v2m-2.5 0c.3 2.5 1.8 4.8 4.2 6.2M8 4.5c-.4 2.8-2 5.2-5 6.8M10.5 15l2.5-7 2.5 7m-4.1-2.2h3.2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span>输入法</span>
             </button>
             <button id="fullscreen-pointer-lock" class="quiet screen-action immersive-action" type="button" aria-pressed="false" title="锁定鼠标" aria-label="锁定鼠标" disabled>
               <svg viewBox="0 0 18 18" width="17" height="17" fill="none" aria-hidden="true">
@@ -106,7 +124,7 @@
         <div class="viewport">
           <video id="video" autoplay playsinline muted aria-label="Windows 主机画面"></video>
           <audio id="remote-audio" autoplay muted hidden></audio>
-          <div id="screen-input" data-mode="touch" data-enabled="false" role="group" aria-label="主机画面操控区">
+          <div id="screen-input" data-mode="touch" data-enabled="false" data-reticle="true" role="group" aria-label="主机画面操控区">
             <span id="screen-contact" class="screen-contact" aria-hidden="true" hidden></span>
             <span class="aim-reticle" aria-hidden="true"></span>
           </div>
@@ -116,6 +134,9 @@
               <path d="M22 26v6m-7 1h14M17 14h10m-5-5v10" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/>
             </svg>
             <p id="video-status" role="status">等待主机画面</p>
+            <div class="protected-actions" id="protected-actions" hidden>
+              <button id="restore-display" type="button" class="quiet" hidden>恢复实体屏</button>
+            </div>
             <button id="video-play" class="quiet" type="button" hidden>播放画面</button>
           </div>
           <p id="input-paused-note" class="input-paused-note" hidden></p>
@@ -124,12 +145,21 @@
               <strong>会话选项</strong>
               <button id="session-menu-close" class="quiet" type="button">收起</button>
             </div>
+            <div class="session-sensitivity">
+              <div class="session-sensitivity-row">
+                <label for="menu-sensitivity">鼠标灵敏度</label>
+                <output id="menu-sensitivity-value" for="menu-sensitivity">1.00×</output>
+              </div>
+              <input id="menu-sensitivity" type="range" min="0.2" max="6" step="0.1" value="1">
+            </div>
+            <button id="reticle-toggle" class="quiet" type="button" aria-pressed="true">锁视角中心准星：显示</button>
             <button id="audio-toggle" class="quiet" type="button" aria-pressed="false" hidden>开启手机声音</button>
             <button id="speaker-mute-toggle" class="quiet" type="button" aria-pressed="false" hidden>静音电脑扬声器</button>
             <button id="privacy-toggle" class="quiet" type="button" aria-pressed="false" hidden>开启电脑隐私屏</button>
+            <a href="remoteinput://system-login" id="login-from-menu" class="quiet" hidden>Windows 登录与管理</a>
             <button id="launch-game" class="quiet" type="button" hidden>启动已授权游戏</button>
             <button id="copy-diagnostics" class="quiet" type="button">复制连接诊断</button>
-            <small class="client-build">2026.11.08.1</small>
+            <small class="client-build">1.2.2</small>
             <p id="video-target" hidden></p>
             <p id="session-feature-status" role="status" aria-live="polite"></p>
             <p id="stream-quality" class="stream-quality" hidden></p>
@@ -145,13 +175,20 @@
             <span class="section-index" aria-hidden="true">02</span>
             <h2 id="controls-heading">操控</h2>
           </div>
-          <button id="keyboard-toggle" class="quiet keyboard-toggle" type="button" aria-controls="keyboard-panel" aria-expanded="false">
-            <svg viewBox="0 0 20 16" width="17" height="14" fill="none" aria-hidden="true">
-              <rect x="1" y="2" width="18" height="12" rx="2" stroke="currentColor" stroke-width="1.4"/>
-              <path d="M5 6h.1M8.3 6h.1m3.3 0h.1M15 6h.1M5 10h.1m3 0h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-            </svg>
-            键盘
-          </button>
+          <div class="controls-bar-actions">
+            <div class="screen-modes move-modes" role="group" aria-label="方向控制方式">
+              <button id="move-mode-keys" type="button" aria-pressed="true" title="使用 WASD 四键移动">按键</button>
+              <button id="move-mode-wheel" type="button" aria-pressed="false" title="使用虚拟摇杆轮盘移动">轮盘</button>
+            </div>
+            <button id="ime-toggle" class="quiet ime-action" type="button" aria-controls="ime-bar" aria-expanded="false" disabled>输入法</button>
+            <button id="keyboard-toggle" class="quiet keyboard-toggle" type="button" aria-controls="keyboard-panel" aria-expanded="false">
+              <svg viewBox="0 0 20 16" width="17" height="14" fill="none" aria-hidden="true">
+                <rect x="1" y="2" width="18" height="12" rx="2" stroke="currentColor" stroke-width="1.4"/>
+                <path d="M5 6h.1M8.3 6h.1m3.3 0h.1M15 6h.1M5 10h.1m3 0h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              </svg>
+              键盘
+            </button>
+          </div>
         </div>
         <p id="look-indicator" class="control-hint">左手按住移动键，右手滑动视角。</p>
         <div class="control-surface">
@@ -160,6 +197,13 @@
             <button type="button" class="key leftward" data-key="KeyA" aria-label="A 向左">A</button>
             <button type="button" class="key backward" data-key="KeyS" aria-label="S 向后">S</button>
             <button type="button" class="key rightward" data-key="KeyD" aria-label="D 向右">D</button>
+            <div id="move-wheel" class="move-wheel" data-wheel="wasd" role="group" aria-label="方向轮盘，拖动控制 WASD">
+              <span class="wheel-dir wheel-dir-w" data-dir="KeyW" aria-hidden="true">W</span>
+              <span class="wheel-dir wheel-dir-a" data-dir="KeyA" aria-hidden="true">A</span>
+              <span class="wheel-dir wheel-dir-s" data-dir="KeyS" aria-hidden="true">S</span>
+              <span class="wheel-dir wheel-dir-d" data-dir="KeyD" aria-hidden="true">D</span>
+              <span class="move-wheel-knob" aria-hidden="true"></span>
+            </div>
             <button type="button" class="key modifier shift" data-key="ShiftLeft" aria-label="左 Shift">Shift</button>
             <button type="button" class="key modifier ctrl" data-key="ControlLeft" aria-label="左 Ctrl">Ctrl</button>
             <button type="button" class="key modifier space" data-key="Space" aria-label="空格">空格</button>
@@ -173,16 +217,18 @@
               </svg>
               <span>滑动视角</span>
             </div>
-            <div class="mouse-buttons" role="group" aria-label="鼠标按钮">
-              <button class="key modifier" type="button" data-button="0" aria-label="鼠标左键">左键</button>
-              <button class="key modifier" type="button" data-button="1" aria-label="鼠标中键">中键</button>
-              <button class="key modifier" type="button" data-button="2" aria-label="鼠标右键">右键</button>
+            <div class="mouse-buttons" role="group" aria-label="鼠标按钮与滚轮">
+              <button class="key modifier mouse-btn" type="button" data-button="0" aria-label="鼠标左键">左键</button>
+              <button class="key modifier mouse-btn" type="button" data-button="1" aria-label="鼠标中键">中键</button>
+              <button class="key modifier mouse-btn" type="button" data-button="2" aria-label="鼠标右键">右键</button>
+              <button class="key modifier scroll-btn" type="button" data-scroll="up" aria-label="鼠标向上滚动" title="点按或长按上滚">上滚 ↑</button>
+              <button class="key modifier scroll-btn" type="button" data-scroll="down" aria-label="鼠标向下滚动" title="点按或长按下滚">下滚 ↓</button>
             </div>
           </div>
         </div>
         <div class="control-settings">
           <label for="sensitivity">灵敏度</label>
-          <input id="sensitivity" type="range" min="0.25" max="3" step="0.05" value="1">
+          <input id="sensitivity" type="range" min="0.2" max="6" step="0.1" value="1">
           <output id="sensitivity-value" for="sensitivity">1.00×</output>
           <button id="pointer-lock" class="quiet pointer-lock" type="button" aria-pressed="false" disabled>锁定鼠标</button>
         </div>
@@ -198,11 +244,29 @@
         </div>
         <button id="layout-save" class="primary" type="button">保存</button>
       </header>
-      <p class="layout-hint">拖动按键调整位置。点按后可更改它发送的键。</p>
+      <p class="layout-hint">拖动按键调整位置。点按后可更改按键、预设与大小。</p>
+      <div class="layout-preset-row">
+        <label for="layout-preset">预设</label>
+        <select id="layout-preset" aria-label="选择布局预设">
+          <option value="">选择布局预设…</option>
+          <option value="balanced">默认均衡</option>
+          <option value="fps">FPS 射击</option>
+          <option value="moba">技能 / ARPG</option>
+          <option value="office">办公 / 浏览</option>
+          <option value="compact">单手 / 紧凑</option>
+        </select>
+        <button id="layout-apply-preset" class="quiet" type="button">应用</button>
+      </div>
       <div class="layout-binding">
         <label for="layout-binding">按键</label>
         <select id="layout-binding" aria-label="所选按键发送的键"></select>
         <button id="layout-remove" class="quiet danger" type="button">移除</button>
+      </div>
+      <div class="layout-size-row">
+        <label for="layout-key-size">大小</label>
+        <input id="layout-key-size" type="range" min="0.6" max="2" step="0.05" value="1" aria-label="所选按键大小">
+        <output id="layout-key-size-value" for="layout-key-size">1.00×</output>
+        <button id="layout-size-all" class="quiet" type="button">应用到全部</button>
       </div>
       <div class="layout-actions">
         <button id="layout-add" class="quiet" type="button">＋ 加键</button>
@@ -210,6 +274,17 @@
         <button id="layout-cancel" class="quiet" type="button">取消</button>
       </div>
     </section>
+
+    <div id="ime-bar" class="panel ime-bar" role="region" aria-label="手机系统输入法直连" hidden>
+      <div class="ime-bar-inner">
+        <label class="sr-only" for="ime-input">手机系统输入法直连输入框</label>
+        <input id="ime-input" class="ime-input" type="text"
+               autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+               enterkeyhint="send" placeholder="已唤起系统输入法，直接中/英/语音打字">
+        <button id="ime-close" class="quiet" type="button">收起</button>
+      </div>
+      <p id="ime-status" class="keyboard-note ime-note" role="status" aria-live="polite">中文选词后自动发送，退格与回车实时同步。</p>
+    </div>
 
     <section id="keyboard-panel" class="panel keyboard-panel" aria-labelledby="keyboard-heading" hidden>
       <div class="panel-bar">
@@ -222,16 +297,34 @@
             <button id="keyboard-prev" class="quiet" type="button" aria-label="上一屏按键" title="上一屏按键">↑</button>
             <button id="keyboard-next" class="quiet" type="button" aria-label="下一屏按键" title="下一屏按键">↓</button>
           </div>
+          <button id="keyboard-ime-toggle" class="quiet ime-action" type="button" aria-controls="ime-bar" aria-expanded="false" disabled>输入法</button>
           <button id="text-toggle" class="quiet text-action" type="button" aria-controls="text-entry" aria-expanded="false">文字</button>
-          <button id="keyboard-expand" class="quiet" type="button" aria-controls="keyboard-keys" aria-expanded="false">全部</button>
+          <div class="screen-modes keyboard-modes" role="group" aria-label="键盘布局">
+            <button id="keyboard-mode-mobile" type="button" data-kb-mode="mobile" aria-pressed="true">手机</button>
+            <button id="keyboard-mode-compact" type="button" data-kb-mode="compact" aria-pressed="false">常用</button>
+            <button id="keyboard-mode-full" type="button" data-kb-mode="full" aria-pressed="false">全部</button>
+          </div>
           <button id="keyboard-close" class="quiet" type="button" aria-label="收起键盘">收起</button>
         </div>
       </div>
       <div id="keyboard-body" class="keyboard-body">
-        <div id="compact-keys" class="compact-keys" role="group" aria-label="常用按键"></div>
+        <div id="keyboard-utility-bar" class="keyboard-utility-bar" role="group" aria-label="修饰与功能键">
+          <button id="modifier-latch-toggle" class="key latch-toggle" type="button" aria-pressed="false">选中修饰</button>
+          <button class="key modifier" type="button" data-key="ControlLeft" data-modifier-key="true" aria-pressed="false">Ctrl</button>
+          <button class="key modifier" type="button" data-key="ShiftLeft" data-modifier-key="true" aria-pressed="false">Shift</button>
+          <button class="key modifier" type="button" data-key="AltLeft" data-modifier-key="true" aria-pressed="false">Alt</button>
+          <button class="key modifier" type="button" data-key="MetaLeft" data-modifier-key="true" aria-pressed="false">Win</button>
+          <button class="key util-key scroll-btn" type="button" data-scroll="up" aria-label="鼠标向上滚动" title="鼠标上滚">上滚 ↑</button>
+          <button class="key util-key scroll-btn" type="button" data-scroll="down" aria-label="鼠标向下滚动" title="鼠标下滚">下滚 ↓</button>
+          <button class="key util-key" type="button" data-key="Escape">Esc</button>
+          <button class="key util-key" type="button" data-key="Tab">Tab</button>
+          <button class="key util-key" type="button" data-key="Delete">Del</button>
+        </div>
+        <div id="mobile-keys" class="mobile-keys" role="group" aria-label="手机键盘"></div>
+        <div id="compact-keys" class="compact-keys" role="group" aria-label="常用按键" hidden></div>
         <div id="keyboard-keys" class="keyboard-keys" role="group" aria-label="全部按键" hidden></div>
         <div id="shortcuts" class="shortcuts" role="group" aria-label="常用快捷键"></div>
-        <p class="keyboard-note">修饰键轻点保持，再点释放。</p>
+        <p id="keyboard-note" class="keyboard-note">点按「选中修饰」可锁定组合修饰键；长按字母键可输入上方符号。</p>
       </div>
     </section>
 

@@ -62,8 +62,8 @@ func (h *hostService) handler(assets fs.FS) http.Handler {
 
 func (cfg config) hostInfo() map[string]any {
 	return map[string]any{
-		"video": cfg.video, "dryRun": cfg.dryRun, "testPattern": cfg.capture.TestPattern,
-		"game": cfg.game != nil, "audio": cfg.audio != nil, "privacy": cfg.privacyHelper != "",
+		"adaptive": cfg.video, "video": cfg.video, "dryRun": cfg.dryRun, "testPattern": cfg.capture.TestPattern,
+		"game": cfg.game != nil, "audio": cfg.audio != nil, "privacy": cfg.privacyHelper != "", "virtualScreen": cfg.virtualScreen,
 		"speakerMute":  cfg.speakerMute,
 		"videoProfile": cfg.videoProfile, "videoWidth": cfg.capture.Width,
 		"videoFPS": cfg.capture.FPS, "videoBitrateKbps": cfg.capture.BitrateKbps,
@@ -71,15 +71,63 @@ func (cfg config) hostInfo() map[string]any {
 }
 
 func (h *hostService) acceptsAuthority(host string) bool {
-	if host == h.authority {
+	if host == h.authority && !h.bindIP.IsUnspecified() {
 		return true
 	}
 	name, port, err := net.SplitHostPort(host)
 	boundName, boundPort, _ := net.SplitHostPort(h.authority)
 	if err != nil && ((h.scheme == "http" && boundPort == "80") || (h.scheme == "https" && boundPort == "443")) {
-		name, port = host, boundPort
+		name, port = strings.Trim(host, "[]"), boundPort
 	}
-	return port == boundPort && (name == boundName || (h.bindIP.IsLoopback() && strings.EqualFold(name, "localhost")))
+	if port != boundPort {
+		return false
+	}
+	if h.bindIP.IsUnspecified() {
+		if strings.EqualFold(name, "localhost") {
+			return true
+		}
+		parsed, parseErr := netip.ParseAddr(name)
+		if parseErr != nil {
+			return false
+		}
+		parsed = parsed.Unmap()
+		if h.bindIP.Is4() && !parsed.Is4() {
+			return false
+		}
+		return isLocalInterfaceIP(parsed)
+	}
+	if name == boundName || (h.bindIP.IsLoopback() && strings.EqualFold(name, "localhost")) {
+		return true
+	}
+	if parsed, parseErr := netip.ParseAddr(name); parseErr == nil {
+		return parsed.Unmap() == h.bindIP.Unmap()
+	}
+	return false
+}
+
+func (h *hostService) acceptsLanClient(remoteIP, localIP netip.Addr) bool {
+	remoteIP = remoteIP.Unmap()
+	if !remoteIP.IsValid() || remoteIP.IsUnspecified() || remoteIP.IsMulticast() {
+		return false
+	}
+	if remoteIP.Is4() {
+		return localIPv4(remoteIP) || sameLocalSubnet(remoteIP, localIP)
+	}
+	if remoteIP.Is6() {
+		return remoteIP.IsLoopback() || remoteIP.IsPrivate() || remoteIP.IsGlobalUnicast()
+	}
+	return false
+}
+
+func requestLocalIP(r *http.Request, fallback netip.Addr) netip.Addr {
+	if addr, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr); ok {
+		if tcp, ok := addr.(*net.TCPAddr); ok {
+			if parsed, ok := netip.AddrFromSlice(tcp.IP); ok {
+				return parsed.Unmap()
+			}
+		}
+	}
+	return fallback.Unmap()
 }
 
 func (h *hostService) reserve() (*controllerSession, int) {
@@ -113,12 +161,18 @@ func (h *hostService) offer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid pairing token", http.StatusUnauthorized)
 		return
 	}
+	h.acceptOffer(w, r, "")
+}
+
+func (h *hostService) acceptOffer(w http.ResponseWriter, r *http.Request, device string) {
 	remoteHost, _, err := net.SplitHostPort(r.RemoteAddr)
 	remoteIP, parseErr := netip.ParseAddr(remoteHost)
-	if err != nil || parseErr != nil || !localIPv4(remoteIP) {
-		http.Error(w, "signaling is restricted to local IPv4 clients", http.StatusForbidden)
+	localIP := requestLocalIP(r, h.bindIP)
+	if err != nil || parseErr != nil || !h.acceptsLanClient(remoteIP, localIP) {
+		http.Error(w, "signaling is restricted to local network clients", http.StatusForbidden)
 		return
 	}
+	remoteIP = remoteIP.Unmap()
 	contentType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if contentType != "application/json" {
 		http.Error(w, "expected an application/json offer", http.StatusUnsupportedMediaType)
@@ -161,12 +215,13 @@ func (h *hostService) offer(w http.ResponseWriter, r *http.Request) {
 			session.finish()
 		}
 	}()
-	answer, status, err := h.answerOffer(r.Context(), session, offer, peerRoute{lanIP: remoteIP})
+	answer, status, err := h.answerOffer(r.Context(), session, offer, peerRoute{localIP: localIP, lanIP: remoteIP})
 	if err != nil {
 		log.Printf("cannot create WebRTC answer: %v", err)
 		http.Error(w, "could not establish session", status)
 		return
 	}
+	session.device = device
 	handedOff = true
 	go session.run()
 	w.Header().Set("Content-Type", "application/json")
@@ -209,10 +264,42 @@ func validOffer(offer *webrtc.SessionDescription, videoRequired, audioRequired b
 }
 
 type peerRoute struct {
+	localIP    netip.Addr
 	lanIP      netip.Addr
 	remote     bool
 	localRelay bool
 	iceServers []webrtc.ICEServer
+}
+
+type lanICEPolicy struct {
+	localIP         netip.Addr
+	remoteIP        netip.Addr
+	networkTypes    []webrtc.NetworkType
+	includeLoopback bool
+	filterLocal     bool
+	filterRemote    bool
+}
+
+func resolveLanICE(bindIP netip.Addr, route peerRoute) lanICEPolicy {
+	localIP := route.localIP.Unmap()
+	if !localIP.IsValid() || localIP.IsUnspecified() {
+		localIP = bindIP.Unmap()
+	}
+	remoteIP := route.lanIP.Unmap()
+	networkTypes := []webrtc.NetworkType{webrtc.NetworkTypeUDP4}
+	if (!localIP.IsUnspecified() && localIP.Is6()) || remoteIP.Is6() {
+		networkTypes = []webrtc.NetworkType{webrtc.NetworkTypeUDP6}
+	} else if !localIP.IsValid() || localIP.IsUnspecified() {
+		networkTypes = []webrtc.NetworkType{webrtc.NetworkTypeUDP4, webrtc.NetworkTypeUDP6}
+	}
+	return lanICEPolicy{
+		localIP:         localIP,
+		remoteIP:        remoteIP,
+		networkTypes:    networkTypes,
+		includeLoopback: localIP.IsLoopback() || remoteIP.IsLoopback(),
+		filterLocal:     localIP.IsValid() && !localIP.IsUnspecified(),
+		filterRemote:    !localIP.IsLoopback() && remoteIP.IsValid(),
+	}
 }
 
 func (h *hostService) answerOffer(
@@ -228,14 +315,26 @@ func (h *hostService) answerOffer(
 				addr, ok := netip.AddrFromSlice(ip)
 				addr = addr.Unmap()
 				return ok && addr.IsGlobalUnicast() && !addr.IsPrivate() &&
-					!netip.MustParsePrefix("100.64.0.0/10").Contains(addr)
+					!cgnatPrefix.Contains(addr)
 			})
 		}
 	} else {
-		engine.SetIncludeLoopbackCandidate(h.bindIP.IsLoopback())
-		engine.SetIPFilter(func(ip net.IP) bool { return ip.Equal(h.bindIP.AsSlice()) })
-		if !h.bindIP.IsLoopback() {
-			engine.SetRemoteIPFilter(func(ip net.IP) bool { return ip.Equal(route.lanIP.AsSlice()) })
+		policy := resolveLanICE(h.bindIP, route)
+		engine.SetNetworkTypes(policy.networkTypes)
+		engine.SetIncludeLoopbackCandidate(policy.includeLoopback)
+		if policy.filterLocal {
+			localIP := policy.localIP
+			engine.SetIPFilter(func(ip net.IP) bool {
+				addr, ok := netip.AddrFromSlice(ip)
+				return ok && addr.Unmap() == localIP
+			})
+		}
+		if policy.filterRemote {
+			remoteIP := policy.remoteIP
+			engine.SetRemoteIPFilter(func(ip net.IP) bool {
+				addr, ok := netip.AddrFromSlice(ip)
+				return ok && addr.Unmap() == remoteIP
+			})
 		}
 	}
 	engine.SetSCTPMaxMessageSize(256)
@@ -284,14 +383,20 @@ func (h *hostService) answerOffer(
 			return nil, http.StatusBadRequest, err
 		}
 		cfg := videoConfig
+		session.targetKbps.Store(int32(cfg.BitrateKbps))
+		cfg.TargetKbps = func() int { return int(session.targetKbps.Load()) }
+		if h.cfg.systemDesktop {
+			cfg.Desktop = session.currentDesktop
+		}
 		cfg.OnFrame = func() { session.lastVideoFrame.Store(int64(time.Since(session.created))) }
 		cfg.OnEncoder = func(encoder string) {
-			log.Printf("video encoder: %s (%s), target %dpx/%dfps/%dkbps", encoder, cfg.CodecName(), cfg.Width, cfg.FPS, cfg.BitrateKbps)
+			log.Printf("video encoder: %s (%s), target %dpx/%dfps/%dkbps", encoder, cfg.CodecName(), cfg.Width, cfg.FPS, cfg.TargetKbps())
 			message, _ := json.Marshal(struct {
 				Type    string `json:"type"`
 				Encoder string `json:"encoder"`
 				Codec   string `json:"codec"`
-			}{"video-config", encoder, cfg.CodecName()})
+				Kbps    int    `json:"kbps"`
+			}{"video-config", encoder, cfg.CodecName(), cfg.TargetKbps()})
 			session.sendText(session.channels[controlLane], string(message))
 		}
 		session.video, err = capture.AddTrack(peer, cfg)
