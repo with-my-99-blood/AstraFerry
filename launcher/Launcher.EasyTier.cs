@@ -1,0 +1,701 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+namespace RemoteInput
+{
+    internal sealed partial class Launcher
+    {
+        private static string MeshConfigPath()
+        {
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "RemoteInput", "mesh.cfg");
+        }
+
+        private void LoadMeshConfig()
+        {
+            string path = MeshConfigPath();
+            if (!File.Exists(path))
+                return;
+            try
+            {
+                foreach (string rawLine in File.ReadAllLines(path, Encoding.UTF8))
+                {
+                    int sep = rawLine.IndexOf('=');
+                    if (sep <= 0)
+                        continue;
+                    string key = rawLine.Substring(0, sep).Trim();
+                    string value = rawLine.Substring(sep + 1).Trim();
+                    if (key == "network_name")
+                        meshName.Text = value;
+                    else if (key == "network_secret")
+                        meshSecret.Text = value;
+                    else if (key == "peers" && value.Length > 0)
+                    {
+                        if (IsLegacyDeadPeer(value))
+                            meshPeers.Text = DefaultEasyTierPeer;
+                        else
+                            meshPeers.Text = value;
+                    }
+                    else if (key == "core_path")
+                        customEasyTierPath = value;
+                }
+            }
+            catch (IOException)
+            {
+                // Ignore unreadable config; user can re-enter values.
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Ignore permission errors on local config.
+            }
+        }
+
+        private static bool IsLegacyDeadPeer(string value)
+        {
+            string trimmed = (value ?? "").Trim();
+            return trimmed.Equals("tcp://public.easytier.top:11010", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.Equals("tcp://public.easytier.cn:11010", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.Equals("tcp://39.108.52.138:11010", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private void SaveMeshConfig()
+        {
+            try
+            {
+                string path = MeshConfigPath();
+                string dir = Path.GetDirectoryName(path);
+                if (!String.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                    Directory.CreateDirectory(dir);
+                string[] lines =
+                {
+                    "network_name=" + meshName.Text.Trim(),
+                    "network_secret=" + meshSecret.Text.Trim(),
+                    "peers=" + meshPeers.Text.Trim(),
+                    "core_path=" + (customEasyTierPath ?? "").Trim(),
+                };
+                File.WriteAllLines(path, lines, new UTF8Encoding(false));
+            }
+            catch (IOException)
+            {
+                // Non-fatal if settings file cannot be persisted.
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Non-fatal if settings file cannot be persisted.
+            }
+        }
+
+        private static string FindEasyTierCore(string customPath)
+        {
+            var candidates = new List<string>();
+            if (!String.IsNullOrEmpty(customPath))
+                candidates.Add(customPath.Trim());
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            candidates.Add(Path.Combine(baseDir, "easytier-core.exe"));
+            candidates.Add(Path.Combine(baseDir, "easytier", "easytier-core.exe"));
+            string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            string programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (!String.IsNullOrEmpty(programFiles))
+            {
+                candidates.Add(Path.Combine(programFiles, "EasyTier", "easytier-core.exe"));
+                candidates.Add(Path.Combine(programFiles, "EasyTier GUI", "easytier-core.exe"));
+            }
+            if (!String.IsNullOrEmpty(programFilesX86))
+                candidates.Add(Path.Combine(programFilesX86, "EasyTier", "easytier-core.exe"));
+            if (!String.IsNullOrEmpty(localAppData))
+            {
+                candidates.Add(Path.Combine(localAppData, "Programs", "easytier-gui", "easytier-core.exe"));
+                candidates.Add(Path.Combine(localAppData, "Programs", "EasyTier", "easytier-core.exe"));
+                candidates.Add(Path.Combine(localAppData, "EasyTier", "easytier-core.exe"));
+            }
+
+            foreach (string regDir in FindEasyTierInstallDirsFromRegistry())
+                candidates.Add(Path.Combine(regDir, "easytier-core.exe"));
+
+            string pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
+            foreach (string entry in pathEnv.Split(';'))
+            {
+                string trimmed = entry.Trim().Trim('"');
+                if (trimmed.Length > 0)
+                    candidates.Add(Path.Combine(trimmed, "easytier-core.exe"));
+            }
+
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                try
+                {
+                    if (!String.IsNullOrEmpty(candidates[i]) && File.Exists(candidates[i]))
+                        return Path.GetFullPath(candidates[i]);
+                }
+                catch (ArgumentException) { }
+                catch (PathTooLongException) { }
+            }
+            return null;
+        }
+
+        private static List<string> FindEasyTierInstallDirsFromRegistry()
+        {
+            var dirs = new List<string>();
+            string[] subKeys =
+            {
+                @"Software\Microsoft\Windows\CurrentVersion\Uninstall",
+                @"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
+            };
+            RegistryKey[] roots = { Registry.CurrentUser, Registry.LocalMachine };
+            for (int r = 0; r < roots.Length; r++)
+            {
+                for (int k = 0; k < subKeys.Length; k++)
+                {
+                    try
+                    {
+                        using (var parent = roots[r].OpenSubKey(subKeys[k]))
+                        {
+                            if (parent == null)
+                                continue;
+                            foreach (string name in parent.GetSubKeyNames())
+                            {
+                                using (var sub = parent.OpenSubKey(name))
+                                {
+                                    if (sub == null)
+                                        continue;
+                                    string displayName = sub.GetValue("DisplayName") as string;
+                                    if (String.IsNullOrEmpty(displayName) ||
+                                        displayName.IndexOf("easytier", StringComparison.OrdinalIgnoreCase) < 0)
+                                        continue;
+                                    string loc = sub.GetValue("InstallLocation") as string;
+                                    if (!String.IsNullOrEmpty(loc))
+                                        dirs.Add(loc.Trim().Trim('"'));
+                                    string icon = sub.GetValue("DisplayIcon") as string;
+                                    if (!String.IsNullOrEmpty(icon))
+                                    {
+                                        string iconPath = icon.Trim().Trim('"');
+                                        string iconDir = Path.GetDirectoryName(iconPath);
+                                        if (!String.IsNullOrEmpty(iconDir))
+                                            dirs.Add(iconDir);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    catch
+                    {
+                        // Ignore registry access errors.
+                    }
+                }
+            }
+            return dirs;
+        }
+
+        private static string RandomToken(int length)
+        {
+            const string alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
+            byte[] bytes = new byte[length];
+            using (var rng = new RNGCryptoServiceProvider())
+                rng.GetBytes(bytes);
+            var sb = new StringBuilder(length);
+            for (int i = 0; i < length; i++)
+                sb.Append(alphabet[bytes[i] % alphabet.Length]);
+            return sb.ToString();
+        }
+
+        private void GenerateRandomMeshCredentials()
+        {
+            if (easyTierProcess != null)
+                return;
+            meshName.Text = "ri-" + RandomToken(6);
+            meshSecret.Text = RandomToken(26);
+            if (meshPeers.Text.Trim().Length == 0)
+                meshPeers.Text = DefaultEasyTierPeer;
+            SaveMeshConfig();
+            note.Text = "已随机生成 EasyTier 网络名和密钥，点击「复制手机组网参数」可发给手机端填写。";
+            UpdateButtons();
+        }
+
+        private void ChooseEasyTierCore()
+        {
+            if (easyTierProcess != null)
+                return;
+            using (var dialog = new OpenFileDialog
+            {
+                Title = "选择 easytier-core.exe",
+                Filter = "EasyTier 核心程序 (easytier-core.exe)|easytier-core.exe|Windows 程序 (*.exe)|*.exe",
+                CheckFileExists = true,
+            })
+            {
+                if (dialog.ShowDialog(this) == DialogResult.OK)
+                {
+                    customEasyTierPath = dialog.FileName;
+                    detectedEasyTierPath = FindEasyTierCore(customEasyTierPath);
+                    SaveMeshConfig();
+                    UpdateMeshStatus();
+                    UpdateButtons();
+                    note.Text = "已选定 easytier-core.exe，可以点击「启动内置 EasyTier」。";
+                }
+            }
+        }
+
+        private static string FindEasyTierGui()
+        {
+            var candidates = new List<string>();
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            candidates.Add(Path.Combine(baseDir, "easytier-gui.exe"));
+            string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (!String.IsNullOrEmpty(programFiles))
+            {
+                candidates.Add(Path.Combine(programFiles, "EasyTier GUI", "easytier-gui.exe"));
+                candidates.Add(Path.Combine(programFiles, "EasyTier", "easytier-gui.exe"));
+            }
+            if (!String.IsNullOrEmpty(localAppData))
+            {
+                candidates.Add(Path.Combine(localAppData, "Programs", "easytier-gui", "easytier-gui.exe"));
+                candidates.Add(Path.Combine(localAppData, "EasyTier", "easytier-gui.exe"));
+            }
+            foreach (string regDir in FindEasyTierInstallDirsFromRegistry())
+                candidates.Add(Path.Combine(regDir, "easytier-gui.exe"));
+
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                try
+                {
+                    if (!String.IsNullOrEmpty(candidates[i]) && File.Exists(candidates[i]))
+                        return Path.GetFullPath(candidates[i]);
+                }
+                catch (ArgumentException) { }
+                catch (PathTooLongException) { }
+            }
+            return null;
+        }
+
+        private bool NeedsBuiltInMesh()
+        {
+            var selected = addresses.SelectedItem as AddressChoice;
+            return meshMode.Checked && easyTierProcess == null && (selected == null || selected.IP == null);
+        }
+
+        private static bool DedicatedAddress(AddressChoice choice)
+        {
+            return choice.Name == "RemoteInput-EasyTier" && choice.IP != null && choice.IP.ToString() == "10.126.126.1";
+        }
+
+        private AddressChoice FindActiveEasyTierChoice()
+        {
+            var dedicated = meshChoices.FirstOrDefault(DedicatedAddress);
+            if (dedicated != null) return dedicated;
+            for (int i = 0; i < meshChoices.Count; i++)
+            {
+                if (meshChoices[i].Provider == "EasyTier" && meshChoices[i].IP != null)
+                    return meshChoices[i];
+            }
+            return null;
+        }
+
+        private string BuildMeshImportUri(out string hostNote)
+        {
+            hostNote = null;
+            string name = meshName.Text.Trim();
+            string secret = meshSecret.Text.Trim();
+            string peers = meshPeers.Text.Trim();
+            if (name.Length == 0 || secret.Length == 0)
+                return null;
+
+            string hostUrl = "";
+            var easyTierChoice = FindActiveEasyTierChoice();
+            var selected = addresses.SelectedItem as AddressChoice;
+            int activePort = IsHostRunning && runningAllInterfaces ? runningPort : (int)port.Value;
+            if (easyTierChoice != null)
+            {
+                hostUrl = "http://" + FormatHostPort(easyTierChoice.IP, activePort);
+            }
+            else if (pageUrl.TextLength > 0 && meshMode.Checked)
+            {
+                hostUrl = pageUrl.Text.Trim().TrimEnd('/');
+            }
+            else if (selected != null && selected.IP != null)
+            {
+                hostUrl = "http://" + FormatHostPort(selected.IP, activePort);
+                if (selected.Provider != "EasyTier")
+                    hostNote = "当前未检测到 EasyTier 虚拟 IP，地址暂用 " + selected.Name + "（" + selected.IP + "）。";
+            }
+
+            var uri = new StringBuilder("remoteinput://mesh?");
+            bool first = true;
+            if (hostUrl.Length > 0)
+            {
+                uri.Append("host=").Append(Uri.EscapeDataString(hostUrl));
+                first = false;
+            }
+            uri.Append(first ? "" : "&").Append("net=").Append(Uri.EscapeDataString(name));
+            uri.Append("&sec=").Append(Uri.EscapeDataString(secret));
+            if (peers.Length > 0)
+                uri.Append("&peer=").Append(Uri.EscapeDataString(peers));
+            if (pairCode.TextLength > 0)
+                uri.Append("&code=").Append(Uri.EscapeDataString(pairCode.Text.Trim()));
+            return uri.ToString();
+        }
+
+        private void CopyMeshParameters()
+        {
+            string hostNote;
+            string payload = BuildMeshImportUri(out hostNote);
+            if (String.IsNullOrEmpty(payload))
+            {
+                note.Text = "请先填写 EasyTier 网络名和网络密钥（或点「随机生成」）。";
+                return;
+            }
+            SaveMeshConfig();
+            string msg = "已复制一键配置链接（remoteinput://mesh?...），在手机端 App 点「粘贴一键配置」即可。";
+            if (!String.IsNullOrEmpty(hostNote))
+                msg += " " + hostNote;
+            Copy(payload, msg);
+        }
+
+        private void ToggleEasyTier()
+        {
+            if (easyTierProcess != null)
+            {
+                StopEasyTier(true);
+                return;
+            }
+            detectedEasyTierPath = FindEasyTierCore(customEasyTierPath);
+            detectedEasyTierGuiPath = FindEasyTierGui();
+            if (String.IsNullOrEmpty(detectedEasyTierPath) && !String.IsNullOrEmpty(detectedEasyTierGuiPath))
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = detectedEasyTierGuiPath,
+                        WorkingDirectory = Path.GetDirectoryName(detectedEasyTierGuiPath),
+                        UseShellExecute = true,
+                    });
+                    note.Text = "已打开本机 EasyTier GUI。加入网络后回到本窗口点「刷新」即可自动识别虚拟 IP。";
+                    meshStatus.Text = "● 已打开外部 EasyTier GUI，入网后请点上方「刷新」。";
+                    meshStatus.ForeColor = Amber;
+                }
+                catch (System.ComponentModel.Win32Exception)
+                {
+                    note.Text = "无法打开 EasyTier GUI（" + detectedEasyTierGuiPath + "），请手动启动或点「选择程序」指定 easytier-core.exe。";
+                }
+                return;
+            }
+            StartEasyTier();
+        }
+
+        private static bool ParseEasyTierPeers(string raw, out List<string> peers)
+        {
+            peers = new List<string>();
+            if (String.IsNullOrEmpty(raw))
+                return true;
+            string[] parts = raw.Split(new[] { ',', ';', ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string item = parts[i].Trim();
+                if (!Regex.IsMatch(item, @"\A(tcp|udp|wg|ws|wss|http|https)://[^\s""'\\]+\z", RegexOptions.IgnoreCase))
+                    return false;
+                peers.Add(item);
+            }
+            return true;
+        }
+
+        private void ShowMeshError(string message)
+        {
+            meshStatus.Text = "● " + message;
+            meshStatus.ForeColor = Red;
+            note.Text = message;
+        }
+
+        private void StartEasyTier()
+        {
+            if (easyTierProcess != null)
+                return;
+            detectedEasyTierPath = FindEasyTierCore(customEasyTierPath);
+            if (String.IsNullOrEmpty(detectedEasyTierPath))
+            {
+                ShowMeshError("未找到独立 easytier-core.exe：请点「选择程序」指定，或直接使用 EasyTier GUI 入网后点「刷新」。");
+                return;
+            }
+            string name = meshName.Text.Trim();
+            string secret = meshSecret.Text.Trim();
+            if (name.Length == 0 || secret.Length == 0)
+            {
+                ShowMeshError("请先填写 EasyTier 网络名和网络密钥（或点「随机生成」一键生成）。");
+                return;
+            }
+            if (!Regex.IsMatch(name, @"\A[A-Za-z0-9._-]{1,64}\z") ||
+                !Regex.IsMatch(secret, @"\A[A-Za-z0-9._-]{1,64}\z"))
+            {
+                ShowMeshError("网络名和网络密钥仅支持字母、数字、点、下划线和短横线（1-64位）。");
+                return;
+            }
+            List<string> peers;
+            if (!ParseEasyTierPeers(meshPeers.Text.Trim(), out peers))
+            {
+                ShowMeshError("公共节点格式无效，例如 " + DefaultEasyTierPeer + "（多个节点用逗号分隔）。");
+                return;
+            }
+            SaveMeshConfig();
+
+            if (!administrator)
+            {
+                if (IsHostRunning)
+                {
+                    ShowMeshError("内置 EasyTier 需要管理员权限创建虚拟网卡。请先停止主机，再点「启动内置 EasyTier」。");
+                    return;
+                }
+                note.Text = "内置 EasyTier 需要管理员权限创建虚拟网卡，正在以管理员身份重开并自动启动…";
+                RestartElevated(true);
+                return;
+            }
+
+            var args = new StringBuilder();
+            if (MeshLoginConfigured())
+            {
+                if (NetworkInterface.GetAllNetworkInterfaces().Any(n => n.OperationalStatus == OperationalStatus.Up &&
+                    n.GetIPProperties().UnicastAddresses.Any(a => IsEasyTierDefaultV4(a.Address)))) {
+                    ShowMeshError("专用组网地址 10.126.126.0/24 与活动网卡冲突，未启动远程登录。");
+                    return;
+                }
+                args.Append("--dev-name RemoteInput-EasyTier --ipv4 10.126.126.1/24 --disable-upnp true ");
+            }
+            else args.Append("-d ");
+            args.Append("--network-name ").Append(name);
+            for (int i = 0; i < peers.Count; i++)
+                args.Append(" -p ").Append(peers[i]);
+
+            string workDir = Path.GetDirectoryName(detectedEasyTierPath);
+            var info = new ProcessStartInfo(detectedEasyTierPath, args.ToString())
+            {
+                WorkingDirectory = String.IsNullOrEmpty(workDir) ? AppDomain.CurrentDomain.BaseDirectory : workDir,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8,
+            };
+            info.EnvironmentVariables["ET_NETWORK_SECRET"] = secret;
+            lastEasyTierError = null;
+            var proc = new Process { StartInfo = info };
+            proc.OutputDataReceived += delegate { };
+            proc.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs e)
+            {
+                if (!String.IsNullOrEmpty(e.Data))
+                    lastEasyTierError = e.Data.Trim();
+            };
+            try
+            {
+                if (!proc.Start())
+                    throw new InvalidOperationException("easytier-core did not start.");
+            }
+            catch (Exception ex)
+            {
+                proc.Dispose();
+                ShowMeshError("无法启动 easytier-core.exe：" + ex.Message);
+                return;
+            }
+
+            loginBindingPending = MeshLoginConfigured();
+            loginVerified = false;
+            easyTierProcess = proc;
+            proc.BeginOutputReadLine();
+            proc.BeginErrorReadLine();
+            WatchEasyTier(proc);
+            meshStatus.Text = "● 正在启动内置 EasyTier 并等待分配虚拟 IP…";
+            meshStatus.ForeColor = Amber;
+            note.Text = "已启动内置 EasyTier（网络：" + name + "），正在等待虚拟网卡就绪…";
+            UpdateButtons();
+            PollEasyTierAddress(proc);
+        }
+
+        private async void PollEasyTierAddress(Process proc)
+        {
+            for (int i = 0; i < 24; i++)
+            {
+                await Task.Delay(500);
+                if (IsDisposed || easyTierProcess != proc)
+                    return;
+                RefreshAddresses();
+                var et = FindActiveEasyTierChoice();
+                if (et != null)
+                {
+                    if (MeshLoginConfigured() && !DedicatedAddress(et)) continue;
+                    for (int j = 0; j < addresses.Items.Count; j++)
+                    {
+                        var item = addresses.Items[j] as AddressChoice;
+                        if (item != null && item.IP != null && item.IP.Equals(et.IP))
+                        {
+                            addresses.SelectedIndex = j;
+                            break;
+                        }
+                    }
+                    if (MeshLoginConfigured())
+                    {
+                        note.Text = "正在核对专用 Windows 登录网卡和防火墙…";
+                        int result;
+                        try { result = await Task.Run(() => RunSystemSetup("refresh")); }
+                        catch (Exception) { result = -1; }
+                        if (IsDisposed || easyTierProcess != proc) return;
+                        loginBindingPending = false;
+                        loginVerified = result == 0;
+                        if (!loginVerified)
+                        {
+                            quickMesh = false;
+                            UpdateButtons();
+                            ShowMeshError("专用登录检查失败。可再次点启动主机仅使用串流，请检查系统配置日志。");
+                            return;
+                        }
+                    }
+                    meshStatus.Text = "● 内置 EasyTier 已就绪 · " + et.IP;
+                    meshStatus.ForeColor = Green;
+                    note.Text = "EasyTier 已就绪 · " + et.IP;
+                    if (quickMesh && meshMode.Checked && !IsHostRunning) { quickMesh = false; StartHost(); }
+                    UpdateButtons();
+                    UpdateQrCode();
+                    return;
+                }
+            }
+            if (!IsDisposed && easyTierProcess == proc)
+            {
+                loginBindingPending = false;
+                UpdateButtons();
+                quickMesh = false;
+                note.Text = "组网地址尚未就绪，请打开高级设置检查节点并刷新。";
+                meshStatus.Text = "● 内置 EasyTier 运行中，暂未检测到 EasyTier 虚拟 IP（请检查公共节点是否可达后点「刷新」）。";
+                meshStatus.ForeColor = Amber;
+            }
+        }
+
+        private async void WatchEasyTier(Process proc)
+        {
+            int code = await Task.Run(delegate
+            {
+                try
+                {
+                    proc.WaitForExit();
+                    return proc.ExitCode;
+                }
+                catch
+                {
+                    return -1;
+                }
+            });
+            if (IsDisposed)
+            {
+                try { proc.Dispose(); } catch { }
+                return;
+            }
+            if (easyTierProcess == proc)
+            {
+                easyTierProcess = null;
+                loginBindingPending = loginVerified = false;
+                try { proc.Dispose(); } catch { }
+                RefreshAddresses();
+                if (code != 0)
+                {
+                    string detail = String.IsNullOrEmpty(lastEasyTierError)
+                        ? ("内置 EasyTier 异常退出（退出码 " + code + "），请确认 wintun.dll 与参数正确。")
+                        : ("内置 EasyTier 退出：" + lastEasyTierError);
+                    ShowMeshError(detail);
+                }
+                else
+                {
+                    UpdateMeshStatus();
+                }
+                UpdateButtons();
+                UpdateQrCode();
+            }
+        }
+
+        private void StopEasyTier(bool updateUi)
+        {
+            var proc = easyTierProcess;
+            easyTierProcess = null;
+            loginBindingPending = loginVerified = false;
+            if (proc != null)
+            {
+                try
+                {
+                    if (!proc.HasExited)
+                    {
+                        proc.Kill();
+                        proc.WaitForExit(2000);
+                    }
+                }
+                catch
+                {
+                    // Ignore already-exited or inaccessible process errors.
+                }
+                finally
+                {
+                    try { proc.Dispose(); } catch { }
+                }
+            }
+            if (updateUi && !IsDisposed)
+            {
+                RefreshAddresses();
+                UpdateMeshStatus();
+                UpdateButtons();
+                UpdateQrCode();
+                note.Text = "已停止内置 EasyTier。";
+            }
+        }
+
+        private void UpdateMeshStatus()
+        {
+            if (easyTierProcess != null)
+            {
+                var et = FindActiveEasyTierChoice();
+                if (et != null)
+                {
+                    meshStatus.Text = "● 内置 EasyTier 运行中 · " + et.IP;
+                    meshStatus.ForeColor = Green;
+                }
+                else
+                {
+                    meshStatus.Text = "● 内置 EasyTier 正在连接并等待分配虚拟 IP…";
+                    meshStatus.ForeColor = Amber;
+                }
+                return;
+            }
+            var activeEasyTier = FindActiveEasyTierChoice();
+            if (activeEasyTier != null)
+            {
+                meshStatus.Text = "● 检测到外部 EasyTier 已运行（" + activeEasyTier.IP + "），可直接启动主机；若改用内置 EasyTier 请先关闭外部 GUI。";
+                meshStatus.ForeColor = Green;
+                return;
+            }
+            detectedEasyTierPath = FindEasyTierCore(customEasyTierPath);
+            detectedEasyTierGuiPath = FindEasyTierGui();
+            if (!String.IsNullOrEmpty(detectedEasyTierPath))
+            {
+                meshStatus.Text = "已找到 easytier-core.exe，填写网络名/密钥后点「启动内置 EasyTier」即可一键组网。";
+                meshStatus.ForeColor = Muted;
+            }
+            else if (!String.IsNullOrEmpty(detectedEasyTierGuiPath))
+            {
+                meshStatus.Text = "本机安装的是 EasyTier GUI（不含独立 easytier-core.exe）。请点「打开 EasyTier GUI」入网后点刷新，或点「选择程序」指定 easytier-core.exe。";
+                meshStatus.ForeColor = Amber;
+            }
+            else
+            {
+                meshStatus.Text = "未找到 easytier-core.exe：可点「选择程序」指定路径，或先启动外部 EasyTier GUI / Tailscale 后点「刷新」。";
+                meshStatus.ForeColor = Muted;
+            }
+        }
+    }
+}

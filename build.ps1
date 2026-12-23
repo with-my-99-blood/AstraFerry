@@ -56,7 +56,8 @@ if (-not (Test-Path -LiteralPath $csc -PathType Leaf)) {
     throw '.NET Framework 4.x C# compiler not found'
 }
 $launcher = Join-Path $output 'remote-input.exe'
-& $csc /nologo /codepage:65001 /target:winexe /optimize+ /warn:4 /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.ServiceProcess.dll "/out:$launcher" (Join-Path $root 'launcher\Program.cs')
+$launcherSources = @(Get-ChildItem -LiteralPath (Join-Path $root 'launcher') -Filter '*.cs' -File | Sort-Object Name | ForEach-Object { $_.FullName })
+& $csc /nologo /codepage:65001 /target:winexe /optimize+ /warn:4 /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.ServiceProcess.dll "/out:$launcher" @launcherSources
 if ($LASTEXITCODE -ne 0) { throw 'Windows launcher build failed' }
 
 $service = Join-Path $output 'remote-input-service.exe'
