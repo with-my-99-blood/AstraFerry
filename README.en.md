@@ -4,7 +4,7 @@
 
 [简体中文](README.md) · English · [License (MPL-2.0)](LICENSE) · [Security](SECURITY.md)
 
-Control an authorized Windows PC from a phone, tablet, or another computer. The project focuses on mobile game controls: hold WASD while swiping directly on the picture to look around, use a full keyboard or the phone's input method, and customize controls in full screen.
+Use AstraFerry to control an authorized Windows PC from a phone, tablet, or another computer. The project focuses on mobile game controls: hold WASD while swiping directly on the picture to look around, use a full keyboard or the phone's input method, and customize controls in full screen.
 
 The current application provides a **Windows host and launcher, a browser/PWA client, and an all-in-one Android APK with built-in EasyTier Mesh VPN**. Connect directly on a LAN, via Mesh VPN (EasyTier / Tailscale / ZeroTier), or via a self-hosted pairing service and TURN. Native iOS clients and a hosted public service are not provided yet.
 
@@ -59,6 +59,8 @@ flowchart LR
 Select **异地组网 · 自动选路** for isolated networks. Start the host and choose **添加手机**. Scan the single-use, two-minute invitation from the new Android app. The phone pins the PC public key and stores a device credential protected by Android Keystore. Use **已配对设备** on the PC to revoke a device. Browser and previous clients use **临时连接**. Network and encoder options are under **高级设置**. The native listener uses the next TCP port (default 8767). LAN and EasyTier endpoints are probed when both were included at enrollment. The controller can retry the other path after ICE or video failure.
 
 ## Quick start
+
+The AstraFerry launcher is `remote-input.exe`. For compatibility with existing installations, filenames keep the `remote-input` prefix and some installation paths contain `RemoteInput`. Keep these names so the launcher can locate its components.
 
 Build the project or obtain a complete Windows package. Keep these components together:
 

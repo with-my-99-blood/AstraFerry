@@ -4,7 +4,7 @@
 
 简体中文 · [English](README.en.md) · [License (MPL-2.0)](LICENSE) · [Security](SECURITY.md)
 
-用手机、平板或另一台电脑，控制一台已授权的 Windows PC。项目面向手机游戏操作：可以一边按住 WASD，一边直接滑动画面转动视角，也能使用完整键盘、系统输入法和自定义全屏按键布局。
+星渡让你用手机、平板或另一台电脑控制一台已授权的 Windows PC。项目面向手机游戏操作：可以一边按住 WASD，一边直接滑动画面转动视角，也能使用完整键盘、系统输入法和自定义全屏按键布局。
 
 当前提供 **Windows 主机和启动器 + 浏览器/PWA 客户端 + 安卓一体化客户端（内置 EasyTier 异地组网）**。同网可直接连接；不同网络可使用「异地组网」（EasyTier / Tailscale / ZeroTier）或自建配对服务与 TURN。原生 iOS 客户端与公网托管服务尚未提供。
 
@@ -62,6 +62,8 @@ flowchart LR
 要让实体屏停用，或从手机登录已锁定的电脑，请先看 [1.2 隐私屏与 Windows 登录](docs/mobile-1.2.md)。
 
 ## 快速开始
+
+星渡的 Windows 启动器是 `remote-input.exe`。为兼容已有安装，程序文件仍使用 `remote-input` 前缀，部分安装路径仍包含 `RemoteInput`。请保留这些名称，以便启动器找到各组件。
 
 先构建项目，或准备完整的 Windows 程序包。将以下组件放在同一目录：
 
