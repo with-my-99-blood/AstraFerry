@@ -62,6 +62,7 @@ android {
             signingConfig = if (hasReleaseSigning) signingConfigs.getByName("release") else null
         }
         debug {
+            applicationIdSuffix = ".preview"
             isMinifyEnabled = false
         }
     }

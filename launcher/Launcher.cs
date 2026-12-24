@@ -11,15 +11,16 @@ namespace RemoteInput
 {
     internal sealed partial class Launcher : Form
     {
-        private static readonly Color Background = Color.FromArgb(20, 22, 20);
-        private static readonly Color Panel = Color.FromArgb(29, 32, 28);
-        private static readonly Color Field = Color.FromArgb(39, 44, 37);
-        private static readonly Color Line = Color.FromArgb(55, 59, 52);
-        private static readonly Color Ink = Color.FromArgb(238, 237, 227);
-        private static readonly Color Muted = Color.FromArgb(169, 171, 161);
-        private static readonly Color Amber = Color.FromArgb(246, 185, 78);
-        private static readonly Color Green = Color.FromArgb(168, 214, 150);
-        private static readonly Color Red = Color.FromArgb(244, 154, 131);
+        private static readonly Color Background = Color.FromArgb(9, 14, 32);
+        private static readonly Color Panel = Color.FromArgb(18, 27, 50);
+        private static readonly Color Field = Color.FromArgb(32, 45, 77);
+        private static readonly Color Line = Color.FromArgb(48, 67, 102);
+        private static readonly Color Ink = Color.FromArgb(241, 245, 255);
+        private static readonly Color Muted = Color.FromArgb(176, 192, 222);
+        private static readonly Color Accent = Color.FromArgb(100, 227, 250);
+        private static readonly Color Amber = Color.FromArgb(255, 193, 112);
+        private static readonly Color Green = Color.FromArgb(104, 230, 181);
+        private static readonly Color Red = Color.FromArgb(255, 147, 143);
         private const string EnrollmentVariable = "REMOTE_INPUT_ENROLLMENT_KEY";
         private const string GameVariable = "REMOTE_INPUT_GAME";
         private const string FirewallRuleName = "Remote Input Host";
@@ -116,7 +117,7 @@ namespace RemoteInput
 
         private int BaseClientHeight()
         {
-            return SystemServiceConfigured() ? 414 : 383;
+            return SystemServiceConfigured() ? 528 : 498;
         }
 
         private string mobilePin;
@@ -144,15 +145,22 @@ namespace RemoteInput
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             var brand = StackPanel(Background, Padding.Empty);
-            var kicker = Caption("REMOTE INPUT   /   WINDOWS");
-            kicker.ForeColor = Amber;
+            var kicker = Caption("ASTRAFERRY   /   WINDOWS");
+            kicker.ForeColor = Accent;
             kicker.Font = new Font("Consolas", 9, FontStyle.Bold);
             AddRow(brand, kicker, 1);
             var title = Caption("星渡");
             title.ForeColor = Ink;
             title.Font = new Font(Font.FontFamily, 24, FontStyle.Bold);
             AddRow(brand, title, 0);
-            header.Controls.Add(brand, 0, 0);
+            var logo = new PictureBox {
+                Size = new Size(60, 60), SizeMode = PictureBoxSizeMode.Zoom,
+                Margin = new Padding(0, 4, 14, 0), AccessibleName = "AstraFerry"
+            };
+            using (var stream = typeof(Launcher).Assembly.GetManifestResourceStream("Stars.png"))
+            using (var source = Image.FromStream(stream)) logo.Image = new Bitmap(source, 120, 120);
+            logo.Disposed += delegate { logo.Image.Dispose(); };
+            header.Controls.Add(Row(logo, brand), 0, 0);
             var identity = StackPanel(Background, Padding.Empty);
             identity.Anchor = AnchorStyles.Right;
             state.Anchor = AnchorStyles.Right;
@@ -313,7 +321,8 @@ namespace RemoteInput
             var tools = WrappingRow(allowFirewall, openHotspot, meshGuide, elevate, systemSettings);
             AddRow(setup, tools, 5);
             var summary = StackPanel(Panel, new Padding(14,12,14,12));
-            AddRow(summary, modes, 10);
+            AddRow(summary, SectionTitle("连接方式"), 6);
+            AddRow(summary, modes, 14);
             AddRow(summary, quality, 10);
             AddRow(summary, Row(audio, privacy, speakerMute), 6);
             AddRow(summary, virtualScreen, 4);
@@ -348,7 +357,16 @@ namespace RemoteInput
             };
             addPhone.Click += delegate { AddDevice(); };
             manage.Click += delegate { ManageDevices(); };
-            AddRow(body, WrappingRow(start, stop, addPhone, manage, temporary, advanced), 12);
+            var actions = Grid(2, Background);
+            actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            actions.Controls.Add(Row(start, stop), 0, 0);
+            actions.Controls.Add(advanced, 1, 0);
+            AddRow(body, actions, 12);
+            var devices = StackPanel(Panel, new Padding(14, 10, 14, 10));
+            AddRow(devices, SectionTitle("手机与浏览器"), 5);
+            AddRow(devices, Row(addPhone, manage, temporary), 0);
+            AddRow(body, devices, 12);
 
             var pairing = StackPanel(Panel, new Padding(14, 12, 14, 12));
             AddRow(pairing, SectionTitle("临时连接  ·  浏览器或旧版 App"), 7);
@@ -358,7 +376,7 @@ namespace RemoteInput
             var pairingLeft = StackPanel(Panel, Padding.Empty);
             pairCode.ReadOnly = true;
             pairCode.Font = new Font("Consolas", 18, FontStyle.Bold);
-            pairCode.ForeColor = Amber;
+            pairCode.ForeColor = Accent;
             pairCode.AccessibleName = "配对码";
             AddRow(pairingLeft, FieldRow(pairCode, copyCode), 7);
             pageUrl.ReadOnly = true;
@@ -532,11 +550,11 @@ namespace RemoteInput
                     UpdateMeshStatus();
                 UpdateLanTip();
             }
-            lanMode.BackColor = lan ? Amber : Field;
+            lanMode.BackColor = lan ? Accent : Field;
             lanMode.ForeColor = lan ? Background : Ink;
-            meshMode.BackColor = mesh ? Amber : Field;
+            meshMode.BackColor = mesh ? Accent : Field;
             meshMode.ForeColor = mesh ? Background : Ink;
-            remoteMode.BackColor = remote ? Amber : Field;
+            remoteMode.BackColor = remote ? Accent : Field;
             remoteMode.ForeColor = remote ? Background : Ink;
             UpdateButtons();
             UpdateQrCode();

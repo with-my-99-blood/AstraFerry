@@ -13,7 +13,8 @@ namespace RemoteInput
         private static Label SectionTitle(string text)
         {
             var label = Caption(text);
-            label.ForeColor = Amber;
+            label.ForeColor = Accent;
+            label.Font = new Font("Microsoft YaHei UI", 10, FontStyle.Bold);
             return label;
         }
 
@@ -52,14 +53,14 @@ namespace RemoteInput
             {
                 Text = text,
                 AutoSize = true,
-                MinimumSize = new Size(68, 30),
+                MinimumSize = new Size(88, 36),
                 Padding = new Padding(9, 2, 9, 2),
                 FlatStyle = FlatStyle.Flat,
-                BackColor = primary ? Amber : Field,
+                BackColor = primary ? Accent : Field,
                 ForeColor = primary ? Background : Ink,
                 UseVisualStyleBackColor = false,
             };
-            button.FlatAppearance.BorderColor = primary ? Amber : Line;
+            button.FlatAppearance.BorderColor = primary ? Accent : Line;
             return button;
         }
 
@@ -76,7 +77,7 @@ namespace RemoteInput
                 UseVisualStyleBackColor = false,
             };
             button.FlatAppearance.BorderColor = Line;
-            button.FlatAppearance.CheckedBackColor = Amber;
+            button.FlatAppearance.CheckedBackColor = Accent;
             return button;
         }
 

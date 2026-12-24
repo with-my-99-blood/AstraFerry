@@ -17,7 +17,7 @@ try {
         "/resource:$(Join-Path $PSScriptRoot $name),$name"
     }
     $resources += "/resource:$manifest,service.sha256"
-    & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /warn:4 "/out:$Output" @resources (Join-Path $PSScriptRoot 'Setup.cs')
+    & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /warn:4 "/win32icon:$PSScriptRoot\..\brand\twin-stars.ico" "/out:$Output" @resources (Join-Path $PSScriptRoot 'Setup.cs')
     if ($LASTEXITCODE -ne 0){throw 'Setup compile failed'}
 
 } finally {

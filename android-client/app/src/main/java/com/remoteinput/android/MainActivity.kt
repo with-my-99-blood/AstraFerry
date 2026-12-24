@@ -93,10 +93,23 @@ class MainActivity : AppCompatActivity() {
 
         configRepo = ConfigRepository(this)
         bindViews()
+        val manual = findViewById<View>(R.id.manualConfig)
+        val toggle = findViewById<MaterialButton>(R.id.toggleConfig)
+        fun showManual(open: Boolean) {
+            manual.visibility = if (open) View.VISIBLE else View.GONE
+            toggle.text = if (open) "收起手动配置  ▴" else "手动配置网络与主机  ▾"
+        }
+        showManual(savedInstanceState?.getBoolean("manualOpen") == true)
+        toggle.setOnClickListener { showManual(manual.visibility != View.VISIBLE) }
         loadSavedConfig()
         setupClickListeners()
         observeVpnState()
         handleIncomingIntent(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("manualOpen", findViewById<View>(R.id.manualConfig).visibility == View.VISIBLE)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -323,7 +336,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         if (rawCfg.networkName.isEmpty() || rawCfg.networkSecret.isEmpty()) {
-            Toast.makeText(this, "请填写 EasyTier 网络名和网络密钥（或点「粘贴一键配置」）", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "请填写 EasyTier 网络名和网络密钥（或点「粘贴配置」）", Toast.LENGTH_LONG).show()
             return
         }
         val peers = EasyTierTomlBuilder.parsePeers(rawCfg.peer)
