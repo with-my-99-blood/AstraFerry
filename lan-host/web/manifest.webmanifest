@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "远程互联",
-  "short_name": "远程互联",
+  "name": "AstraFerry 星渡",
+  "short_name": "星渡",
   "description": "在手机上查看和控制已授权的 Windows 电脑",
   "lang": "zh-CN",
   "start_url": "/",

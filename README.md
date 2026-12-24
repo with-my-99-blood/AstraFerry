@@ -1,4 +1,6 @@
-# 远程互联
+![AstraFerry 星渡](brand/banner.png)
+
+# 星渡 AstraFerry
 
 简体中文 · [English](README.en.md) · [License (MPL-2.0)](LICENSE) · [Security](SECURITY.md)
 

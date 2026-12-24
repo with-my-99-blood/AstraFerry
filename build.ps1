@@ -57,7 +57,7 @@ if (-not (Test-Path -LiteralPath $csc -PathType Leaf)) {
 }
 $launcher = Join-Path $output 'remote-input.exe'
 $launcherSources = @(Get-ChildItem -LiteralPath (Join-Path $root 'launcher') -Filter '*.cs' -File | Sort-Object Name | ForEach-Object { $_.FullName })
-& $csc /nologo /codepage:65001 /target:winexe /optimize+ /warn:4 /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.ServiceProcess.dll "/out:$launcher" @launcherSources
+& $csc /nologo /codepage:65001 /target:winexe /optimize+ /warn:4 /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.ServiceProcess.dll "/win32icon:$root\brand\twin-stars.ico" "/out:$launcher" @launcherSources
 if ($LASTEXITCODE -ne 0) { throw 'Windows launcher build failed' }
 
 $service = Join-Path $output 'remote-input-service.exe'

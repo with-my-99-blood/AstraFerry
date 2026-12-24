@@ -31,7 +31,7 @@ namespace RemoteInput
                 if (!String.IsNullOrEmpty(meshUri))
                 {
                     payload = meshUri;
-                    caption = "用手机「远程互联」App 点「扫码导入」扫右侧二维码即可一键配置（点击放大）。";
+                    caption = "用手机「星渡」App 点「扫码导入」扫右侧二维码即可一键配置（点击放大）。";
                     if (!String.IsNullOrEmpty(hostNote))
                         caption = hostNote + "（点击二维码可放大）";
                 }
@@ -57,7 +57,7 @@ namespace RemoteInput
                 if (url.Length > 0)
                 {
                     payload = url;
-                    caption = "手机浏览器或「远程互联」App 扫右侧二维码即可打开控制页（点击二维码可放大）。";
+                    caption = "手机浏览器或「星渡」App 扫右侧二维码即可打开控制页（点击二维码可放大）。";
                 }
             }
 
@@ -157,7 +157,7 @@ namespace RemoteInput
             using (large)
             using (var dialog = new Form
             {
-                Text = "扫码连接 · 远程互联",
+                Text = "扫码连接 · 星渡",
                 StartPosition = FormStartPosition.CenterParent,
                 FormBorderStyle = FormBorderStyle.FixedDialog,
                 MaximizeBox = false,
@@ -179,8 +179,8 @@ namespace RemoteInput
                 var tip = new Label
                 {
                     Text = pending != null ? "用安卓 App 扫码并连接，授权长期控制。两分钟内有效，请勿分享。" : meshMode.Checked
-                        ? "请用手机「远程互联」App 点「扫码导入」扫描此二维码。"
-                        : "请用手机浏览器或「远程互联」App 扫描此二维码。",
+                        ? "请用手机「星渡」App 点「扫码导入」扫描此二维码。"
+                        : "请用手机浏览器或「星渡」App 扫描此二维码。",
                     ForeColor = Muted,
                     Location = new Point(20, 386),
                     Size = new Size(360, 48),

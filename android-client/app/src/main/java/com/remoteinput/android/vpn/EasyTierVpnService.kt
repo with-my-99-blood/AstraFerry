@@ -110,7 +110,7 @@ class EasyTierVpnService : VpnService() {
                     safeStartForeground(buildNotification("已组网 (${cur.virtualIpv4 ?: cur.networkName})"))
                     return START_STICKY
                 }
-                safeStartForeground(buildNotification("远程互联组网服务"))
+                safeStartForeground(buildNotification("星渡组网服务"))
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -391,7 +391,7 @@ class EasyTierVpnService : VpnService() {
         signature: String,
     ) {
         val builder = Builder()
-            .setSession("远程互联 EasyTier")
+            .setSession("星渡 EasyTier")
             .setBlocking(false)
             .setMtu(DEFAULT_MTU)
             .addAddress(localIp, prefixLength)

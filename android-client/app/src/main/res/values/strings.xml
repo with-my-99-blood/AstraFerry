@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">远程互联</string>
+    <string name="app_name">星渡</string>
     <string name="app_subtitle">EasyTier 异地组网 + 低延迟远程控屏</string>
     <string name="vpn_channel_name">EasyTier 异地组网</string>
     <string name="vpn_channel_desc">保持内置 EasyTier 虚拟局域网通道运行</string>

@@ -125,7 +125,8 @@ namespace RemoteInput
 
         internal Launcher(string[] args)
         {
-            Text = "远程互联 · Windows 主机";
+            Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            Text = "星渡 AstraFerry · Windows 主机";
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(694, BaseClientHeight());
             MinimumSize = new Size(642, 390);
@@ -147,7 +148,7 @@ namespace RemoteInput
             kicker.ForeColor = Amber;
             kicker.Font = new Font("Consolas", 9, FontStyle.Bold);
             AddRow(brand, kicker, 1);
-            var title = Caption("远程互联");
+            var title = Caption("星渡");
             title.ForeColor = Ink;
             title.Font = new Font(Font.FontFamily, 24, FontStyle.Bold);
             AddRow(brand, title, 0);

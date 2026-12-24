@@ -290,7 +290,7 @@ class RemoteWebActivity : AppCompatActivity() {
         } else {
             showErrorOverlay(
                 title = "无法打开电脑控屏页面",
-                message = "目标地址: $targetUrl\n原因: $errorDesc\n\n请确认电脑端「远程互联」已点击启动，且组网 IP 一致。",
+                message = "目标地址: $targetUrl\n原因: $errorDesc\n\n请确认电脑端「星渡」已点击启动，且组网 IP 一致。",
             )
         }
     }

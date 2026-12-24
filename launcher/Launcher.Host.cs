@@ -254,7 +254,7 @@ namespace RemoteInput
             {
                 if (HasHostInThisSession())
                 {
-                    note.Text = "请先停止这台电脑上正在运行的远程互联主机，再以管理员身份重开。";
+                    note.Text = "请先停止这台电脑上正在运行的星渡主机，再以管理员身份重开。";
                     return;
                 }
             }

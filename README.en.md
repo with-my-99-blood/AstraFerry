@@ -1,4 +1,6 @@
-# Remote Input
+![AstraFerry 星渡](brand/banner.png)
+
+# AstraFerry
 
 [简体中文](README.md) · English · [License (MPL-2.0)](LICENSE) · [Security](SECURITY.md)
 
