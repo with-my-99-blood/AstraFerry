@@ -73,7 +73,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="首次连接，在电脑端点「添加手机」，然后扫码。"
+            android:text="先在电脑上启动主机。看到「等待连接」后，点「添加手机」并扫码。"
             android:textSize="14sp"
             android:textColor="@color/text_secondary"
             android:layout_marginBottom="12dp" />

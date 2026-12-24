@@ -21,8 +21,18 @@ try {
         throw 'Another install process is still running.'
     }
     if (-not [Environment]::Is64BitProcess -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { throw 'Requires Windows x64' }
-    if (Get-PnpDevice -Class Display -PresentOnly | Where-Object { $_.FriendlyName -like '*Virtual Display*' }) {
-        Write-InstallStatus 'Existing virtual display found. No change.'
+    function Get-StarDisplay {
+        Get-CimInstance Win32_PnPEntity -Filter "PNPClass='Display' AND Present=TRUE" -OperationTimeoutSec 8 |
+            Where-Object { $_.HardwareID -contains 'Root\MttVDD' }
+    }
+    $existing = @(Get-StarDisplay)
+    if ($existing.Count -gt 0) {
+        if ($existing.Count -gt 1) { Write-InstallStatus 'Multiple MttVDD adapters found.'; exit 12 }
+        $code = $existing[0].ConfigManagerErrorCode
+        Write-InstallStatus "Existing MttVDD device status: $code"
+        if ($code -eq 14) { exit 3010 }
+        if ($code -eq 22) { exit 22 }
+        if ($code -ne 0) { exit 13 }
         exit 0
     }
     $copy = Join-Path $root 'driver.zip'
@@ -32,7 +42,7 @@ try {
     foreach ($file in 'MttVDD.cat','MttVDD.dll') {
         $sig = Get-AuthenticodeSignature -LiteralPath (Join-Path $root $file)
         if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notlike 'CN=SignPath Foundation,*') {
-            throw "Invalid publisher or signature on $file"
+            throw "Invalid publisher or signature on $file (status: $($sig.Status))"
         }
     }
     $inf = Join-Path $root 'MttVDD.inf'
@@ -80,11 +90,14 @@ public static class DisplaySetup {
     $reboot = [DisplaySetup]::Install($inf)
     Write-InstallStatus "Driver installed. Restart requested by Windows: $reboot"
     if ($reboot) { exit 3010 }
-    Start-Sleep -Seconds 3
-    $driver = Get-CimInstance Win32_PnPSignedDriver -Filter "DeviceClass='DISPLAY'" |
-        Where-Object { $_.DeviceName -eq 'Virtual Display Driver' -and $_.DriverVersion -eq '26.12.3.103' }
+    # On first installation PnP can finish before the CIM inventory catches up.
+    for ($attempt = 0; $attempt -lt 10; $attempt++) {
+        Start-Sleep -Seconds 2
+        $driver = Get-StarDisplay | Where-Object { $_.ConfigManagerErrorCode -eq 0 }
+        if ($driver) { break }
+    }
     if (-not $driver) {throw 'Driver registration completed. Verify device status before use.'}
-    Write-InstallStatus "Verified $($driver.DeviceID) $($driver.DriverVersion) $($driver.InfName)"
+    Write-InstallStatus "Verified active MttVDD device $($driver.DeviceID)"
     exit 0
 } catch {
     Write-InstallStatus $_.Exception.Message

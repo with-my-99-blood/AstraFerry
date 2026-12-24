@@ -2,6 +2,7 @@
 param(
     [string]$OutputDirectory = (Join-Path $PSScriptRoot 'dist'),
     [string]$EasyTierDirectory = (Join-Path $env:ProgramFiles 'EasyTier'),
+    [switch]$LocalEasyTier,
     [switch]$SkipRendezvous,
     [switch]$Clean
 )
@@ -20,10 +21,27 @@ if ($Clean) {
 if (Test-Path -LiteralPath (Join-Path $EasyTierDirectory 'easytier-core.exe')) {
     $meshOutput = Join-Path $output 'easytier'
     New-Item -ItemType Directory -Path $meshOutput -Force | Out-Null
-    foreach ($file in 'easytier-core.exe','wintun.dll') {
+    $files = @('easytier-core.exe','wintun.dll')
+    $packet = Join-Path $EasyTierDirectory 'Packet.dll'
+    $coreHash = (Get-FileHash -LiteralPath (Join-Path $EasyTierDirectory 'easytier-core.exe')).Hash
+    if ($LocalEasyTier) {
+        if ($coreHash -ne 'DA7EB2D24B5416F3D3407636949E964A0750E3F9DC53A828CB6799A57EAD445D' -or
+            (Get-FileHash -LiteralPath $packet).Hash -ne 'C7C03A87EAC7243CCBE331554624B18803010B740E311FC8CFDDB573096EACAC' -or
+            (Get-AuthenticodeSignature -LiteralPath $packet).Status -ne 'Valid') {
+            throw 'Local EasyTier 2.6.4 or signed Packet.dll mismatch.'
+        }
+        $files += 'Packet.dll'
+        Write-Warning 'Local testing only. Do not redistribute Packet.dll without permission.'
+    } elseif (Test-Path -LiteralPath (Join-Path $meshOutput 'Packet.dll')) {
+        throw 'Local Packet.dll found. Use a separate clean output folder for distribution.'
+    } elseif ($coreHash -eq 'DA7EB2D24B5416F3D3407636949E964A0750E3F9DC53A828CB6799A57EAD445D') {
+        Write-Warning 'EasyTier 2.6.4 requires Packet.dll. Install the complete official EasyTier package on the destination PC.'
+    }
+    foreach ($file in $files) {
         Copy-Item -LiteralPath (Join-Path $EasyTierDirectory $file) -Destination $meshOutput -Force
     }
 } else {
+    if ($LocalEasyTier) { throw 'Local EasyTier installation missing.' }
     Write-Warning 'EasyTier not bundled. Supply -EasyTierDirectory to include the Windows core and Wintun.'
 }
 

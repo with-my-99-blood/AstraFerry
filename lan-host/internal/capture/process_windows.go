@@ -23,6 +23,11 @@ func hideConsole(cmd *exec.Cmd) {
 }
 
 func startCaptureProcess(ctx context.Context, path string, args []string, desktop string) (io.ReadCloser, func() error, error) {
+	// Re-read after each privacy transition and encoder restart, before either launch path.
+	args, err := primaryCaptureArgs(args, primaryPixels)
+	if err != nil {
+		return nil, nil, err
+	}
 	if desktop == "" || strings.EqualFold(desktop, `WinSta0\Default`) {
 		return startDefaultCaptureProcess(ctx, path, args)
 	}

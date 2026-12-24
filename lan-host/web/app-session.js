@@ -290,7 +290,7 @@ $("privacy-toggle").addEventListener("click", () => {
   if (!s?.hostInfo?.privacy || s.privacyPending || (!s.privacyOn && !active())) return;
   if (!s.privacyOn && s.confirming !== "privacy") {
     s.confirming = "privacy";
-    featureStatus(s.hostInfo.virtualScreen ? "保留桌面分辨率并停用实体屏。锁屏时可在手机点「恢复实体屏」，断线后自动尝试恢复。" :
+    featureStatus(s.hostInfo.virtualScreen ? "停用实体屏，虚拟屏优先使用原分辨率，不支持时自动适配。锁屏时可在手机点「恢复实体屏」，断线后自动尝试恢复。" :
       "遮罩可能露出鼠标和系统界面。电脑按 Esc 可退出。");
     updateSessionTools();
     return;
@@ -399,7 +399,16 @@ async function connect(token, attempt = 0) {
       s.offerStatus = probe.status;
       if (session !== s) return;
       if (probe.status === 401) throw new Error("配对邀请已失效，请在电脑上重新添加手机。");
-      if (!probe.ok) throw new Error("无法验证这台电脑。请检查组网状态、地址和主机是否启动。");
+      if (!probe.ok) {
+        const reasons = {
+          403: "电脑拒绝了当前网络的访问，请确认手机和电脑已加入同一局域网或组网。",
+          495: "电脑身份或安全连接验证失败，请确认电脑正确，再用「添加手机」重新扫码。",
+          504: "手机连接电脑超时。请检查两端组网状态和 Windows 防火墙，手机服务使用主机端口加 1。",
+          521: "无法连到手机配对服务，请确认电脑显示「等待连接」，并检查主机端口加 1 是否可达。",
+          507: "手机未能保存授权。请解锁手机并在电脑端重新添加手机。",
+        };
+        throw new Error(reasons[probe.status] || "手机与电脑通信失败，请检查网络，配对时保持二维码窗口打开。");
+      }
       const verified = await probe.json();
       if (session !== s) return;
       hostInfo = verified;
@@ -452,7 +461,7 @@ async function connect(token, attempt = 0) {
     await pc.setRemoteDescription(await response.json());
     for (const receiver of pc.getReceivers()) preferLowLatency(receiver);
   } catch (error) {
-    loseConnection(s, error.message || "连接失败。", ![401, 403, 503].includes(s.offerStatus));
+    loseConnection(s, error.message || "连接失败。", ![401, 403, 495, 503, 507].includes(s.offerStatus));
   }
 }
 
@@ -642,7 +651,7 @@ function listenForPeer(s) {
       s.privacyOn = response.state === "on";
       featureStatus(s.privacyOn ? "电脑隐私屏已开启。在电脑按 Esc 也可退出。" :
         response.state === "unavailable" ? (s.hostInfo.virtualScreen ?
-          "虚拟屏未能保持桌面分辨率或恢复显示，请检查电脑显示设置。" : "此电脑暂无法开启隐私屏。") : "电脑隐私屏已关闭。");
+          "虚拟屏未能切换到兼容模式或恢复显示，请检查电脑显示设置。" : "此电脑暂无法开启隐私屏。") : "电脑隐私屏已关闭。");
       updateSessionTools();
       return;
     }

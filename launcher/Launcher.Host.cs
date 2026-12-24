@@ -322,7 +322,7 @@ namespace RemoteInput
             {
                 Text = serviceInstalled ? "显示与登录 · " + ServiceStatusText() : "显示与登录",
                 Font = Font,
-                ClientSize = new Size(496, 296),
+                ClientSize = new Size(496, 492),
                 FormBorderStyle = FormBorderStyle.FixedDialog,
                 MaximizeBox = false,
                 MinimizeBox = false,
@@ -335,15 +335,71 @@ namespace RemoteInput
                     Top = 16,
                     Width = 460,
                     Height = 160,
-                    Text = "锁屏输 PIN 与 UAC（系统服务）：\r\n启用 LocalSystem 系统服务后，可在原手机 App 内直接看锁屏画面、输入 Windows Hello PIN 解锁并点击 UAC，随时可一键卸载。\r\n\r\n" +
+                    Text = "锁屏与 UAC：安装 LocalSystem 服务后，可在手机输入 PIN 并确认 UAC。可随时卸载。\r\n\r\n" +
                            "虚拟屏：用于停用实体显示输出。安装驱动可能使画面短暂闪烁。\r\n\r\n" +
-                           "专用登录：只向内置 EasyTier 网段开放 TCP 3389，需使用 Windows 账户登录。撤销手机配对不会撤销系统账户。"
+                           "专用登录：仅向内置组网开放 TCP 3389。撤销配对不会撤销 Windows 账户。"
                 };
                 var serviceBtn = new Button { Text = serviceText, Left = 18, Top = 184, Width = 460, Height = 42 };
                 var display = new Button { Text = "安装虚拟屏", Left = 18, Top = 236, Width = 176, Height = 42 };
                 var login = new Button { Text = loginText, Left = 206, Top = 236, Width = 272, Height = 42 };
                 serviceBtn.Click += delegate { operation = serviceInstalled ? "undo-service" : "service"; dialog.DialogResult = DialogResult.OK; dialog.Close(); };
-                display.Click += delegate { operation = "display"; dialog.DialogResult = DialogResult.OK; dialog.Close(); };
+                var status = new Label { Left = 18, Top = 294, Width = 460, Height = 96,
+                    Text = "安装后将自动检查驱动及显示配置。已安装时可直接点「重新检测」。" };
+                var progress = new ProgressBar { Left = 18, Top = 392, Width = 460, Height = 6,
+                    Style = ProgressBarStyle.Marquee, Visible = false };
+                var check = new Button { Text = "重新检测", Left = 18, Top = 416, Width = 132, Height = 42 };
+                var settings = new Button { Text = "显示设置", Left = 160, Top = 416, Width = 132, Height = 42 };
+                var logs = new Button { Text = "查看安装日志", Left = 302, Top = 416, Width = 176, Height = 42 };
+                dialog.Controls.AddRange(new Control[] { status, progress, check, settings, logs });
+                bool busy = false;
+                dialog.FormClosing += delegate(object sender, FormClosingEventArgs e) {
+                    if (busy && e.CloseReason == CloseReason.UserClosing) e.Cancel = true;
+                };
+                settings.Click += delegate {
+                    try { Process.Start(new ProcessStartInfo("ms-settings:display") { UseShellExecute = true }); }
+                    catch (Exception ex) { status.Text = ex.Message; }
+                };
+                logs.Click += delegate {
+                    string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "RemoteInput");
+                    string file = Path.Combine(dir, @"Display-26.12.3\install.log");
+                    string setupLog = Path.Combine(dir, @"Setup\install.log");
+                    if (!File.Exists(file)) file = setupLog;
+                    if (!File.Exists(file)) { status.Text = "尚未生成安装日志。请检查管理员授权及安装程序是否完整。"; return; }
+                    try { Process.Start(Path.Combine(Environment.SystemDirectory, "notepad.exe"), "\"" + file + "\""); }
+                    catch (Exception ex) { status.Text = ex.Message; }
+                };
+                Func<bool, Task> inspect = async install => {
+                    if (busy) return;
+                    busy = true;
+                    progress.Visible = true;
+                    foreach (Control c in dialog.Controls) if (c is Button) c.Enabled = false;
+                    try {
+                        if (install) {
+                            status.Text = "正在检查或安装虚拟屏驱动，请确认管理员授权。屏幕可能短暂闪烁。";
+                            int rc = await Task.Run(() => RunSystemSetup("display"));
+                            if (dialog.IsDisposed) return;
+                            if (rc != 0) { status.Text = DisplayInstallMessage(rc); return; }
+                        }
+                        status.Text = "正在验证显示配置，不会切换屏幕…";
+                        string reason = "";
+                        bool ready = await Task.Run(() => ValidateVirtualScreen(out reason));
+                        if (dialog.IsDisposed) return;
+                        status.Text = ready ? "虚拟屏已就绪。主屏 → 隐私屏：" + reason + "。关闭隐私屏后将尝试恢复原配置。" :
+                            (install ? "驱动已检测到。 " : "") + reason;
+                    } catch (System.ComponentModel.Win32Exception ex) {
+                        if (!dialog.IsDisposed) status.Text = ex.NativeErrorCode == 1223 ? "已取消管理员授权，未执行安装。" : ex.Message;
+                    } catch (Exception ex) { if (!dialog.IsDisposed) status.Text = ex.Message; }
+                    finally {
+                        busy = false;
+                        if (!dialog.IsDisposed) {
+                            progress.Visible = false;
+                            foreach (Control c in dialog.Controls) if (c is Button) c.Enabled = true;
+                            note.Text = status.Text;
+                        }
+                    }
+                };
+                display.Click += async delegate { await inspect(true); };
+                check.Click += async delegate { await inspect(false); };
                 login.Click += delegate { operation = configured ? "undo-login" : "login"; dialog.DialogResult = DialogResult.OK; dialog.Close(); };
                 dialog.Controls.AddRange(new Control[] { text, serviceBtn, display, login });
                 if (dialog.ShowDialog(this) != DialogResult.OK || operation == null) return;
@@ -383,25 +439,55 @@ namespace RemoteInput
             }
         }
 
-        private bool ValidateVirtualScreen()
+        internal static string DisplayInstallMessage(int code)
         {
+            switch (code) {
+                case 3010: return "Windows 要求重启。重启电脑后再检测虚拟屏。";
+                case 22: return "虚拟显示驱动已禁用。请在设备管理器的显示适配器中启用 Virtual Display Driver。";
+                case 13: return "驱动设备异常，请检查设备管理器及安装日志。";
+                case 12: return "检测到多个虚拟显示适配器，请在设备管理器中核对。";
+                case -2: return "缺少 remote-input-setup.exe，请完整解压 Windows 安装包。";
+                case -1: return "安装等待超时，后台可能仍在运行。请先查看安装日志，避免重复安装。";
+                case 5: return "安装权限不足。请确认管理员授权并检查安装日志。";
+                default: return "虚拟屏安装未完成（退出码 " + code + "），请点「查看安装日志」。";
+            }
+        }
+
+        private bool ValidateVirtualScreen(out string reason)
+        {
+            reason = "虚拟屏未就绪。请在高级设置中安装虚拟屏，并在 Windows 显示设置中选择扩展显示。";
             try {
                 var check = new ProcessStartInfo(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"remote-input-privacy.exe"),"--check-virtual") {
-                    CreateNoWindow = true, UseShellExecute = false
+                    CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true
                 };
                 using (var proc = Process.Start(check))
                 {
                     if (proc != null && proc.WaitForExit(5000))
                     {
-                        if(proc.ExitCode==0) return true;
-                        if(proc.ExitCode==5) {
-                            ShowError("Windows 拒绝切换显示器。请在电脑的高级设置中以管理员身份重开后再启动。");
+                        if(proc.ExitCode==0) {
+                            reason = proc.StandardOutput.ReadToEnd().Trim();
+                            return true;
+                        }
+                        if (proc.ExitCode == 15) {
+                            reason = "虚拟屏没有可用的兼容分辨率，请检查显示驱动及扩展模式。";
                             return false;
                         }
-                    }
+                        if (proc.ExitCode == 11) {
+                            reason = "未检测到可用的扩展虚拟屏。请在显示设置中将桌面扩展到虚拟屏后重新检测。";
+                            return false;
+                        }
+                        if (proc.ExitCode == 12) {
+                            reason = "存在多个活动虚拟屏，请仅保留一个虚拟屏并重新检测。";
+                            return false;
+                        }
+                        if(proc.ExitCode==5) {
+                            reason = "Windows 拒绝切换显示器。请在高级设置中以管理员身份重开。";
+                            return false;
+                        }
+                        reason = "当前显示配置未通过验证（" + proc.ExitCode + "）。请检查主屏分辨率与虚拟屏支持的模式。";
+                    } else reason = "虚拟屏检测超时，请稍后重新检测。";
                 }
-            } catch (Exception) { }
-            ShowError("虚拟屏未就绪或无法保持主屏分辨率。请检查显示设置和驱动。已取消切换。");
+            } catch (Exception ex) { reason = "无法运行虚拟屏检测组件：" + ex.Message; }
             return false;
         }
 
@@ -417,7 +503,15 @@ namespace RemoteInput
                 ShowError("请把主机程序和输入组件与启动器放在同一个文件夹。");
                 return;
             }
-            if (privacy.Checked && virtualScreen.Checked && !demo.Checked && !ValidateVirtualScreen()) return;
+            string reason;
+            if (privacy.Checked && virtualScreen.Checked && !demo.Checked && !ValidateVirtualScreen(out reason))
+            {
+                if (MessageBox.Show(this, reason + "\r\n\r\n要关闭本次隐私屏并继续启动吗？电脑屏幕会保持可见。",
+                    "星渡 · 无法停用实体屏", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+                    MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+                privacy.Checked = false;
+                virtualScreen.Checked = false;
+            }
 
             bool useSystemService = UseSystemServiceMode();
             var video = CurrentVideoSettings();
@@ -763,6 +857,10 @@ namespace RemoteInput
             }
             if (mobilePin != null)
             {
+                if (!firewallReady && !UseSystemServiceMode()) {
+                    note.Text = "首次连接点「添加手机」。若超时，请检查高级设置中的防火墙规则。手机服务端口 " + (runningPort + 1) + "。";
+                    return;
+                }
                 if (loginVerified && meshMode.Checked) {
                     note.Text = "专用组网已就绪 · 安卓可选择「连接并控屏」或「Windows 登录与管理」。首次使用点「添加手机」。";
                     return;

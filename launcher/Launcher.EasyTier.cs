@@ -98,6 +98,22 @@ namespace RemoteInput
             }
         }
 
+        // Only the verified 2.6.4 build requires this particular companion.
+        // Other builds can omit the optional packet capture feature.
+        private static bool MissingPacketLibrary(string core)
+        {
+            string dir = Path.GetDirectoryName(core);
+            if (File.Exists(Path.Combine(dir, "Packet.dll")) ||
+                File.Exists(Path.Combine(Environment.SystemDirectory, "Packet.dll"))) return false;
+            try {
+                using (var file = File.OpenRead(core))
+                using (var sha = SHA256.Create())
+                    return BitConverter.ToString(sha.ComputeHash(file)).Replace("-", "") ==
+                        "DA7EB2D24B5416F3D3407636949E964A0750E3F9DC53A828CB6799A57EAD445D";
+            } catch (IOException) { return false; }
+              catch (UnauthorizedAccessException) { return false; }
+        }
+
         private static string FindEasyTierCore(string customPath)
         {
             var candidates = new List<string>();
@@ -429,6 +445,20 @@ namespace RemoteInput
                 ShowMeshError("未找到独立 easytier-core.exe：请点「选择程序」指定，或直接使用 EasyTier GUI 入网后点「刷新」。");
                 return;
             }
+            if (MissingPacketLibrary(detectedEasyTierPath))
+            {
+                string installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                    "EasyTier", "easytier-core.exe");
+                if (String.IsNullOrEmpty(customEasyTierPath) && File.Exists(installed) &&
+                    File.Exists(Path.Combine(Path.GetDirectoryName(installed), "Packet.dll")) &&
+                    File.Exists(Path.Combine(Path.GetDirectoryName(installed), "wintun.dll")))
+                    detectedEasyTierPath = installed;
+                else
+                {
+                    ShowMeshError("EasyTier 缺少 Packet.dll。请安装官方完整包，再点「选择程序」选中安装目录内的 easytier-core.exe。局域网模式无需此组件。");
+                    return;
+                }
+            }
             string name = meshName.Text.Trim();
             string secret = meshSecret.Text.Trim();
             if (name.Length == 0 || secret.Length == 0)
@@ -607,7 +637,9 @@ namespace RemoteInput
                 RefreshAddresses();
                 if (code != 0)
                 {
-                    string detail = String.IsNullOrEmpty(lastEasyTierError)
+                    string detail = code == unchecked((int)0xC0000135)
+                        ? "Windows 无法加载 EasyTier 的依赖 DLL（0xC0000135）。请检查 Packet.dll 和安全软件记录，或选择完整安装目录。"
+                        : String.IsNullOrEmpty(lastEasyTierError)
                         ? ("内置 EasyTier 异常退出（退出码 " + code + "），请确认 wintun.dll 与参数正确。")
                         : ("内置 EasyTier 退出：" + lastEasyTierError);
                     ShowMeshError(detail);

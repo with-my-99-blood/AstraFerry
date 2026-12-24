@@ -39,6 +39,15 @@ internal static class DisplayModes
         Set(modes, 132, 31);
         var wanted = VirtualOutput.PrimarySize(paths, 2, modes, 3);
         Require(wanted == new Size(2560,1600), "primary pixels");
+        var available = new[] { new Size(800,600), new Size(1920,1080), new Size(2560,1440),
+            new Size(2560,1440), Size.Empty, wanted, new Size(3840,2160) };
+        var ordered = new System.Collections.Generic.List<Size>(VirtualOutput.Candidates(wanted, available));
+        Require(ordered.Count == 5 && ordered[0] == wanted && ordered[1] == new Size(2560,1440), "nearest virtual mode");
+        var alternate = new byte[72];
+        Buffer.BlockCopy(paths, 72, alternate, 0, 72);
+        var selected = VirtualOutput.BuildModes(alternate, modes, 3, ordered[1], false);
+        Require(VirtualOutput.PrimarySize(alternate, 1, selected, 1) == ordered[1], "fallback size");
+        Require(VirtualOutput.PrimarySize(paths, 2, modes, 3) == wanted, "primary unchanged");
         foreach (bool keepSignal in new[]{false, true})
         {
             var path = new byte[72];

@@ -32,7 +32,6 @@ const MOUSEEVENTF_XDOWN: u32 = 0x0080;
 const MOUSEEVENTF_XUP: u32 = 0x0100;
 const MOUSEEVENTF_WHEEL: u32 = 0x0800;
 const MOUSEEVENTF_HWHEEL: u32 = 0x1000;
-const MOUSEEVENTF_VIRTUALDESK: u32 = 0x4000;
 const MOUSEEVENTF_ABSOLUTE: u32 = 0x8000;
 const XBUTTON1: u32 = 1;
 const XBUTTON2: u32 = 2;
@@ -532,7 +531,8 @@ fn relative_event(dx: i32, dy: i32) -> Option<Input> {
 
 fn absolute_event(x: u16, y: u16) -> Input {
     mouse_event(
-        MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
+        // Absolute coordinates follow the same primary display as gdigrab.
+        MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE,
         i32::from(x),
         i32::from(y),
         0,
@@ -780,10 +780,10 @@ mod tests {
     }
 
     #[test]
-    fn absolute_position_uses_the_full_virtual_desktop_range() {
+    fn absolute_position_uses_primary_monitor_range() {
         let absolute = mouse(absolute_event(0, u16::MAX));
         assert_eq!((absolute.dx, absolute.dy), (0, 65535));
-        assert_eq!(absolute.flags, 0xC001);
+        assert_eq!(absolute.flags, 0x8001);
     }
 
     #[test]

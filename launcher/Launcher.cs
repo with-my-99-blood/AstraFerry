@@ -413,7 +413,7 @@ namespace RemoteInput
             AddRow(body, note, 10);
             AddRow(body, setup, 0);
             SetState("● 等待启动", Muted);
-            note.Text = "校园网设备无法互访时，选择「异地组网」。启动后点「添加手机」扫码记住设备。";
+            note.Text = "校园网设备无法互访时，选择「异地组网」。等待连接后点「添加手机」扫码记住设备。";
             AcceptButton = start;
 
             lanMode.CheckedChanged += delegate { UpdateMode(); };

@@ -158,6 +158,7 @@
     if (!visible || (!force && renderedEntries === entries)) return;
     renderedEntries = entries;
     drag = null;
+    delete panel.dataset.dragging;
     layer.replaceChildren();
     entries.forEach((entry, index) => {
       const button = document.createElement("button");
@@ -201,6 +202,22 @@
     renderLayout(true);
   }
 
+  function foldTools(folded) {
+    panel.dataset.folded = String(folded);
+    const button = byId("layout-fold");
+    button.textContent = folded ? "布局工具" : "收起";
+    button.setAttribute("aria-expanded", String(!folded));
+    panel.scrollTop = 0;
+  }
+
+  function dockTools(bottom) {
+    panel.dataset.dock = bottom ? "bottom" : "top";
+    byId("layout-dock").textContent = bottom ? "移到顶部" : "移到底部";
+  }
+
+  byId("layout-fold").addEventListener("click", () => foldTools(panel.dataset.folded !== "true"));
+  byId("layout-dock").addEventListener("click", () => dockTools(panel.dataset.dock !== "bottom"));
+
   function beginEdit() {
     if (!fullscreenConnected() || draft) return;
     gamesWereVisible = root.dataset.gameControls === "true";
@@ -216,6 +233,9 @@
     selected = 0;
     presetSelect.value = "";
     gameToggle.disabled = true;
+    delete panel.dataset.dragging;
+    foldTools(true);
+    dockTools(false);
     panel.hidden = false;
     toggle.setAttribute("aria-expanded", "true");
     renderLayout(true);
@@ -329,13 +349,24 @@
     const x = clamp((event.clientX - drag.offsetX - area.left) / Math.max(1, area.width));
     const y = clamp((event.clientY - drag.offsetY - area.top) / Math.max(1, area.height));
     if (Math.abs(entry.x - x) + Math.abs(entry.y - y) < 0.001) return;
+    if (!panel.dataset.dragging) {
+      panel.dataset.dragging = "true";
+      foldTools(true);
+    }
     Object.assign(entry, {x, y});
     draftIsDefault = false;
     moveButton(drag.button, entry);
   });
   for (const eventName of ["pointerup", "pointercancel", "lostpointercapture"]) {
     document.addEventListener(eventName, (event) => {
-      if (drag?.pointer === event.pointerId) drag = null;
+      if (drag?.pointer !== event.pointerId) return;
+      if (panel.dataset.dragging) {
+        const rect = drag.button.getBoundingClientRect();
+        const area = layer.getBoundingClientRect();
+        dockTools(rect.top + rect.bottom < area.top + area.bottom);
+        delete panel.dataset.dragging;
+      }
+      drag = null;
     });
   }
   layer.addEventListener("click", (event) => {

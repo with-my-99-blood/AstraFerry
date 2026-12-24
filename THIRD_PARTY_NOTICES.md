@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-This project (**Remote Input / 远程互联**) is licensed under the **Mozilla Public License Version 2.0 (MPL-2.0)**. See [LICENSE](LICENSE) for the full text.
+This project (**AstraFerry / 星渡**) is licensed under the **Mozilla Public License Version 2.0 (MPL-2.0)**. See [LICENSE](LICENSE) for the full text.
 
 The project integrates, links against, or invokes the following third-party open-source components. Each component remains subject to its own license terms.
 
@@ -35,6 +35,10 @@ The Rust workspace (`remote-input-core`, `remote-input-win`) uses only the Rust 
 - **Upstream:** https://github.com/VirtualDrivers/Virtual-Display-Driver
 - **Usage:** Embedded as an optional x64 driver archive in `remote-input-setup.exe`, installed only when explicitly requested by the user under Administrator approval, with SHA-256 and SignPath Foundation Authenticode signature verification.
 
+- **Original archive:** [VirtualDisplayDriver-x64.Driver.Only.zip](https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/download/26.12.3/VirtualDisplayDriver-x64.Driver.Only.zip), renamed without modification.
+- **SHA-256:** `9238068c6288e05445381e7bfb111d71e1a554d44f5f9293d5156d181c83c066`. Verify with `Get-FileHash setup/vdd-x64-26.12.3.zip -Algorithm SHA256`.
+- [MIT license and copyright notice](licenses/Virtual-Display-Driver.txt)
+
 ### 2. EasyTier (`easytier-core.exe`, `libeasytier_android_jni.so`, v2.6.4)
 - **License:** GNU Lesser General Public License v3.0 (LGPL-3.0)
 - **Upstream & Corresponding Source:** https://github.com/EasyTier/EasyTier (release tag `v2.6.4`)
@@ -44,11 +48,14 @@ The Rust workspace (`remote-input-core`, `remote-input-win`) uses only the Rust 
   - Any release package that distributes EasyTier binaries must accompany them with this notice, the LGPL-3.0 license text, and the upstream source reference above.
 
 ### 3. Wintun (`wintun.dll`)
-- **License:** GNU General Public License v2.0 (GPL-2.0) / WireGuard prebuilt driver distribution terms
+- **License:** The prebuilt DLL uses the WireGuard LLC Prebuilt Binaries License.
 - **Upstream:** https://www.wintun.net/ · https://git.zx2c4.com/wintun
-- **Usage:** Optional companion DLL used exclusively by `easytier-core.exe` on Windows. Not committed to this source repository. If redistributed alongside Windows packages, include the Wintun copyright and GPL-2.0 license notice.
+- **Usage:** Optional companion DLL used exclusively by `easytier-core.exe` on Windows. Not committed to this source repository. The candidate package includes the unmodified amd64 DLL from [Wintun 0.14.1](https://www.wintun.net/builds/wintun-0.14.1.zip) and its LICENSE.txt. DLL SHA-256: `e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce`.
 
 ### 4. FFmpeg (`ffmpeg.exe`)
 - **License:** GNU General Public License v2.0+ or LGPL-2.1+ (depending on the user's chosen build; builds containing `libx264` are GPL-2.0+)
 - **Upstream:** https://ffmpeg.org/
 - **Usage:** Invoked as an external child process for desktop/audio encoding. FFmpeg is **not** included in this source repository and is **not** downloaded by `build.ps1`. Users obtain FFmpeg directly from official builds, and any redistribution bundling `ffmpeg.exe` must comply with the license of that specific FFmpeg build.
+
+### Packet.dll (Windows local tests only)
+The verified EasyTier 2.6.4 x64 core imports Packet.dll. The local build option -LocalEasyTier copies the signed Npcap 1.79 DLL from an existing installation. Keep that output separate from public releases. See [Npcap redistribution terms](https://npcap.com/oem/redist).

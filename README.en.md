@@ -56,6 +56,8 @@ flowchart LR
 
 ## Android 1.1
 
+The Windows EasyTier 2.6.4 build needs Packet.dll. If missing, extract the [complete upstream x64 package](https://github.com/EasyTier/EasyTier/releases/tag/v2.6.4) and select its easytier-core.exe via **高级设置 → 选择程序**. LAN connections do not require EasyTier.
+
 Select **异地组网 · 自动选路** for isolated networks. Start the host and choose **添加手机**. Scan the single-use, two-minute invitation from the new Android app. The phone pins the PC public key and stores a device credential protected by Android Keystore. Use **已配对设备** on the PC to revoke a device. Browser and previous clients use **临时连接**. Network and encoder options are under **高级设置**. The native listener uses the next TCP port (default 8767). LAN and EasyTier endpoints are probed when both were included at enrollment. The controller can retry the other path after ICE or video failure.
 
 ## Quick start
@@ -237,7 +239,7 @@ After updating, stop the old host, start the new build, refresh the phone page, 
 
 Keys, buttons, and wheel events use a reliable channel. Mouse motion uses a separate unreliable low-latency channel, keeping release events reliable without accumulating old movement. [Input protocol v1](docs/input-protocol-v1.md) (Chinese)
 
-The host currently captures through Windows GDI and may include the whole multiple-monitor virtual desktop. DXGI/WGC capture, AMD/Intel hardware encoders, other host operating systems, native iOS clients, gamepads, clipboard synchronization, and file transfer are future work, not implemented features.
+Windows GDI capture and absolute input use the primary monitor. Virtual-only privacy mode switches capture to the virtual monitor and rechecks the primary display on return. DXGI/WGC capture, AMD/Intel hardware encoders, other host operating systems, native iOS clients, gamepads, clipboard synchronization, and file transfer are future work, not implemented features.
 
 ## Security and license
 

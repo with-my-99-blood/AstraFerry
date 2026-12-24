@@ -23,7 +23,12 @@
   <main id="console" class="console">
     <header class="masthead">
       <div class="identity">
-        <img class="identity-mark" width="48" height="48" src="./icons/remote-192.png" alt="">
+        <svg class="identity-mark" width="42" height="42" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 512 512">
+<linearGradient id="star-gradient" x2="100%" y2="25%"><stop stop-color="#00f5ef"/><stop offset=".52" stop-color="#4552ff"/><stop offset="1" stop-color="#b310fa"/></linearGradient>
+<path fill="url(#star-gradient)" d="M91 353 C73 179 415 268 393 127 C463 287 135 203 91 353Z"/>
+<path fill="url(#star-gradient)" d="M130 266 C141 350 155 362 240 374 C154 386 142 398 130 481 C116 398 105 386 20 374 C104 362 117 349 130 266Z"/>
+<path fill="url(#star-gradient)" d="M381 4 C391 63 401 73 461 82 C402 92 392 102 381 161 C371 102 361 92 301 82 C361 72 371 63 381 4Z"/>
+</svg>
         <div>
           <h1>星渡</h1>
           <p>ASTRAFERRY</p>
@@ -244,9 +249,11 @@
           <p class="layout-kicker">编辑中 · 远程输入暂停</p>
           <h2 id="layout-title">全屏按键布局</h2>
         </div>
+        <button id="layout-fold" type="button" class="quiet" aria-expanded="false">工具</button>
+        <button id="layout-dock" type="button" class="quiet">移到底部</button>
         <button id="layout-save" class="primary" type="button">保存</button>
       </header>
-      <p class="layout-hint">拖动按键调整位置。点按后可更改按键、预设与大小。</p>
+      <p class="layout-hint">点选按键后调整，拖动时自动收起。</p>
       <div class="layout-preset-row">
         <label for="layout-preset">预设</label>
         <select id="layout-preset" aria-label="选择布局预设">

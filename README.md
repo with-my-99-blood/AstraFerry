@@ -54,8 +54,10 @@ flowchart LR
 
 ## 安卓常用连接
 
+Windows 版 EasyTier 2.6.4 还依赖 Packet.dll。若提示缺少组件，请从 [EasyTier 官方发行页](https://github.com/EasyTier/EasyTier/releases/tag/v2.6.4) 获取完整 Windows x64 包，完整解压后，在星渡「高级设置 → 选择程序」指定其中的 easytier-core.exe。不要从 DLL 下载站补文件。局域网直连无需 EasyTier。
+
 1. 启动电脑端，校园网请选择 **异地组网 · 自动选路**。没有虚拟网卡时，点 **组网并启动**，在电脑确认系统提示。高级设置中可更换节点。若已手动启动 EasyTier，请确保网络名称和密钥与实际运行的网络一致。
-2. 点 **添加手机**，用新版安卓 App 的 **扫码导入**，允许 VPN。保持二维码窗口打开直到授权完成。二维码两分钟有效，只能使用一次，内含组网信息，请勿分享。
+2. 等主机启动并显示 **等待连接** 后，点 **添加手机**，用新版安卓 App 的 **扫码导入**，允许 VPN。保持二维码窗口打开直到授权完成。二维码两分钟有效，只能使用一次，内含组网信息，请勿分享。
 3. 再次使用时，电脑需已启动主机，手机点 **连接并控屏**。撤销某部手机请在电脑打开 **已配对设备**。手机的“忘记”只清理本地配置。若更换电脑、丢失主机密钥或两条地址都变化，请重新添加。
 4. 浏览器、旧版 App 和演练模式请点 **临时连接**。网卡、端口、编码和防火墙选项在 **高级设置**。
 
@@ -74,7 +76,7 @@ remote-input-bridge.exe       Windows 输入组件
 remote-input-privacy.exe      隐私屏组件
 remote-input-rendezvous.exe   自建跨网配对服务（可选）
 ffmpeg.exe                    视频和声音编码器（单独准备）
-easytier/                     Windows 组网核心和 wintun.dll（可选）
+easytier/                     Windows 组网核心及其配套 DLL（可选）
 remote-input-android.apk      安卓一体化客户端（内置 EasyTier 异地组网，可选）
 ```
 
@@ -254,7 +256,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\diagnostics\Test-ServicePr
 
 按键、按钮和滚轮走可靠通道，鼠标移动走独立的不可靠低延迟通道，避免键位释放丢失与移动积压互相影响。[输入协议 v1](docs/input-protocol-v1.md)
 
-当前主机采集使用 Windows GDI，可能包含整个多显示器虚拟桌面。DXGI/WGC 采集、AMD/Intel 硬件编码、其他主机系统、原生 iOS 客户端、游戏手柄、剪贴板和文件传输属于后续方向，尚未实现。
+星渡通过 Windows GDI 采集当前主屏，触控坐标也映射到主屏。开启「仅使用虚拟显示器」后跟随虚拟屏，退出后重新读取主屏尺寸。DXGI/WGC 采集、AMD/Intel 硬件编码、其他主机系统、原生 iOS 客户端、游戏手柄、剪贴板和文件传输属于后续方向，尚未实现。
 
 ## 安全与开源协议
 

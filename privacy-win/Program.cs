@@ -20,7 +20,15 @@ namespace RemoteInputPrivacy
         {
             if (args.Length == 1 && args[0] == "--check-virtual")
             {
-                try { using (var output = new VirtualOutput()) output.ValidateTarget(); return 0; }
+                try {
+                    using (var output = new VirtualOutput()) {
+                        output.ValidateTarget();
+                        Console.WriteLine("{0}x{1} -> {2}x{3}", output.Primary.Width, output.Primary.Height,
+                            output.DesktopSize.Width, output.DesktopSize.Height);
+                    }
+                    return 0;
+                }
+                catch (VirtualTargetException error) { return error.Code; }
                 catch (Win32Exception error) { return error.NativeErrorCode == 5 ? 5 : 1; }
                 catch (Exception) { return 1; }
             }
@@ -155,6 +163,12 @@ namespace RemoteInputPrivacy
         }
     }
 
+    internal sealed class VirtualTargetException : InvalidOperationException
+    {
+        internal readonly int Code;
+        internal VirtualTargetException(int code, string message) : base(message) { Code = code; }
+    }
+
     // Runs in the independent stdin-lease process, never inside the launcher.
     // Use only an already active indirect virtual target. No persistent display
     // settings, driver installation or fallback to a physical output on entry.
@@ -173,7 +187,7 @@ namespace RemoteInputPrivacy
 
         private uint paths, modes;
         private byte[] original, settings;
-        private byte[] singlePath, singleModes;
+        internal Size Primary { get; private set; }
         internal Size DesktopSize { get; private set; }
         private bool changed;
 
@@ -236,11 +250,11 @@ namespace RemoteInputPrivacy
             {
                 int offset = i * PathSize;
                 if (!IsVirtual(data, offset)) continue;
-                if (selected >= 0) throw new InvalidOperationException("Multiple virtual displays.");
+                if (selected >= 0) throw new VirtualTargetException(12, "Multiple virtual displays.");
                 selected = offset;
             }
             if (selected < 0 || count < 2)
-                throw new InvalidOperationException("Extend the desktop to one indirect virtual monitor first.");
+                throw new VirtualTargetException(11, "Extend the desktop to one indirect virtual monitor first.");
             byte[] path = new byte[PathSize];
             Buffer.BlockCopy(data, selected, path, 0, PathSize);
             return path;
@@ -295,33 +309,81 @@ namespace RemoteInputPrivacy
             return result;
         }
 
-        internal void ValidateTarget()
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        private static extern bool EnumDisplaySettingsW(string device, int index, [In, Out] byte[] mode);
+
+        private static IEnumerable<Size> VirtualSizes(byte[] path, byte[] modes, uint count)
         {
-            original = Snapshot(out paths, out modes, out settings);
-            DesktopSize = PrimarySize(original, paths, settings, modes);
-            singlePath = SelectPath(original, paths);
-            Check(SetDisplayConfig(paths, original, modes, settings, Supplied | Validate));
-            singleModes = BuildModes(singlePath, settings, modes, DesktopSize, false);
-            if (SetDisplayConfig(1, singlePath, 1, singleModes, Supplied | Validate) == 0) return;
-            // Cloned displays may report identity scaling even when their signals
-            // differ. Let the target choose scaling while retaining the source size.
-            Buffer.BlockCopy(BitConverter.GetBytes(128), 0, singlePath, 44, 4);
-            if (SetDisplayConfig(1, singlePath, 1, singleModes, Supplied | Validate) == 0) return;
-            singlePath = SelectPath(original, paths);
-            singleModes = BuildModes(singlePath, settings, modes, DesktopSize, true);
-            if (SetDisplayConfig(1, singlePath, 2, singleModes, Supplied | Validate) == 0) return;
-            Buffer.BlockCopy(BitConverter.GetBytes(128), 0, singlePath, 44, 4);
-            Check(SetDisplayConfig(1, singlePath, 2, singleModes, Supplied | Validate));
+            int source = ModeOffset(modes, count, BitConverter.ToInt32(path, 12), 1);
+            yield return new Size(BitConverter.ToInt32(modes, source + 16), BitConverter.ToInt32(modes, source + 20));
+            // DISPLAYCONFIG_SOURCE_DEVICE_NAME: header followed by 32 WCHARs.
+            var request = new byte[84];
+            request[0] = 1;
+            request[4] = 84;
+            Buffer.BlockCopy(path, 0, request, 8, 12);
+            if (DisplayConfigGetDeviceInfo(request) != 0) yield break;
+            string device = Encoding.Unicode.GetString(request, 20, 64).TrimEnd('\0');
+            if (device.Length == 0) yield break;
+            for (int i = 0; i < 4096; i++)
+            {
+                var mode = new byte[220]; // DEVMODEW: dmSize, dmPelsWidth, dmPelsHeight
+                mode[68] = 220;
+                if (!EnumDisplaySettingsW(device, i, mode)) yield break;
+                yield return new Size(BitConverter.ToInt32(mode, 172), BitConverter.ToInt32(mode, 176));
+            }
         }
 
-        internal void Activate()
+        internal static IEnumerable<Size> Candidates(Size primary, IEnumerable<Size> supported)
         {
-            ValidateTarget();
-            Check(SetDisplayConfig(1, singlePath, (uint)(singleModes.Length / ModeSize),
-                singleModes, Supplied | Apply));
-            changed = true;
-            if (!OnlyVirtual(DesktopSize))
-                throw new InvalidOperationException("The original desktop size could not be retained on the virtual output.");
+            yield return primary;
+            var seen = new HashSet<Size> { primary };
+            var sizes = new List<Size>();
+            foreach (Size size in supported)
+                if (size.Width > 0 && size.Height > 0 && seen.Add(size)) sizes.Add(size);
+            // Relative distance in both axes, independent of orientation and DPI.
+            Func<Size, double> score = size =>
+                Math.Abs(Math.Log((double)size.Width / primary.Width)) +
+                Math.Abs(Math.Log((double)size.Height / primary.Height));
+            sizes.Sort((a,b) => score(a).CompareTo(score(b)));
+            foreach (Size size in sizes) yield return size;
+        }
+
+        internal void ValidateTarget() { Configure(false); }
+        internal void Activate() { Configure(true); }
+
+        private void Configure(bool apply)
+        {
+            original = Snapshot(out paths, out modes, out settings);
+            Primary = PrimarySize(original, paths, settings, modes);
+            byte[] target = SelectPath(original, paths);
+            Check(SetDisplayConfig(paths, original, modes, settings, Supplied | Validate));
+            foreach (Size size in Candidates(Primary, VirtualSizes(target, settings, modes)))
+            {
+                for (int attempt = 0; attempt < 4; attempt++)
+                {
+                    bool keepSignal = attempt >= 2;
+                    if (keepSignal && BitConverter.ToInt32(target, 32) == -1) continue;
+                    var path = (byte[])target.Clone();
+                    byte[] selected = BuildModes(path, settings, modes, size, keepSignal);
+                    if (attempt % 2 != 0)
+                        Buffer.BlockCopy(BitConverter.GetBytes(128), 0, path, 44, 4);
+                    uint count = (uint)(selected.Length / ModeSize);
+                    int rc = SetDisplayConfig(1, path, count, selected, Supplied | Validate);
+                    if (rc == 0 && apply)
+                        rc = SetDisplayConfig(1, path, count, selected, Supplied | Apply);
+                    if (rc == 5) Check(rc);
+                    if (rc != 0) continue;
+                    DesktopSize = size;
+                    if (apply)
+                    {
+                        changed = true;
+                        if (!OnlyVirtual(size))
+                            throw new InvalidOperationException("Virtual output or negotiated size verification failed.");
+                    }
+                    return;
+                }
+            }
+            throw new VirtualTargetException(15, "No compatible virtual display mode.");
         }
 
         internal static bool OnlyVirtual(Size expected)

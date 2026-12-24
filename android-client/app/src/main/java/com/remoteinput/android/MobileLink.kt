@@ -130,31 +130,55 @@ internal class MobileLink(private val context: Context, host: String) {
     @Synchronized private fun info(retry: Boolean): Result {
         // Probe both pinned endpoints. If ICE or video failed, try the other
         // path first even if the previous HTTPS connection was faster.
-        val queue = ExecutorCompletionService<Pair<String,Result>?>(workers)
+        val queue = ExecutorCompletionService<Pair<String,Result>>(workers)
+        // Never retry the one-time POST. Only retry read-only probes while the VPN settles.
         val previous = lastRoute
         val futures = routes.map { route ->
             queue.submit {
-                runCatching {
-                    val probe = request(route, "/api/info")
-                    if (probe.code == 200) route to probe else null
-                }.getOrNull()
+                fun probe(): Result = try {
+                    request(route, "/api/info")
+                } catch (_: javax.net.ssl.SSLException) {
+                    Result(495, "{}")
+                } catch (_: java.net.SocketTimeoutException) {
+                    Result(504, "{}")
+                } catch (_: java.net.ConnectException) {
+                    Result(521, "{}")
+                } catch (_: java.io.IOException) {
+                    Result(502, "{}")
+                }
+                val first = probe()
+                route to if (first.code in listOf(502, 504, 521)) {
+                    Thread.sleep(700)
+                    probe()
+                } else first
             }
         }
         try {
             var fallback: Pair<String, Result>? = null
+            val failures = mutableListOf<Int>()
             for (i in routes.indices) {
-                val result = queue.take().get() ?: continue
+                val result = queue.take().get()
+                if (result.second.code != 200) {
+                    failures.add(result.second.code)
+                    continue
+                }
                 fallback = result
                 if (!retry || result.first != previous) break
             }
-            val (route, probe) = fallback ?: return Result(502, "{}")
+            val (route, probe) = fallback ?: return Result(
+                listOf(403, 504, 521, 495).firstOrNull { it in failures } ?: 502, "{}"
+            )
             lastRoute = route
             val invite = store.invitation(pin)
             if (invite.isNotEmpty()) {
                 val next = encode(ByteArray(32).also { SecureRandom().nextBytes(it) })
                 val pair = request(route, "/api/pair", invite, "", next)
                 if (pair.code != 204) return pair
-                store.save(pin, next)
+                try {
+                    store.save(pin, next)
+                } catch (_: Exception) {
+                    return Result(507, "{}")
+                }
             }
             val label = if (route == routes.first() && routes.size > 1) "局域网" else if (routes.size > 1) "EasyTier" else "指定地址"
             return Result(200, JSONObject(probe.body).put("route", label).toString())
