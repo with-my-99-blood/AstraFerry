@@ -31,16 +31,45 @@ namespace RemoteInput
               catch (UnauthorizedAccessException) { return false; }
         }
 
+        // Compare the installed payload with this exact build, including rebuilds
+        // carrying the same version string. This is a compatibility check only.
+        internal static string PayloadMismatch(string portable, string runtime)
+        {
+            string[] names = { "remote-input-host.exe", "remote-input-bridge.exe",
+                "remote-input-privacy.exe", "remote-input-service.exe", "ffmpeg.exe" };
+            foreach (string name in names)
+            {
+                try {
+                    using (var a = File.OpenRead(Path.Combine(portable, name)))
+                    using (var b = File.OpenRead(Path.Combine(runtime, name)))
+                    using (var sha = System.Security.Cryptography.SHA256.Create())
+                        if (a.Length != b.Length || !System.Linq.Enumerable.SequenceEqual(sha.ComputeHash(a), sha.ComputeHash(b)))
+                            return name;
+                } catch (IOException) { return name; }
+                  catch (UnauthorizedAccessException) { return name; }
+            }
+            return null;
+        }
+
+        private static string ServiceRuntime()
+        {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                "RemoteInput", "Service", "Runtime");
+        }
+
         private static string ServiceStatusText()
         {
             try
             {
                 using (var service = new System.ServiceProcess.ServiceController(SystemServiceName))
                 {
+                    string exe = Path.Combine(ServiceRuntime(), "remote-input-service.exe");
+                    string version = File.Exists(exe) ? FileVersionInfo.GetVersionInfo(exe).ProductVersion : null;
+                    string suffix = String.IsNullOrEmpty(version) ? " · 旧版或未知版本" : " · " + version;
                     switch (service.Status)
                     {
-                        case System.ServiceProcess.ServiceControllerStatus.Running: return "后台服务运行中";
-                        case System.ServiceProcess.ServiceControllerStatus.Stopped: return "后台服务已停止";
+                        case System.ServiceProcess.ServiceControllerStatus.Running: return "后台服务运行中" + suffix;
+                        case System.ServiceProcess.ServiceControllerStatus.Stopped: return "后台服务已停止" + suffix;
                         case System.ServiceProcess.ServiceControllerStatus.Paused: return "后台服务已暂停";
                         default: return "后台服务状态切换中";
                     }
@@ -502,6 +531,18 @@ namespace RemoteInput
             {
                 ShowError("请把主机程序和输入组件与启动器放在同一个文件夹。");
                 return;
+            }
+            if (UseSystemServiceMode())
+            {
+                string mismatch = PayloadMismatch(directory, ServiceRuntime());
+                if (mismatch != null)
+                {
+                    MessageBox.Show(this, "系统服务与当前目录组件不一致或无法读取：" + mismatch +
+                        "\r\n\r\n已停止本次启动。普通控屏请取消「支持锁屏输 PIN 与 UAC」。" +
+                        "\r\n如需服务模式，请停止组网，在「高级设置 → 显示与登录」卸载旧服务，再从当前目录重新安装。",
+                        "星渡 · 系统服务需更新", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
             }
             string reason;
             if (privacy.Checked && virtualScreen.Checked && !demo.Checked && !ValidateVirtualScreen(out reason))

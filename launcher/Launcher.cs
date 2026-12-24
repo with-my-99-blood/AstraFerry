@@ -127,7 +127,7 @@ namespace RemoteInput
         internal Launcher(string[] args)
         {
             Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-            Text = "星渡 AstraFerry · Windows 主机";
+            Text = "星渡 AstraFerry " + Application.ProductVersion + " · Windows 主机";
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(694, BaseClientHeight());
             MinimumSize = new Size(642, 390);

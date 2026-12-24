@@ -44,7 +44,13 @@ type config struct {
 	devicesDir    string
 }
 
+var buildVersion = "dev"
+
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		fmt.Println("AstraFerry", buildVersion)
+		return
+	}
 	if audio.RunLoopbackAnchor() {
 		return
 	}
