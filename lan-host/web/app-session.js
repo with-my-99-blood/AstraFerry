@@ -195,8 +195,9 @@ function updateSessionTools() {
   target.hidden = !info?.videoWidth || !info?.video;
   if (!target.hidden) {
     const height = Math.floor(info.videoWidth * 9 / 32) * 2;
-    const encoding = s.videoEncoder === "h264_nvenc" ? "显卡编码" :
-      s.videoEncoder === "libx264" ? "软件编码" : s.videoEncoder === "libvpx" ? "VP8 兼容" : "准备编码";
+    const encoding = s.videoEncoder === "h264_nvenc" || s.videoEncoder === "h264_mf_hw" ? "显卡编码" :
+      s.videoEncoder === "libx264" || s.videoEncoder === "h264_mf_sw" ? "软件编码" :
+      s.videoEncoder === "libvpx" ? "VP8 兼容" : "准备编码";
     target.textContent = "目标 " + height + "p / " + info.videoFPS + "帧 · " + encoding;
   }
   const audio = $("audio-toggle");
@@ -630,7 +631,7 @@ function listenForPeer(s) {
     try { response = JSON.parse(data); } catch { return; }
     if (response?.type === "video-config") {
       s.targetKbps = response.kbps;
-      if (["h264_nvenc", "libx264", "libvpx"].includes(response.encoder)) s.videoEncoder = response.encoder;
+      if (["h264_nvenc", "h264_mf_hw", "libx264", "h264_mf_sw", "libvpx"].includes(response.encoder)) s.videoEncoder = response.encoder;
       updateSessionTools();
       return;
     }

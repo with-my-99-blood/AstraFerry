@@ -152,6 +152,18 @@ func run() error {
 	if (cfg.video || audioOn) && cfg.capture.FFmpeg == "" {
 		if companion, err := exec.LookPath(filepath.Join(hostDirectory, "ffmpeg.exe")); err == nil {
 			cfg.capture.FFmpeg = companion
+		} else if !cfg.systemDesktop {
+			if localAppData := os.Getenv("LOCALAPPDATA"); localAppData != "" {
+				for _, rel := range []string{
+					filepath.Join("RemoteInput", "components", "ffmpeg-9.0.2", "ffmpeg.exe"),
+					filepath.Join("RemoteInput", "components", "ffmpeg", "ffmpeg.exe"),
+				} {
+					if managed, err := exec.LookPath(filepath.Join(localAppData, rel)); err == nil {
+						cfg.capture.FFmpeg = managed
+						break
+					}
+				}
+			}
 		}
 	}
 	if cfg.video {

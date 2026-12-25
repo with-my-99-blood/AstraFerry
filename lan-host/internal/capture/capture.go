@@ -26,19 +26,20 @@ type Config struct {
 	FPS         int
 	Width       int
 	BitrateKbps int
-	// Encoder is auto (prefer verified NVENC, then x264), software (x264),
+	// Encoder is auto (prefer verified NVENC, then Media Foundation hardware
+	// H.264, then x264 / MF software H.264), software (x264 / MF software),
 	// or vp8. Prepared capabilities are immutable and shared by sessions.
-	Encoder     string
-	TestPattern bool
-	Desktop     func() string
-	OnFrame     func()
-	TargetKbps  func() int
-	OnEncoder   func(string)
-	actual      string
-	softwareOK  bool
-	vp8OK       bool
-	level       byte
-	fmtp        string
+	Encoder         string
+	TestPattern     bool
+	Desktop         func() string
+	OnFrame         func()
+	TargetKbps      func() int
+	OnEncoder       func(string)
+	actual          string
+	softwareEncoder string
+	vp8OK           bool
+	level           byte
+	fmtp            string
 }
 
 // Prepare validates video options and resolves FFmpeg at host startup.
@@ -160,11 +161,11 @@ func addTrack(pc *webrtc.PeerConnection, config Config, args []string) (func(con
 				}
 				return err
 			})
-			if err != nil && ctx.Err() == nil && config.actual == "h264_nvenc" && config.softwareOK {
+			if err != nil && ctx.Err() == nil && isHardwareEncoder(config.actual) && config.softwareEncoder != "" {
 				// Keep the negotiated H.264 profile/track on a driver failure.
 				// Switching codecs inside an active session is not supported.
-				log.Printf("NVENC capture failed, retrying H.264 with software: %v", err)
-				config.actual = "libx264"
+				log.Printf("%s capture failed, retrying H.264 with %s: %v", config.actual, config.softwareEncoder, err)
+				config.actual = config.softwareEncoder
 				args = config.args()
 			}
 			return err
@@ -231,11 +232,12 @@ func (c Config) args() []string {
 		spec.Width, height,
 	)
 	bitrate := fmt.Sprintf("%dk", spec.BitrateKbps)
-	args = append(args, "-an", "-vf", scale, "-pix_fmt", "yuv420p")
+	args = append(args, "-an", "-vf", scale)
 	if c.CodecName() == "H264" {
 		return c.h264Args(args)
 	}
 	return append(args,
+		"-pix_fmt", "yuv420p",
 		"-c:v", "libvpx", "-deadline", "realtime", "-cpu-used", "8",
 		"-lag-in-frames", "0", "-auto-alt-ref", "0", "-error-resilient", "1",
 		"-threads", "4", "-g", fps,

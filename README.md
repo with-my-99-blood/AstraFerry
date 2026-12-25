@@ -47,14 +47,14 @@ flowchart LR
 - **同时操作键鼠**：每个触点独立跟踪，支持多点触控、完整物理键位、左右修饰键、F1–F24 和小键盘。
 - **直接触屏与锁视角**：点按/拖拽画面控制桌面；锁视角后滑动画面发送相对移动，桌面浏览器还支持指针锁定。
 - **全屏控制**：全屏时仍可呼出键盘、手机输入法和游戏按键，移动、添加、删除及重新绑定按键布局。
-- **解耦画质与编码配置**：支持快捷档位及完全独立的分辨率（720p / 900p / 1080p）、帧率（30 / 45 / 60 FPS）、码率（2.5–16 Mb/s）与编码器（NVENC H.264 / 软件 x264 / VP8）组合。
+- **解耦画质与编码配置**：支持快捷档位及完全独立的分辨率（720p / 900p / 1080p）、帧率（30 / 45 / 60 FPS）、码率（2.5–16 Mb/s）与编码器（NVENC / Media Foundation 硬编 / 软件 H.264 / VP8）组合。
 - **独立声音同传**：视频不等待音频缓冲，优先保证游戏画面的响应；声音可能有少量时间差。
 - **电脑扬声器静音与隐私屏**：手机分别控制声音播放、电脑静音和电脑黑屏；电脑物理 Esc 可退出隐私屏。
 - **配对、安全加固与恢复**：同网公钥钉扎配对、跨网一次性码、连接心跳、暂停后恢复、断线释放按键，以及可选受保护系统服务支持锁屏输 PIN 与 UAC。
 
 ## 安卓常用连接
 
-Windows 版 EasyTier 2.6.4 还依赖 Packet.dll。若提示缺少组件，请从 [EasyTier 官方发行页](https://github.com/EasyTier/EasyTier/releases/tag/v2.6.4) 获取完整 Windows x64 包，完整解压后，在星渡「高级设置 → 选择程序」指定其中的 easytier-core.exe。不要从 DLL 下载站补文件。局域网直连无需 EasyTier。
+Windows 版 EasyTier 2.6.4 依赖官方包中的 `Packet.dll`（公开 ZIP 不二次分发该文件）。首次点击 **组网并启动**，或在 **高级设置 → 组件管理** 中点击 **一键下载官方包**，启动器即可自动拉取 EasyTier v2.6.4 官方包、强制核对全部文件的 SHA-256 指纹并完成绑定（支持选填 HTTPS 加速前缀）；也可自行从 [EasyTier 官方发行页](https://github.com/EasyTier/EasyTier/releases/tag/v2.6.4) 获取完整包并在「高级设置 → 选择程序」指定 `easytier-core.exe`。局域网直连无需 EasyTier。
 
 1. 启动电脑端，校园网请选择 **异地组网 · 自动选路**。没有虚拟网卡时，点 **组网并启动**，在电脑确认系统提示。高级设置中可更换节点。若已手动启动 EasyTier，请确保网络名称和密钥与实际运行的网络一致。
 2. 等主机启动并显示 **等待连接** 后，点 **添加手机**，用新版安卓 App 的 **扫码导入**，允许 VPN。保持二维码窗口打开直到授权完成。二维码两分钟有效，只能使用一次，内含组网信息，请勿分享。
@@ -104,9 +104,9 @@ FFmpeg 不包含在源码仓库或构建脚本下载中。为使用全部模式�
 
 尺寸保持原桌面比例，表中是上限；宽屏、多显示器或竖屏桌面的实际尺寸可能不同。码率不含声音及协议开销。设置 60 FPS 只是目标，实际帧率仍取决于桌面/游戏刷新、采集与编码负载、网络和手机解码能力。
 
-**自动选择** 会实际编码测试图，优先使用 NVIDIA NVENC H.264，无法使用时依次尝试软件 H.264 和 VP8。**软件编码** 优先使用 CPU 的 H.264，缺少可用的 H.264 编码器时也可回退 VP8；**VP8 兼容** 固定使用 VP8。当前硬编路径为 NVIDIA NVENC，其他显卡可使用软件路径。
+**自动选择** 会实际编码测试图，优先使用 **NVIDIA NVENC H.264**，其次尝试 **Windows Media Foundation 硬件 H.264（`h264_mf`，自动覆盖 AMD / Intel / NVIDIA 显卡）**，无法使用时依次回退软件 H.264（`libx264` 或系统自带 Media Foundation 软件 H.264）与 VP8。**软件编码** 跳过显卡硬编，优先使用 `libx264` 或 Media Foundation 软件 H.264，不可用时回退 VP8；**VP8 兼容** 固定使用 VP8。
 
-接收端的格式与解码能力也会参与协商，浏览器不支持目标 H.264 档位时可选择已验证的 VP8 路径。硬编初始化成功后，同一 H.264 会话发生编码故障时还可尝试已验证的软件 H.264 回退。启动探测可能花几秒钟；FFmpeg 列出编码器名称本身并不代表驱动可用。硬编降低编码 CPU 负载，采集仍使用 GDI，并非全程零拷贝。
+接收端的格式与解码能力也会参与协商，浏览器不支持目标 H.264 档位时可选择已验证的 VP8 路径。硬编初始化成功后，同一 H.264 会话发生编码故障时还可自动回退至已验证的软件 H.264 路径。启动探测可能花几秒钟；FFmpeg 列出编码器名称本身并不代表驱动可用。硬编降低编码 CPU 负载，采集仍使用 GDI，并非全程零拷贝。
 
 如果提高清晰度后出现卡顿，先回到流畅档位，再检查手机 **⋯** 中的实际帧率和网络信息。跨网经过中继时，还要考虑服务器带宽。最终以当前电脑、网络和手机实际能持续播放的帧率为准。
 
@@ -200,12 +200,18 @@ HTTPS 页面在浏览器支持时可安装或添加到主屏幕，作为 PWA 使
 需要 Rust/Cargo、Windows C++ 构建工具和 SDK、.NET Framework 4.x C# 编译器，以及 Go 1.24 或更新版本。将工具加入 PATH，在 Visual Studio x64 开发者 PowerShell 中运行：
 
 ```powershell
-.\build.ps1
+# 一键拉取并 SHA-256 校验全部外部构建组件（FFmpeg + EasyTier Windows + Android JNI）
+.\scripts\Fetch-Components.ps1 -All
+
+# 构建 Windows 组件（也可直接传 -FetchComponents 自动准备 FFmpeg 与 EasyTier）
+.\build.ps1 -FetchComponents
 ```
 
-默认产物在 `dist`。可用 `-OutputDirectory <目录>` 指定其他目录，用 `-SkipRendezvous` 跳过配对服务，用 `-Clean` 在构建前清理目标目录中的旧 `remote-input*.exe`（保留 `ffmpeg.exe`）。构建脚本不下载或复制 FFmpeg，请另行准备。
+默认产物在 `dist`。可用 `-OutputDirectory <目录>` 指定其他目录，用 `-MirrorPrefix <https://...>` 为 GitHub 下载源配置加速镜像（仍强制校对固定 SHA-256），用 `-SkipRendezvous` 跳过配对服务，用 `-Clean` 在构建前清理目标目录中的旧 `remote-input*.exe`（保留 `ffmpeg.exe`）。离线构建直接运行 `.\build.ps1` 即可。
 
-若需本地构建安卓客户端 APK，需另行准备上游未修改的 EasyTier v2.6.4 `arm64-v8a` 动态库并放置到 `android-client/app/src/main/jniLibs/arm64-v8a/libeasytier_android_jni.so`（大体积预编译 `.so` 不提交进 Git 仓库），发行签名步骤见 [android-client/README.md](android-client/README.md)。
+如需分发体积更小且无 GPL-3.0 约束的纯 LGPL 极简 `ffmpeg.exe`（仅含 `gdigrab`、`h264_mf`、`h264_nvenc`、`libvpx`、`libopus`），可在 GitHub Actions 手动触发 `.github/workflows/build-lean-ffmpeg.yml` 自动构建并获取校验产物。
+
+安卓发行签名步骤见 [android-client/README.md](android-client/README.md)（运行 `.\scripts\Fetch-Components.ps1 -AndroidEasyTier` 即可自动校验就位 `libeasytier_android_jni.so`）。
 
 ```powershell
 cargo test --workspace --offline
@@ -249,7 +255,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\diagnostics\Test-ServicePr
 | `core` | Rust 输入协议、去重、按住状态和断线清理 |
 | `host-win` | Windows 扫描码、相对鼠标、文字注入与安全桌面跟随 |
 | `lan-host` | Go/Pion 模块化主机（`connection` / `server` / `session` / `desktop_gate` / `media` / `capture` / `audio` / `speakermute` / `rendezvous`）与模块化网页前端（`web/app-*.js`） |
-| `launcher` | 模块化 Windows 启动器（界面、独立视频配置、网卡/防火墙、内置 EasyTier、配对二维码与服务管道客户端） |
+| `launcher` | 模块化 Windows 启动器（界面、独立视频配置、网卡/防火墙、内置 EasyTier、组件校验下载管理、配对二维码与服务管道客户端） |
+| `scripts` | 一键组件拉取与 SHA-256 校验脚本（`Fetch-Components.ps1`） |
 | `service-win` | 受保护 Windows `LocalSystem` 系统服务（ACL、SHA-256 校验与 JobObject 进程清理） |
 | `privacy-win` | 本机隐私屏组件（默认双桌面 UIAccess 黑屏遮罩 + 隐鼠标 / 可选虚拟屏停用实体屏）及 UIAccess 安装卸载脚本 |
 | `setup` | 虚拟显示驱动、专用组网 RDP 防火墙与受保护系统服务安装器 |
@@ -259,7 +266,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\diagnostics\Test-ServicePr
 
 按键、按钮和滚轮走可靠通道，鼠标移动走独立的不可靠低延迟通道，避免键位释放丢失与移动积压互相影响。[输入协议 v1](docs/input-protocol-v1.md)
 
-星渡通过 Windows GDI 采集当前主屏，触控坐标也映射到主屏。开启「仅使用虚拟显示器」后跟随虚拟屏，退出后重新读取主屏尺寸。DXGI/WGC 采集、AMD/Intel 硬件编码、其他主机系统、原生 iOS 客户端、游戏手柄、剪贴板和文件传输属于后续方向，尚未实现。
+星渡通过 Windows GDI 采集当前主屏，触控坐标也映射到主屏。开启「仅使用虚拟显示器」后跟随虚拟屏，退出后重新读取主屏尺寸。DXGI/WGC 零拷贝采集、其他主机系统、原生 iOS 客户端、游戏手柄、剪贴板和文件传输属于后续方向，尚未实现。
 
 ## 安全与开源协议
 

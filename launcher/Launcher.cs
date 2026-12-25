@@ -77,8 +77,10 @@ namespace RemoteInput
         private readonly Button randomMesh = ActionButton("随机生成", false);
         private readonly Button showMeshSecret = ActionButton("显示", false);
         private readonly Button toggleEasyTier = ActionButton("启动内置 EasyTier", false);
+        private readonly Button fetchEasyTier = ActionButton("一键获取", false);
         private readonly Button copyMeshParams = ActionButton("复制手机组网参数", false);
         private readonly Button chooseEasyTier = ActionButton("选择程序", false);
+        private readonly Button componentManager = ActionButton("组件管理", false);
         private readonly Label meshStatus = Caption("");
         private readonly PictureBox qrBox = new PictureBox();
         private readonly Label qrCaption = Caption("");
@@ -241,7 +243,7 @@ namespace RemoteInput
             meshInputs.Controls.Add(meshPeers, 1, 2);
             meshInputs.SetColumnSpan(meshPeers, 2);
             AddRow(meshFields, meshInputs, 4);
-            AddRow(meshFields, WrappingRow(toggleEasyTier, copyMeshParams, chooseEasyTier), 4);
+            AddRow(meshFields, WrappingRow(toggleEasyTier, fetchEasyTier, chooseEasyTier, copyMeshParams), 4);
             AddRow(meshFields, meshStatus, 2);
             AddRow(setup, meshFields, 5);
 
@@ -325,7 +327,8 @@ namespace RemoteInput
             var temporary = ActionButton("临时连接", false);
             var systemSettings = ActionButton("显示与登录", false);
             systemSettings.Click += delegate { ManageSystemFeatures(); };
-            var tools = WrappingRow(allowFirewall, openHotspot, meshGuide, elevate, systemSettings);
+            componentManager.Click += delegate { ManageComponents(null); };
+            var tools = WrappingRow(allowFirewall, openHotspot, meshGuide, elevate, componentManager, systemSettings);
             AddRow(setup, tools, 5);
             var summary = StackPanel(Panel, new Padding(14,12,14,12));
             AddRow(summary, SectionTitle("连接方式"), 6);
@@ -479,6 +482,7 @@ namespace RemoteInput
                 showMeshSecret.Text = meshSecret.UseSystemPasswordChar ? "显示" : "隐藏";
             };
             toggleEasyTier.Click += delegate { quickMesh = false; ToggleEasyTier(); };
+            fetchEasyTier.Click += delegate { ManageComponents("easytier"); };
             copyMeshParams.Click += delegate { CopyMeshParameters(); };
             chooseEasyTier.Click += delegate { ChooseEasyTierCore(); };
             start.Click += delegate {
@@ -567,6 +571,13 @@ namespace RemoteInput
                     else if (key == "virtual_screen") virtualScreen.Checked = value == "1" && privacy.Checked;
                     else if (key == "speaker_mute") speakerMute.Checked = value == "1";
                     else if (key == "system_desktop") systemDesktopMode.Checked = value == "1" && SystemServiceConfigured();
+                    else if (key == "ffmpeg_path") customFFmpegPath = value;
+                    else if (key == "mirror_prefix")
+                    {
+                        string normalizedMirror;
+                        if (TryNormalizeMirrorPrefix(value, out normalizedMirror))
+                            downloadMirrorPrefix = normalizedMirror;
+                    }
                 }
                 if (width > 0 && fps > 0 && bitrate > 0 && !String.IsNullOrEmpty(encoder))
                     ApplyVideoSettings(width, fps, bitrate, encoder);
@@ -598,6 +609,8 @@ namespace RemoteInput
                     "virtual_screen=" + (virtualScreen.Checked ? "1" : "0"),
                     "speaker_mute=" + (speakerMute.Checked ? "1" : "0"),
                     "system_desktop=" + (systemDesktopMode.Checked ? "1" : "0"),
+                    "ffmpeg_path=" + (customFFmpegPath ?? "").Trim(),
+                    "mirror_prefix=" + (downloadMirrorPrefix ?? "").Trim(),
                 };
                 File.WriteAllLines(path, lines, new System.Text.UTF8Encoding(false));
             }
@@ -731,6 +744,8 @@ namespace RemoteInput
                     : "启动内置 EasyTier";
             toggleEasyTier.Enabled = !stopping && !loginBindingPending;
             meshName.Enabled = meshSecret.Enabled = meshPeers.Enabled = randomMesh.Enabled = chooseEasyTier.Enabled = !meshRunning;
+            fetchEasyTier.Enabled = !meshRunning && idle && !loginBindingPending;
+            componentManager.Enabled = !meshRunning && idle && !loginBindingPending;
             copyMeshParams.Enabled = !stopping;
             elevate.Enabled = idle && !administrator;
             lanMode.Enabled = meshMode.Enabled = remoteMode.Enabled = port.Enabled =

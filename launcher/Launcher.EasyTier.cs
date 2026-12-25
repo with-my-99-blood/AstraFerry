@@ -114,11 +114,21 @@ namespace RemoteInput
               catch (UnauthorizedAccessException) { return false; }
         }
 
+        private static bool HasEasyTierCompanions(string corePath)
+        {
+            if (MissingPacketLibrary(corePath))
+                return false;
+            string dir = Path.GetDirectoryName(corePath);
+            return File.Exists(Path.Combine(dir, "wintun.dll")) ||
+                File.Exists(Path.Combine(Environment.SystemDirectory, "wintun.dll"));
+        }
+
         private static string FindEasyTierCore(string customPath)
         {
             var candidates = new List<string>();
             if (!String.IsNullOrEmpty(customPath))
                 candidates.Add(customPath.Trim());
+            candidates.Add(Path.Combine(ManagedEasyTierDir(), "easytier-core.exe"));
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             candidates.Add(Path.Combine(baseDir, "easytier-core.exe"));
             candidates.Add(Path.Combine(baseDir, "easytier", "easytier-core.exe"));
@@ -150,17 +160,24 @@ namespace RemoteInput
                     candidates.Add(Path.Combine(trimmed, "easytier-core.exe"));
             }
 
+            string firstIncomplete = null;
             for (int i = 0; i < candidates.Count; i++)
             {
                 try
                 {
                     if (!String.IsNullOrEmpty(candidates[i]) && File.Exists(candidates[i]))
-                        return Path.GetFullPath(candidates[i]);
+                    {
+                        string full = Path.GetFullPath(candidates[i]);
+                        if (HasEasyTierCompanions(full))
+                            return full;
+                        if (firstIncomplete == null)
+                            firstIncomplete = full;
+                    }
                 }
                 catch (ArgumentException) { }
                 catch (PathTooLongException) { }
             }
-            return null;
+            return firstIncomplete;
         }
 
         private static List<string> FindEasyTierInstallDirsFromRegistry()
@@ -440,22 +457,20 @@ namespace RemoteInput
             if (easyTierProcess != null)
                 return;
             detectedEasyTierPath = FindEasyTierCore(customEasyTierPath);
-            if (String.IsNullOrEmpty(detectedEasyTierPath))
+            if (String.IsNullOrEmpty(detectedEasyTierPath) || MissingPacketLibrary(detectedEasyTierPath))
             {
-                ShowMeshError("未找到独立 easytier-core.exe：请点「选择程序」指定，或直接使用 EasyTier GUI 入网后点「刷新」。");
-                return;
-            }
-            if (MissingPacketLibrary(detectedEasyTierPath))
-            {
-                string installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-                    "EasyTier", "easytier-core.exe");
-                if (String.IsNullOrEmpty(customEasyTierPath) && File.Exists(installed) &&
-                    File.Exists(Path.Combine(Path.GetDirectoryName(installed), "Packet.dll")) &&
-                    File.Exists(Path.Combine(Path.GetDirectoryName(installed), "wintun.dll")))
-                    detectedEasyTierPath = installed;
-                else
+                ManageComponents("easytier");
+                detectedEasyTierPath = FindEasyTierCore(customEasyTierPath);
+                if (String.IsNullOrEmpty(detectedEasyTierPath))
                 {
-                    ShowMeshError("EasyTier 缺少 Packet.dll。请安装官方完整包，再点「选择程序」选中安装目录内的 easytier-core.exe。局域网模式无需此组件。");
+                    quickMesh = false;
+                    ShowMeshError("未找到 easytier-core.exe：可点「高级设置 → 组件管理」一键下载校验版，或手动选择程序。局域网模式无需此组件。");
+                    return;
+                }
+                if (MissingPacketLibrary(detectedEasyTierPath))
+                {
+                    quickMesh = false;
+                    ShowMeshError("EasyTier 缺少 Packet.dll：请点「高级设置 → 组件管理 → 一键下载官方包」自动补齐，或选择官方完整目录。局域网模式无需此组件。");
                     return;
                 }
             }
@@ -715,17 +730,25 @@ namespace RemoteInput
             detectedEasyTierGuiPath = FindEasyTierGui();
             if (!String.IsNullOrEmpty(detectedEasyTierPath))
             {
-                meshStatus.Text = "已找到 easytier-core.exe，填写网络名/密钥后点「启动内置 EasyTier」即可一键组网。";
-                meshStatus.ForeColor = Muted;
+                if (MissingPacketLibrary(detectedEasyTierPath))
+                {
+                    meshStatus.Text = "● 检测到 easytier-core.exe，但缺少 Packet.dll：点「一键获取」自动下载校验官方完整包。";
+                    meshStatus.ForeColor = Amber;
+                }
+                else
+                {
+                    meshStatus.Text = "已找到完整的 easytier-core.exe，填写网络名/密钥后点「启动内置 EasyTier」即可一键组网。";
+                    meshStatus.ForeColor = Muted;
+                }
             }
             else if (!String.IsNullOrEmpty(detectedEasyTierGuiPath))
             {
-                meshStatus.Text = "本机安装的是 EasyTier GUI（不含独立 easytier-core.exe）。请点「打开 EasyTier GUI」入网后点刷新，或点「选择程序」指定 easytier-core.exe。";
+                meshStatus.Text = "本机安装的是 EasyTier GUI（不含独立 easytier-core.exe）。请点「打开 EasyTier GUI」入网后点刷新，或点「一键获取」下载核心。";
                 meshStatus.ForeColor = Amber;
             }
             else
             {
-                meshStatus.Text = "未找到 easytier-core.exe：可点「选择程序」指定路径，或先启动外部 EasyTier GUI / Tailscale 后点「刷新」。";
+                meshStatus.Text = "未找到 easytier-core.exe：可点「一键获取」自动下载官方校验版，或点「选择程序」指定路径。";
                 meshStatus.ForeColor = Muted;
             }
         }

@@ -25,8 +25,16 @@ func (c Config) EncoderName() string {
 	return c.actual
 }
 
+func isH264Encoder(name string) bool {
+	return name == "h264_nvenc" || name == "h264_mf_hw" || name == "libx264" || name == "h264_mf_sw"
+}
+
+func isHardwareEncoder(name string) bool {
+	return name == "h264_nvenc" || name == "h264_mf_hw"
+}
+
 func (c Config) CodecName() string {
-	if c.actual == "h264_nvenc" || c.actual == "libx264" {
+	if isH264Encoder(c.actual) {
 		return "H264"
 	}
 	return "VP8"
@@ -80,18 +88,29 @@ func (c Config) prepareEncoders() (Config, error) {
 	probe := c
 	probe.TestPattern = true
 	if policy.Mode != EncoderVP8 {
-		probe.actual = "libx264"
-		c.softwareOK = probeEncoder(probe) == nil
-		if policy.Mode == EncoderAuto {
-			probe.actual = "h264_nvenc"
-			if err := probeEncoder(probe); err == nil {
-				c.actual = "h264_nvenc"
-			} else {
-				log.Printf("NVENC preflight unavailable; using a verified fallback: %v", err)
+		// Probe software H.264 fallback first: prefer libx264 when bundled,
+		// otherwise fall back to Windows Media Foundation software H.264
+		// (allows pure-LGPL FFmpeg builds without GPL libx264).
+		for _, sw := range []string{"libx264", "h264_mf_sw"} {
+			probe.actual = sw
+			if probeEncoder(probe) == nil {
+				c.softwareEncoder = sw
+				break
 			}
 		}
-		if c.actual == "" && c.softwareOK {
-			c.actual = "libx264"
+		if policy.Mode == EncoderAuto {
+			for _, hw := range []string{"h264_nvenc", "h264_mf_hw"} {
+				probe.actual = hw
+				if err := probeEncoder(probe); err == nil {
+					c.actual = hw
+					break
+				} else {
+					log.Printf("%s preflight unavailable; checking next fallback: %v", hw, err)
+				}
+			}
+		}
+		if c.actual == "" && c.softwareEncoder != "" {
+			c.actual = c.softwareEncoder
 		}
 	}
 	probe.actual = "libvpx"
@@ -199,7 +218,24 @@ func (c Config) h264Args(args []string) []string {
 	if level == 0 {
 		level = c.minimumLevel()
 	}
-	args = append(args, "-c:v", c.actual, "-profile:v", "baseline", "-level:v", fmt.Sprintf("%d.%d", level/10, level%10),
+	if c.actual == "h264_mf_hw" || c.actual == "h264_mf_sw" {
+		hwFlag := "false"
+		if c.actual == "h264_mf_hw" {
+			hwFlag = "true"
+		}
+		// Media Foundation takes numeric profile (66 = Baseline, emitted as
+		// Constrained Baseline 0x42/0xc0 with -bf 0) and integer level (32 = 3.2).
+		// Strip/re-insert AUD via h264_metadata so every access unit has exactly
+		// one AUD regardless of GPU vendor MFT quirks.
+		args = append(args, "-pix_fmt", "nv12", "-c:v", "h264_mf",
+			"-profile:v", "66", "-level:v", strconv.Itoa(int(level)),
+			"-bf", "0", "-g", fps, "-b:v", bitrate, "-maxrate", bitrate,
+			"-rate_control", "cbr", "-scenario", "display_remoting",
+			"-hw_encoding", hwFlag,
+			"-bsf:v", "h264_metadata=aud=remove,h264_metadata=aud=insert")
+		return append(args, "-fps_mode", "vfr", "-thread_queue_size", "1", "-flush_packets", "1", "-f", "h264", "pipe:1")
+	}
+	args = append(args, "-pix_fmt", "yuv420p", "-c:v", c.actual, "-profile:v", "baseline", "-level:v", fmt.Sprintf("%d.%d", level/10, level%10),
 		"-bf", "0", "-g", fps, "-b:v", bitrate, "-maxrate", bitrate, "-bufsize", fmt.Sprintf("%dk", max(32, c.BitrateKbps/10)))
 	if c.actual == "h264_nvenc" {
 		args = append(args, "-preset", "p3", "-tune", "ull", "-rc", "cbr", "-rc-lookahead", "0",

@@ -7,9 +7,11 @@ capture: no claim of zero-copy GPU capture is made.
 `Config.Encoder` accepts `auto`, `software` and `vp8`. `Prepare` encodes two
 synthetic frames at the configured size/rate with the actual FFmpeg executable.
 It verifies the output rather than trusting FFmpeg's compiled encoder list.
-Automatic mode prefers NVIDIA H.264 NVENC, then software H.264/libx264, then
-VP8/libvpx. Software mode does not probe/use NVENC. VP8 remains available for
-older receivers and the compatibility profile.
+Automatic mode prefers NVIDIA H.264 NVENC, then Windows Media Foundation
+hardware H.264 (`h264_mf`, covering AMD/Intel/NVIDIA GPUs without GPL
+dependencies), then software H.264 (`libx264` or Media Foundation software
+`h264_mf`), then VP8/`libvpx`. Software mode skips hardware encoders. VP8
+remains available for older receivers and the compatibility profile.
 
 Call `SelectForOffer` before creating the host's PeerConnection/answer, register
 the returned `CodecCapability` in its MediaEngine, then call `AddTrack`. H.264

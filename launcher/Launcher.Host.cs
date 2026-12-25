@@ -620,10 +620,30 @@ namespace RemoteInput
             }
 
             bool useSystemService = UseSystemServiceMode();
+            string ffmpegSource;
+            string resolvedFFmpeg = FindFFmpegExecutable(customFFmpegPath, out ffmpegSource);
+            if (!demo.Checked && !useSystemService && String.IsNullOrEmpty(resolvedFFmpeg))
+            {
+                ManageComponents("ffmpeg");
+                resolvedFFmpeg = FindFFmpegExecutable(customFFmpegPath, out ffmpegSource);
+                if (String.IsNullOrEmpty(resolvedFFmpeg))
+                {
+                    ShowError("未找到 ffmpeg.exe。请打开「高级设置 → 组件管理」一键下载校验版，或手动选择 ffmpeg.exe。");
+                    return;
+                }
+            }
             var video = CurrentVideoSettings();
             var argList = new List<string> { "--stop-on-stdin" };
             video.AppendHostArguments(argList);
             string arguments = "--stop-on-stdin" + video.FormatHostArguments();
+            string bundledFFmpeg = Path.GetFullPath(Path.Combine(directory, "ffmpeg.exe"));
+            if (!useSystemService && !String.IsNullOrEmpty(resolvedFFmpeg) &&
+                !String.Equals(resolvedFFmpeg, bundledFFmpeg, StringComparison.OrdinalIgnoreCase))
+            {
+                arguments += " --ffmpeg \"" + resolvedFFmpeg + "\"";
+                argList.Add("--ffmpeg");
+                argList.Add(resolvedFFmpeg);
+            }
             bool remote = remoteMode.Checked;
             bool allInterfaces = false;
             int selectedPort = (int)port.Value;
@@ -694,7 +714,7 @@ namespace RemoteInput
             {
                 arguments += " --dry-run";
                 argList.Add("--dry-run");
-                if (File.Exists(Path.Combine(directory, "ffmpeg.exe")))
+                if (!String.IsNullOrEmpty(resolvedFFmpeg))
                 {
                     arguments += " --test-pattern";
                     argList.Add("--test-pattern");
@@ -1009,7 +1029,7 @@ namespace RemoteInput
             if (line.IndexOf("mobile unavailable", StringComparison.OrdinalIgnoreCase) >= 0)
                 return "手机配对服务未启动。请检查端口的下一号端口是否被占用。";
             if (line.IndexOf("find FFmpeg", StringComparison.OrdinalIgnoreCase) >= 0)
-                return "未找到 FFmpeg。请将 ffmpeg.exe 放在启动器同一个文件夹。";
+                return "未找到 FFmpeg。请打开「高级设置 → 组件管理」一键下载校验版，或将 ffmpeg.exe 放到启动器目录。";
             if (line.IndexOf("start local listener", StringComparison.OrdinalIgnoreCase) >= 0)
                 return "无法监听所选地址。请刷新地址列表或换一个端口。";
             if (line.IndexOf("rejected the host key", StringComparison.OrdinalIgnoreCase) >= 0)

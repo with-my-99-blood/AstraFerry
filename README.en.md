@@ -49,14 +49,14 @@ flowchart LR
 - **Simultaneous keyboard and mouse input:** independent touch tracking, multitouch, physical key codes, left/right modifiers, F1–F24, and the numeric keypad.
 - **Direct touch and relative aiming:** tap or drag the picture to control the desktop; swipe in aim mode to send relative movement. Desktop browsers also support pointer lock.
 - **Full-screen controls:** open the keyboard, phone input method, or game controls without leaving full screen. Move, add, remove, and rebind buttons.
-- **Decoupled video & encoder configuration:** choose quick presets or independently combine resolution (`720p / 900p / 1080p`), frame rate (`30 / 45 / 60 FPS`), bitrate (`2.5–16 Mb/s`), and encoder (`NVENC H.264 / software x264 / VP8`).
+- **Decoupled video & encoder configuration:** choose quick presets or independently combine resolution (`720p / 900p / 1080p`), frame rate (`30 / 45 / 60 FPS`), bitrate (`2.5–16 Mb/s`), and encoder (`NVENC / Media Foundation hardware H.264 / software H.264 / VP8`).
 - **Independent system audio:** video does not wait for audio buffering. Game response takes priority, so sound and picture may differ slightly in timing.
 - **Host speaker mute and privacy screen:** control phone playback, host mute, and host blackout separately. Physical Esc on the PC exits the privacy screen.
 - **Pairing, hardening, and recovery:** LAN/pinned-TLS pairing, single-use cross-network codes, heartbeats, pause/recovery handling, held-input cleanup on disconnect, and an optional hardened Windows service for lock-screen PIN and UAC.
 
 ## Everyday Android connection
 
-The Windows EasyTier 2.6.4 build needs Packet.dll. If missing, extract the [complete upstream x64 package](https://github.com/EasyTier/EasyTier/releases/tag/v2.6.4) and select its easytier-core.exe via **高级设置 → 选择程序**. LAN connections do not require EasyTier.
+The Windows EasyTier 2.6.4 build depends on `Packet.dll` (not redistributed inside AstraFerry's public ZIP). On first click of **组网并启动**—or under **高级设置 → 组件管理 → 一键下载官方包**—the launcher downloads the official EasyTier v2.6.4 archive directly, verifies exact SHA-256 digests for all required binaries (optional HTTPS mirror prefix supported), and binds it automatically. You can also extract the [complete upstream x64 package](https://github.com/EasyTier/EasyTier/releases/tag/v2.6.4) manually and select its `easytier-core.exe` via **高级设置 → 选择程序**. LAN connections do not require EasyTier.
 
 Select **异地组网 · 自动选路** for isolated networks. Start the host and choose **添加手机**. Scan the single-use, two-minute invitation from the Android app. The phone pins the PC public key and stores a device credential protected by Android Keystore. Use **已配对设备** on the PC to revoke a device. Browser and legacy clients use **临时连接**. Network and encoder options are under **高级设置**. The native listener uses the next TCP port (default 8767). LAN and EasyTier endpoints are probed when both were included at enrollment. The controller can retry the other path after ICE or video failure.
 
@@ -103,7 +103,7 @@ Choose a quick preset in the PC launcher, or open **Advanced Settings (高级设
 
 The desktop's aspect ratio is preserved; these are upper bounds. Ultrawide, multiple-monitor, and portrait desktops can produce different frame sizes. Bitrates exclude audio and protocol overhead. A 60 FPS setting is a target, not a guarantee: the source refresh rate, capture/encoding load, network, and phone decoder all matter.
 
-**Automatic** encodes test frames and prefers NVIDIA NVENC H.264, followed by software H.264 and VP8 when unavailable. **Software (软件编码)** prefers CPU H.264, with VP8 fallback if no usable H.264 encoder is available. **VP8 compatibility (VP8 兼容)** forces VP8. NVIDIA NVENC is the current hardware path; other GPUs can use the software path.
+**Automatic** encodes test frames and prefers **NVIDIA NVENC H.264**, then **Windows Media Foundation hardware H.264 (`h264_mf`, covering AMD / Intel / NVIDIA GPUs)**, followed by software H.264 (`libx264` or Windows Media Foundation software `h264_mf`) and VP8 when unavailable. **Software (软件编码)** skips hardware encoders and prefers `libx264` or Media Foundation software H.264, with VP8 fallback; **VP8 compatibility (VP8 兼容)** forces VP8.
 
 The receiver's codec and decoding capabilities also participate in negotiation. If the browser does not support the requested H.264 preset, a verified VP8 path can be selected. An active H.264 session can also try its verified software H.264 fallback after a hardware encoder failure. Startup probing may take a few seconds; an encoder appearing in FFmpeg's list does not by itself prove the driver works. Hardware encoding reduces encoding CPU load, while capture still uses GDI rather than an entirely zero-copy pipeline.
 
@@ -197,12 +197,18 @@ Other useful options: `--encoder auto|software|vp8`, `--ffmpeg <path>`, `--no-vi
 Install Rust/Cargo, Windows C++ build tools and SDK, the .NET Framework 4.x C# compiler, and Go 1.24 or later. Put the tools on PATH and run this in a Visual Studio x64 developer PowerShell:
 
 ```powershell
-.\build.ps1
+# Fetch & SHA-256-verify all external build components (FFmpeg, EasyTier Windows, Android JNI)
+.\scripts\Fetch-Components.ps1 -All
+
+# Build Windows components (or pass -FetchComponents directly)
+.\build.ps1 -FetchComponents
 ```
 
-Output goes to `dist` by default. Use `-OutputDirectory <directory>` for another destination, `-SkipRendezvous` to omit the pairing service, or `-Clean` to remove stale `remote-input*.exe` files in the output directory before building (preserving `ffmpeg.exe`). The build script does not download or copy FFmpeg; provide it separately.
+Output goes to `dist` by default. Use `-OutputDirectory <directory>` for another destination, `-MirrorPrefix <https://...>` for a GitHub download mirror (all extracted binaries are still strictly SHA-256-verified), `-SkipRendezvous` to omit the pairing service, or `-Clean` to remove stale `remote-input*.exe` files before building (preserving `ffmpeg.exe`). Offline builds continue to work with plain `.\build.ps1`.
 
-To build the Android APK locally, place the unmodified upstream EasyTier v2.6.4 `arm64-v8a` library at `android-client/app/src/main/jniLibs/arm64-v8a/libeasytier_android_jni.so` (excluded from Git). Release signing instructions are in [android-client/README.md](android-client/README.md).
+To build a minimal pure-LGPL `ffmpeg.exe` (containing only `gdigrab`, `h264_mf`, `h264_nvenc`, `libvpx`, and `libopus`, avoiding GPL-3.0), trigger the manual GitHub Actions workflow `.github/workflows/build-lean-ffmpeg.yml`.
+
+Release signing instructions for Android are in [android-client/README.md](android-client/README.md) (`.\scripts\Fetch-Components.ps1 -AndroidEasyTier` places the SHA-256-verified `libeasytier_android_jni.so` automatically).
 
 ```powershell
 cargo test --workspace --offline
@@ -237,7 +243,8 @@ After updating, stop the old host, start the new build, refresh the phone page, 
 | `core` | Rust input protocol, deduplication, held state, and disconnect cleanup |
 | `host-win` | Windows scan-code, relative mouse, text injection, and active-desktop tracking |
 | `lan-host` | Modular Go/Pion host (`connection`, `server`, `session`, `desktop_gate`, `media`, `capture`, `audio`, `speakermute`, `rendezvous`) and modular web console (`web/app-*.js`) |
-| `launcher` | Modular Windows launcher (UI, decoupled video settings, network/firewall, EasyTier, QR pairing, and service pipe client) |
+| `launcher` | Modular Windows launcher (UI, decoupled video settings, network/firewall, EasyTier, verified component downloader, QR pairing, and service pipe client) |
+| `scripts` | SHA-256-verified external component fetcher (`Fetch-Components.ps1`) |
 | `service-win` | Hardened Windows `LocalSystem` service (strict ACLs, SHA-256 verification, and kill-on-close JobObject) |
 | `privacy-win` | Local privacy screen helper (default dual-desktop UIAccess curtain + cursor hiding / optional virtual display cutout) and UIAccess install/uninstall scripts |
 | `setup` | Virtual display driver, dedicated mesh RDP firewall, and protected system service installer |
@@ -247,7 +254,7 @@ After updating, stop the old host, start the new build, refresh the phone page, 
 
 Keys, buttons, and wheel events use a reliable channel. Mouse motion uses a separate unreliable low-latency channel, keeping release events reliable without accumulating old movement. [Input protocol v1](docs/input-protocol-v1.md) (Chinese)
 
-Windows GDI capture and absolute input use the primary monitor. Virtual-only privacy mode switches capture to the virtual monitor and rechecks the primary display on return. DXGI/WGC capture, AMD/Intel hardware encoders, other host operating systems, native iOS clients, gamepads, clipboard synchronization, and file transfer are future work, not implemented features.
+Windows GDI capture and absolute input use the primary monitor. Virtual-only privacy mode switches capture to the virtual monitor and rechecks the primary display on return. DXGI/WGC zero-copy capture, other host operating systems, native iOS clients, gamepads, clipboard synchronization, and file transfer are future work, not implemented features.
 
 ## Security and license
 

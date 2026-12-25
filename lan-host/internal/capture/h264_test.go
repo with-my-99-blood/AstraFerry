@@ -157,6 +157,30 @@ func TestH264LevelMatchesRequestedProfile(t *testing.T) {
 	}
 }
 
+func TestH264MediaFoundationArgs(t *testing.T) {
+	for _, tc := range []struct {
+		encoder string
+		wantHW  string
+	}{
+		{"h264_mf_hw", "true"},
+		{"h264_mf_sw", "false"},
+	} {
+		t.Run(tc.encoder, func(t *testing.T) {
+			c := Config{Width: 1280, FPS: 60, BitrateKbps: 5000, actual: tc.encoder, level: 32}
+			if c.CodecName() != "H264" {
+				t.Fatalf("expected H264 codec for %s, got %s", tc.encoder, c.CodecName())
+			}
+			args := c.args()
+			joined := fmt.Sprint(args)
+			for _, need := range []string{"-pix_fmt nv12", "-c:v h264_mf", "-profile:v 66", "-level:v 32", "-rate_control cbr", "-scenario display_remoting", "-hw_encoding " + tc.wantHW, "-bsf:v h264_metadata=aud=remove,h264_metadata=aud=insert"} {
+				if !bytes.Contains([]byte(joined), []byte(need)) {
+					t.Fatalf("missing %q in args: %v", need, args)
+				}
+			}
+		})
+	}
+}
+
 func TestH264VerifiedSyntheticEncoders(t *testing.T) {
 	path := os.Getenv("REMOTE_TEST_FFMPEG")
 	if path == "" {
@@ -166,14 +190,18 @@ func TestH264VerifiedSyntheticEncoders(t *testing.T) {
 		encoder             string
 		width, fps, bitrate int
 	}{
-		{"libx264", 1280, 60, 5000}, {"h264_nvenc", 1280, 60, 5000}, {"h264_nvenc", 1920, 60, 12000},
+		{"libx264", 1280, 60, 5000},
+		{"h264_mf_sw", 1280, 60, 5000},
+		{"h264_mf_hw", 1280, 60, 5000},
+		{"h264_nvenc", 1280, 60, 5000},
+		{"h264_nvenc", 1920, 60, 12000},
 	} {
 		t.Run(fmt.Sprintf("%s-%d-%d", test.encoder, test.width, test.fps), func(t *testing.T) {
 			c := Config{FFmpeg: path, TestPattern: true, Width: test.width, FPS: test.fps, BitrateKbps: test.bitrate, actual: test.encoder}
 			c.level = c.minimumLevel()
 			if err := probeEncoder(c); err != nil {
-				if test.encoder == "h264_nvenc" {
-					t.Skipf("actual NVENC initialization unavailable: %v", err)
+				if isHardwareEncoder(test.encoder) || test.encoder == "h264_mf_sw" {
+					t.Skipf("actual %s initialization unavailable: %v", test.encoder, err)
 				}
 				t.Fatal(err)
 			}

@@ -3,6 +3,7 @@
 /dist/
 /backups/
 /release/
+/.cache/
 
 # Android / Gradle build artifacts, prebuilt native libs, and local SDK path
 android-client/.gradle/

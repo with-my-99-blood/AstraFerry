@@ -2,6 +2,8 @@
 param(
     [string]$OutputDirectory = (Join-Path $PSScriptRoot 'dist'),
     [string]$EasyTierDirectory = (Join-Path $env:ProgramFiles 'EasyTier'),
+    [switch]$FetchComponents,
+    [string]$MirrorPrefix = '',
     [switch]$LocalEasyTier,
     [switch]$SkipRendezvous,
     [switch]$Clean
@@ -21,6 +23,19 @@ New-Item -ItemType Directory -Path $output -Force | Out-Null
 if ($Clean) {
     Get-ChildItem -LiteralPath $output -Filter 'remote-input*.exe' -File -ErrorAction SilentlyContinue |
         Remove-Item -Force
+}
+
+if ($FetchComponents) {
+    $fetchArgs = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $root 'scripts\Fetch-Components.ps1'), '-FFmpeg', '-EasyTier', '-OutputDirectory', $output)
+    if ($LocalEasyTier) { $fetchArgs += '-IncludeLocalPacket' }
+    if ($MirrorPrefix) { $fetchArgs += @('-MirrorPrefix', $MirrorPrefix) }
+    & powershell.exe @fetchArgs
+    if ($LASTEXITCODE -ne 0) { throw 'Fetch-Components.ps1 failed' }
+    $cachedEasyTier = Join-Path $root '.cache\components\easytier-2.6.4'
+    if (-not (Test-Path -LiteralPath (Join-Path $EasyTierDirectory 'easytier-core.exe')) -and
+        (Test-Path -LiteralPath (Join-Path $cachedEasyTier 'easytier-core.exe'))) {
+        $EasyTierDirectory = $cachedEasyTier
+    }
 }
 
 if (Test-Path -LiteralPath (Join-Path $EasyTierDirectory 'easytier-core.exe')) {
@@ -80,7 +95,7 @@ if (-not (Test-Path -LiteralPath $csc -PathType Leaf)) {
 }
 $launcher = Join-Path $output 'remote-input.exe'
 $launcherSources = @(Get-ChildItem -LiteralPath (Join-Path $root 'launcher') -Filter '*.cs' -File | Sort-Object Name | ForEach-Object { $_.FullName })
-& $csc /nologo /codepage:65001 /target:winexe /optimize+ /warn:4 /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.ServiceProcess.dll "/resource:$root\brand\twin-stars.png,Stars.png" "/win32icon:$root\brand\twin-stars.ico" "/out:$launcher" @launcherSources $versionSource
+& $csc /nologo /codepage:65001 /target:winexe /optimize+ /warn:4 /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.ServiceProcess.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll "/resource:$root\brand\twin-stars.png,Stars.png" "/win32icon:$root\brand\twin-stars.ico" "/out:$launcher" @launcherSources $versionSource
 if ($LASTEXITCODE -ne 0) { throw 'Windows launcher build failed' }
 
 $service = Join-Path $output 'remote-input-service.exe'
