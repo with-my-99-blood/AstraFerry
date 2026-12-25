@@ -75,6 +75,7 @@
     moveModeKeys.setAttribute("aria-pressed", String(moveMode === "keys"));
     moveModeWheel.setAttribute("aria-pressed", String(moveMode === "wheel"));
     fullscreenMoveMode.setAttribute("aria-pressed", String(moveMode === "wheel"));
+    fullscreenMoveMode.textContent = moveMode === "wheel" ? "方向控制：虚拟轮盘" : "方向控制：WASD 按键";
     fullscreenMoveMode.title = moveMode === "wheel" ? "当前：方向轮盘（点按切回 WASD 按键）" : "当前：WASD 按键（点按切换方向轮盘）";
     fullscreenMoveMode.setAttribute("aria-label", fullscreenMoveMode.title);
     if (notify) {
@@ -219,7 +220,11 @@
   moveModeKeys.addEventListener("click", () => setMoveMode("keys"));
   moveModeWheel.addEventListener("click", () => setMoveMode("wheel"));
   fullscreenMoveMode.addEventListener("click", () => setMoveMode(moveMode === "wheel" ? "keys" : "wheel"));
-  immersivePointerLock.addEventListener("click", () => pointerLock.click());
+  immersivePointerLock.addEventListener("click", () => {
+    const menuClose = byId("session-menu-close");
+    if (menuClose && !byId("session-menu")?.hidden) menuClose.click();
+    pointerLock.click();
+  });
   fullscreenToggle.addEventListener("click", () => {
     if (immersive) exitFullscreen().catch(() => {});
     else enterFullscreen();

@@ -126,6 +126,10 @@ function updateDesktopState(s, state, resume, windowsLocked = false) {
 function updateVideoMode(info) {
   $("video-mode-status").textContent = info.video === false ? "无画面" :
     info.testPattern ? "彩色测试图" : info.video ? "实时桌面" : "等待画面";
+  if (info?.version) {
+    const buildEl = $("client-build");
+    if (buildEl) buildEl.textContent = info.version;
+  }
 }
 
 function playVideo(s) {
@@ -183,6 +187,10 @@ function updateSessionTools() {
   const tools = $("session-tools");
   tools.hidden = !s;
   if (tools.hidden) showSessionMenu(false);
+  if (info?.version) {
+    const buildEl = $("client-build");
+    if (buildEl) buildEl.textContent = info.version;
+  }
   const target = $("video-target");
   target.hidden = !info?.videoWidth || !info?.video;
   if (!target.hidden) {

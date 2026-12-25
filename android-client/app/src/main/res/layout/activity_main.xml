@@ -9,6 +9,7 @@
     android:fillViewport="true">
 
     <LinearLayout
+        android:id="@+id/rootContent"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
@@ -70,13 +71,67 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <TextView
+        <!-- Paired Host Summary Card (visible when a PC is paired) -->
+        <LinearLayout
+            android:id="@+id/pairedHostCard"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="14dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_status_badge"
+                    android:paddingStart="9dp"
+                    android:paddingTop="3dp"
+                    android:paddingEnd="9dp"
+                    android:paddingBottom="3dp"
+                    android:text="已绑定电脑"
+                    android:textColor="@color/accent_green"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/pairedHostMesh"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/pairedHostAddress"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:fontFamily="monospace"
+                android:textColor="@color/text_primary"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/onboardingHint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
             android:text="先在电脑上启动主机。看到「等待连接」后，点「添加手机」并扫码。"
-            android:textSize="14sp"
             android:textColor="@color/text_secondary"
-            android:layout_marginBottom="12dp" />
+            android:textSize="14sp" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -84,25 +139,26 @@
             android:orientation="horizontal">
 
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnPasteConfig"
+                android:id="@+id/btnScanQr"
                 style="@style/Widget.Material3.Button.TonalButton"
                 android:layout_width="0dp"
                 android:layout_height="48dp"
                 android:layout_marginEnd="6dp"
                 android:layout_weight="1"
-                android:text="粘贴配置"
+                android:text="扫码导入"
                 android:textColor="@color/accent_green"
+                android:textStyle="bold"
                 app:backgroundTint="@color/accent_green_bg"
                 app:cornerRadius="12dp" />
 
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnScanQr"
+                android:id="@+id/btnPasteConfig"
                 style="@style/Widget.Material3.Button.OutlinedButton"
                 android:layout_width="0dp"
                 android:layout_height="48dp"
                 android:layout_marginStart="6dp"
                 android:layout_weight="1"
-                android:text="扫码导入"
+                android:text="粘贴配置"
                 android:textColor="@color/text_primary"
                 app:cornerRadius="12dp"
                 app:strokeColor="@color/border_subtle" />
@@ -133,7 +189,7 @@
                 android:layout_width="0dp"
                 android:layout_height="46dp"
                 android:layout_weight="1"
-                android:text="直接控屏"
+                android:text="局域网直连"
                 android:textColor="@color/text_primary"
                 android:textSize="13sp"
                 app:cornerRadius="12dp"
@@ -439,16 +495,26 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/windowsLogin"
+            style="@style/Widget.Material3.Button.OutlinedButton"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="46dp"
+            android:layout_marginTop="14dp"
             android:text="Windows 登录与管理 · 仅限专用组网"
-            style="@style/Widget.Material3.Button.OutlinedButton" />
+            android:textColor="@color/status_amber"
+            android:textSize="13sp"
+            app:cornerRadius="12dp"
+            app:strokeColor="@color/border_subtle" />
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/forgetPhone"
-            style="?android:attr/borderlessButtonStyle"
+            style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="忘记已保存的配对" />
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="6dp"
+            android:text="忘记本机已保存的配对"
+            android:textColor="@color/status_red"
+            android:textSize="13sp"
+            android:visibility="gone" />
     </LinearLayout>
 </ScrollView>

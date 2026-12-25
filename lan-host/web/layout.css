@@ -44,7 +44,7 @@
   font-size: calc(17px * var(--key-scale));
   overflow-wrap: anywhere;
   text-align: center;
-  background: #272c25e8;
+  background: #182542e8;
   pointer-events: auto;
 }
 
@@ -68,8 +68,8 @@
 
 #console[data-layout-editing="true"] .layout-layer {
   border-radius: 7px;
-  box-shadow: inset 0 0 0 1px #f6b94e78;
-  background: radial-gradient(circle, #efc176a8 .65px, transparent 1px) 0 0 / 18px 18px;
+  box-shadow: inset 0 0 0 1px #64e3fa88;
+  background: radial-gradient(circle, #64e3fa70 .65px, transparent 1px) 0 0 / 18px 18px;
 }
 
 #console[data-layout-editing="true"] .layout-key { cursor: grab; }
@@ -82,7 +82,7 @@
 
 #fullscreen-layout-toggle[aria-expanded="true"] {
   color: var(--accent-high);
-  border-color: #936c32;
+  border-color: var(--accent-border);
 }
 
 .layout-panel {

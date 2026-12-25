@@ -105,19 +105,26 @@ namespace RemoteInput
         private string lastHostError;
         private bool updatingVideo;
         private bool updatingAddresses;
-        private bool setupExpanded;
-        private bool pairingExpanded;
         private readonly Button addPhone = ActionButton("添加手机", false);
         private readonly Button manage = ActionButton("已配对设备", false);
         private readonly CheckBox virtualScreen = new CheckBox { AutoSize = true, Text = "停用实体屏 · 仅保留虚拟显示器（可选）" };
+        private readonly LinkLabel installServiceHint = new LinkLabel { AutoSize = true, Visible = false };
         private readonly CheckBox systemDesktopMode = new CheckBox { AutoSize = true, Text = "支持锁屏输 PIN 与 UAC（系统服务）" };
+        private readonly TableLayoutPanel body;
         private bool loginBindingPending;
         private bool loginVerified;
         private bool IsHostRunning { get { return host != null || serviceHost != null; } }
 
-        private int BaseClientHeight()
+        private void FitClientHeight()
         {
-            return SystemServiceConfigured() ? 528 : 498;
+            if (body == null || IsDisposed)
+                return;
+            body.PerformLayout();
+            int desired = body.PreferredSize.Height + 16;
+            int maxHeight = Screen.FromControl(this).WorkingArea.Height - 72;
+            int clamped = Math.Max(450, Math.Min(desired, Math.Max(450, maxHeight)));
+            if (Math.Abs(ClientSize.Height - clamped) > 4)
+                ClientSize = new Size(ClientSize.Width, clamped);
         }
 
         private string mobilePin;
@@ -129,14 +136,14 @@ namespace RemoteInput
             Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             Text = "星渡 AstraFerry " + Application.ProductVersion + " · Windows 主机";
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(694, BaseClientHeight());
-            MinimumSize = new Size(642, 390);
+            ClientSize = new Size(694, 520);
+            MinimumSize = new Size(642, 420);
             BackColor = Background;
             ForeColor = Ink;
             Font = new Font("Microsoft YaHei UI", 10);
             AutoScaleMode = AutoScaleMode.Dpi;
 
-            var body = StackPanel(Background, new Padding(24, 16, 24, 16));
+            body = StackPanel(Background, new Padding(24, 16, 24, 16));
             body.Dock = DockStyle.Fill;
             body.AutoScroll = true;
             Controls.Add(body);
@@ -326,6 +333,14 @@ namespace RemoteInput
             AddRow(summary, quality, 10);
             AddRow(summary, Row(audio, privacy, speakerMute), 6);
             AddRow(summary, virtualScreen, 4);
+            installServiceHint.Text = "提示：安装后台系统服务后，黑屏遮罩可同步覆盖开始菜单、锁屏与 UAC（点此配置）";
+            installServiceHint.LinkColor = Accent;
+            installServiceHint.ActiveLinkColor = Ink;
+            installServiceHint.VisitedLinkColor = Accent;
+            installServiceHint.LinkBehavior = LinkBehavior.HoverUnderline;
+            installServiceHint.MaximumSize = new Size(560, 0);
+            installServiceHint.LinkClicked += delegate { ManageSystemFeatures(); };
+            AddRow(summary, installServiceHint, 4);
             systemDesktopMode.ForeColor = Ink;
             bool serviceReady = SystemServiceConfigured();
             systemDesktopMode.Visible = serviceReady;
@@ -343,6 +358,8 @@ namespace RemoteInput
                         ? "已选择黑屏遮罩（不改分辨率与多屏布局，隐藏本地鼠标；启用系统服务可同步覆盖开始菜单、UAC 与锁屏）。"
                         : "已选择黑屏遮罩（不改分辨率与多屏布局，隐藏本地鼠标；在「显示与登录」安装后台服务可覆盖开始菜单、UAC 与锁屏）。";
                 }
+                UpdateButtons();
+                FitClientHeight();
             };
             virtualScreen.Click += delegate {
                 note.Text = virtualScreen.Checked
@@ -355,12 +372,9 @@ namespace RemoteInput
             setup.Visible = false;
             advanced.Click += delegate {
                 setup.Visible = !setup.Visible;
-                setupExpanded = setup.Visible;
                 advanced.Text = setup.Visible ? "收起设置" : "高级设置";
-                if (setup.Visible) {
-                    ClientSize = new Size(ClientSize.Width, Math.Min(Screen.FromControl(this).WorkingArea.Height - 80, 785));
-                    body.ScrollControlIntoView(setup);
-                } else ClientSize = new Size(ClientSize.Width, pairingExpanded ? (BaseClientHeight() + 225) : BaseClientHeight());
+                FitClientHeight();
+                if (setup.Visible) body.ScrollControlIntoView(setup);
             };
             remoteMode.CheckedChanged += delegate {
                 if (remoteMode.Checked && !setup.Visible) advanced.PerformClick();
@@ -411,9 +425,8 @@ namespace RemoteInput
             pairing.Visible = false;
             temporary.Click += delegate {
                 pairing.Visible = !pairing.Visible;
-                pairingExpanded = pairing.Visible;
                 temporary.Text = pairing.Visible ? "收起临时码" : "临时连接";
-                if (!setupExpanded) ClientSize = new Size(ClientSize.Width, pairing.Visible ? (BaseClientHeight() + 225) : BaseClientHeight());
+                FitClientHeight();
             };
             remoteMode.CheckedChanged += delegate { if (remoteMode.Checked && !pairing.Visible) temporary.PerformClick(); };
             AddRow(body, pairing, 12);
@@ -488,6 +501,7 @@ namespace RemoteInput
             RefreshAddresses();
             RefreshFirewallStatus();
             if (MeshLoginConfigured()) meshMode.Checked = true;
+            LoadLauncherPrefs();
             if (RestoreSettings(args))
                 note.Text = remoteMode.Checked ? "已保留连接设置，请重新填写主机登记密钥后启动。"
                     : "已保留连接设置。确认后启动主机，并让手机重新连接。";
@@ -496,6 +510,7 @@ namespace RemoteInput
             UpdatePermissionLabel();
             UpdateButtons();
             UpdateQrCode();
+            FitClientHeight();
             if (autoStartEasyTierPending && administrator && meshMode.Checked)
             {
                 autoStartEasyTierPending = false;
@@ -508,8 +523,91 @@ namespace RemoteInput
             }
         }
 
+        private static string LauncherPrefsPath()
+        {
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "RemoteInput", "launcher.cfg");
+        }
+
+        private void LoadLauncherPrefs()
+        {
+            string path = LauncherPrefsPath();
+            if (!File.Exists(path))
+                return;
+            try
+            {
+                int width = 0, fps = 0, bitrate = 0;
+                string encoder = null;
+                foreach (string rawLine in File.ReadAllLines(path, System.Text.Encoding.UTF8))
+                {
+                    int sep = rawLine.IndexOf('=');
+                    if (sep <= 0) continue;
+                    string key = rawLine.Substring(0, sep).Trim();
+                    string value = rawLine.Substring(sep + 1).Trim();
+                    if (key == "mode")
+                    {
+                        if (value == "mesh") meshMode.Checked = true;
+                        else if (value == "remote") remoteMode.Checked = true;
+                        else if (value == "lan") lanMode.Checked = true;
+                    }
+                    else if (key == "port")
+                    {
+                        int p;
+                        if (Int32.TryParse(value, System.Globalization.NumberStyles.None,
+                            System.Globalization.CultureInfo.InvariantCulture, out p) && p >= 1 && p <= 65535)
+                            port.Value = p;
+                    }
+                    else if (key == "video_width") Int32.TryParse(value, out width);
+                    else if (key == "video_fps") Int32.TryParse(value, out fps);
+                    else if (key == "video_bitrate") Int32.TryParse(value, out bitrate);
+                    else if (key == "video_encoder") encoder = value;
+                    else if (key == "audio") audio.Checked = value == "1";
+                    else if (key == "privacy") privacy.Checked = value == "1";
+                    else if (key == "virtual_screen") virtualScreen.Checked = value == "1" && privacy.Checked;
+                    else if (key == "speaker_mute") speakerMute.Checked = value == "1";
+                    else if (key == "system_desktop") systemDesktopMode.Checked = value == "1" && SystemServiceConfigured();
+                }
+                if (width > 0 && fps > 0 && bitrate > 0 && !String.IsNullOrEmpty(encoder))
+                    ApplyVideoSettings(width, fps, bitrate, encoder);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        private void SaveLauncherPrefs()
+        {
+            try
+            {
+                string path = LauncherPrefsPath();
+                string dir = Path.GetDirectoryName(path);
+                if (!String.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                    Directory.CreateDirectory(dir);
+                var video = CurrentVideoSettings();
+                string mode = remoteMode.Checked ? "remote" : meshMode.Checked ? "mesh" : "lan";
+                string[] lines =
+                {
+                    "mode=" + mode,
+                    "port=" + ((int)port.Value).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    "video_width=" + video.Width.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    "video_fps=" + video.Fps.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    "video_bitrate=" + video.BitrateKbps.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    "video_encoder=" + video.Encoder,
+                    "audio=" + (audio.Checked ? "1" : "0"),
+                    "privacy=" + (privacy.Checked ? "1" : "0"),
+                    "virtual_screen=" + (virtualScreen.Checked ? "1" : "0"),
+                    "speaker_mute=" + (speakerMute.Checked ? "1" : "0"),
+                    "system_desktop=" + (systemDesktopMode.Checked ? "1" : "0"),
+                };
+                File.WriteAllLines(path, lines, new System.Text.UTF8Encoding(false));
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
         private void HandleClosing(object sender, FormClosingEventArgs e)
         {
+            SaveLauncherPrefs();
             if (!IsHostRunning)
             {
                 StopEasyTier(false);
@@ -609,12 +707,16 @@ namespace RemoteInput
             systemDesktopMode.Enabled = idle && serviceReady && !demo.Checked;
             start.Visible = idle;
             stop.Visible = !idle;
-            addPhone.Visible = !idle && !remoteMode.Checked && !demo.Checked;
+            addPhone.Visible = !remoteMode.Checked && !demo.Checked;
             start.Enabled = idle && !loginBindingPending && (hasValidAddress || (meshMode.Checked && !meshRunning));
             start.Text = NeedsBuiltInMesh() ? "组网并启动" : "启动主机";
             addPhone.Enabled = !idle && !stopping && mobilePin != null && runningAllInterfaces;
+            addPhone.BackColor = addPhone.Enabled ? Accent : Field;
+            addPhone.ForeColor = addPhone.Enabled ? Background : Ink;
+            addPhone.FlatAppearance.BorderColor = addPhone.Enabled ? Accent : Line;
             virtualScreen.Enabled = idle && !demo.Checked && !remoteMode.Checked;
             virtualScreen.Visible = privacy.Checked && !remoteMode.Checked;
+            installServiceHint.Visible = idle && privacy.Checked && !virtualScreen.Checked && !serviceReady && !demo.Checked;
             if (remoteMode.Checked && virtualScreen.Checked) { virtualScreen.Checked = false; }
             stop.Enabled = !idle && !stopping;
             allowFirewall.Visible = !remoteMode.Checked && !firewallReady;

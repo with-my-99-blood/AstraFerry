@@ -118,20 +118,58 @@ namespace RemoteInput
             try
             {
                 Directory.CreateDirectory(Devices);
-                using (var dialog = new Form { Text = "已配对设备", ClientSize = new Size(410,260), StartPosition = FormStartPosition.CenterParent, Font = Font })
-                using (var list = new ListBox { Dock = DockStyle.Fill })
-                using (var revoke = new Button { Dock = DockStyle.Bottom, Height = 44, Text = "撤销所选手机的控制权限" })
+                using (var dialog = new Form
                 {
+                    Text = "已配对设备 · 星渡",
+                    ClientSize = new Size(440, 300),
+                    StartPosition = FormStartPosition.CenterParent,
+                    FormBorderStyle = FormBorderStyle.FixedDialog,
+                    MaximizeBox = false,
+                    MinimizeBox = false,
+                    BackColor = Background,
+                    ForeColor = Ink,
+                    AutoScaleMode = AutoScaleMode.Dpi,
+                    Font = Font,
+                })
+                using (var list = new ListBox
+                {
+                    Dock = DockStyle.Fill,
+                    BackColor = Field,
+                    ForeColor = Ink,
+                    BorderStyle = BorderStyle.FixedSingle,
+                    IntegralHeight = false,
+                })
+                {
+                    var layout = Grid(1, Background);
+                    layout.Dock = DockStyle.Fill;
+                    layout.Padding = new Padding(16, 14, 16, 14);
+                    layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+                    layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                    layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+                    layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+                    var title = SectionTitle("已授权的移动设备");
+                    title.Margin = new Padding(0, 0, 0, 8);
+                    list.Margin = new Padding(0, 0, 0, 10);
+
+                    var revoke = ActionButton("撤销所选手机的控制权限", false);
+                    revoke.Dock = DockStyle.Fill;
+                    revoke.MinimumSize = new Size(0, 42);
+                    revoke.ForeColor = Red;
+
                     var files = Directory.GetFiles(Devices, "*.device");
-                    foreach (var file in files) list.Items.Add(File.ReadAllText(file) + "  ·  " + Path.GetFileName(file).Substring(0,6));
-                    if (files.Length == 0) { list.Items.Add("暂无设备。启动主机后点「添加手机」。"); revoke.Enabled = false; }
+                    foreach (var file in files) list.Items.Add(File.ReadAllText(file) + "  ·  " + Path.GetFileName(file).Substring(0, 6));
+                    if (files.Length == 0) { list.Items.Add("暂无设备。启动主机后点「添加手机」扫码授权。"); revoke.Enabled = false; }
                     revoke.Click += delegate {
                         if (list.SelectedIndex < 0 || MessageBox.Show(dialog, "撤销后需要重新扫码。继续吗？", "撤销授权", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
                         try { File.Delete(files[list.SelectedIndex]); dialog.Close(); }
-                        catch (Exception e) { MessageBox.Show(dialog,e.Message); }
+                        catch (Exception e) { MessageBox.Show(dialog, e.Message); }
                     };
-                    dialog.Controls.Add(list);
-                    dialog.Controls.Add(revoke);
+
+                    layout.Controls.Add(title, 0, 0);
+                    layout.Controls.Add(list, 0, 1);
+                    layout.Controls.Add(revoke, 0, 2);
+                    dialog.Controls.Add(layout);
                     dialog.ShowDialog(this);
                 }
             }

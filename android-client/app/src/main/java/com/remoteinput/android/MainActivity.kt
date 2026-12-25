@@ -12,11 +12,13 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -39,6 +41,11 @@ class MainActivity : AppCompatActivity() {
     private var currentInstanceId: String = ""
 
     private lateinit var statusBadge: TextView
+    private lateinit var pairedHostCard: View
+    private lateinit var pairedHostMesh: TextView
+    private lateinit var pairedHostAddress: TextView
+    private lateinit var onboardingHint: TextView
+    private lateinit var forgetPhone: MaterialButton
     private lateinit var btnPasteConfig: MaterialButton
     private lateinit var btnScanQr: MaterialButton
     private lateinit var inputNetworkName: TextInputEditText
@@ -93,6 +100,16 @@ class MainActivity : AppCompatActivity() {
 
         configRepo = ConfigRepository(this)
         bindViews()
+        val rootContent = findViewById<View>(R.id.rootContent)
+        val baseLeft = rootContent.paddingLeft
+        val baseTop = rootContent.paddingTop
+        val baseRight = rootContent.paddingRight
+        val baseBottom = rootContent.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(rootContent) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            view.setPadding(baseLeft + bars.left, baseTop + bars.top, baseRight + bars.right, baseBottom + bars.bottom)
+            insets
+        }
         val manual = findViewById<View>(R.id.manualConfig)
         val toggle = findViewById<MaterialButton>(R.id.toggleConfig)
         fun showManual(open: Boolean) {
@@ -120,6 +137,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun bindViews() {
         statusBadge = findViewById(R.id.statusBadge)
+        pairedHostCard = findViewById(R.id.pairedHostCard)
+        pairedHostMesh = findViewById(R.id.pairedHostMesh)
+        pairedHostAddress = findViewById(R.id.pairedHostAddress)
+        onboardingHint = findViewById(R.id.onboardingHint)
+        forgetPhone = findViewById(R.id.forgetPhone)
         btnPasteConfig = findViewById(R.id.btnPasteConfig)
         btnScanQr = findViewById(R.id.btnScanQr)
         inputNetworkName = findViewById(R.id.inputNetworkName)
@@ -149,6 +171,28 @@ class MainActivity : AppCompatActivity() {
         inputPeer.setText(cfg.peer)
         inputHostUrl.setText(cfg.hostUrl)
         inputPairCode.setText(cfg.pairCode)
+        refreshPairedHostUi(cfg)
+    }
+
+    private fun refreshPairedHostUi(cfg: AppConfig = readFormConfig()) {
+        val paired = devices.matches(cfg.hostUrl)
+        pairedHostCard.visibility = if (paired) View.VISIBLE else View.GONE
+        onboardingHint.visibility = if (paired) View.GONE else View.VISIBLE
+        forgetPhone.visibility = if (paired || devices.pin.isNotEmpty()) View.VISIBLE else View.GONE
+        if (paired) {
+            val cleanHost = cfg.hostUrl.removePrefix("http://").removePrefix("https://").trimEnd('/')
+            val lan = devices.lan
+            pairedHostAddress.text = if (lan.isNotEmpty() && !cleanHost.startsWith("$lan:")) {
+                "$cleanHost  ·  局域网 $lan"
+            } else {
+                cleanHost
+            }
+            pairedHostMesh.text = if (cfg.networkName.isNotBlank()) {
+                "组网：${cfg.networkName}"
+            } else {
+                "局域网已认证主机"
+            }
+        }
     }
 
     private fun readFormConfig(): AppConfig {
@@ -187,14 +231,17 @@ class MainActivity : AppCompatActivity() {
             showPeerPresetDialog()
         }
 
-        findViewById<android.widget.Button>(R.id.forgetPhone).setOnClickListener {
-            android.app.AlertDialog.Builder(this).setTitle("忘记本机保存的配对？")
-                .setMessage("会清除手机上的设备凭据和组网配置。要撤销电脑授权，请到电脑端的已配对设备操作。")
-                .setNegativeButton("取消", null).setPositiveButton("忘记") { _, _ ->
+        forgetPhone.setOnClickListener {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("忘记本机保存的配对？")
+                .setMessage("会清除手机上的设备凭据和组网配置。要撤销电脑授权，请到电脑端的「已配对设备」操作。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("忘记") { _, _ ->
                     devices.forget()
                     configRepo.save(AppConfig(instanceId = currentInstanceId))
                     loadSavedConfig()
-                }.show()
+                }
+                .show()
         }
         btnConnectAndControl.setOnClickListener {
             onConnectAndControlClicked()
@@ -320,7 +367,9 @@ class MainActivity : AppCompatActivity() {
             filled.add("配对码")
         }
 
-        configRepo.save(readFormConfig())
+        val savedCfg = readFormConfig()
+        configRepo.save(savedCfg)
+        refreshPairedHostUi(savedCfg)
         val summary = if (filled.isEmpty()) "未识别到字段" else "已从${sourceLabel}导入：${filled.joinToString("、")}"
         statusDetailText.text = summary
         Toast.makeText(this, summary, Toast.LENGTH_SHORT).show()
@@ -526,7 +575,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showPeerPresetDialog() {
         val labels = AppConfig.PEER_PRESETS.map { "${it.label}\n${it.uri}" }.toTypedArray()
-        AlertDialog.Builder(this)
+        MaterialAlertDialogBuilder(this)
             .setTitle("选择可用公共节点")
             .setItems(labels) { _, which ->
                 val preset = AppConfig.PEER_PRESETS[which]

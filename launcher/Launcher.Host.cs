@@ -279,6 +279,7 @@ namespace RemoteInput
             if (administrator || IsHostRunning || stopping)
                 return;
             SaveMeshConfig();
+            SaveLauncherPrefs();
             try
             {
                 if (HasHostInThisSession())
@@ -351,35 +352,98 @@ namespace RemoteInput
             {
                 Text = serviceInstalled ? "显示与登录 · " + ServiceStatusText() : "显示与登录",
                 Font = Font,
-                ClientSize = new Size(496, 492),
+                BackColor = Background,
+                ForeColor = Ink,
+                AutoScaleMode = AutoScaleMode.Dpi,
+                ClientSize = new Size(520, 480),
                 FormBorderStyle = FormBorderStyle.FixedDialog,
                 MaximizeBox = false,
                 MinimizeBox = false,
                 StartPosition = FormStartPosition.CenterParent,
             })
             {
+                var content = StackPanel(Background, new Padding(18, 16, 18, 16));
+                content.Dock = DockStyle.Fill;
+                dialog.Controls.Add(content);
+
+                var infoCard = StackPanel(Panel, new Padding(12, 10, 12, 10));
+                AddRow(infoCard, SectionTitle("系统能力说明"), 6);
                 var text = new Label
                 {
-                    Left = 18,
-                    Top = 16,
-                    Width = 460,
-                    Height = 160,
-                    Text = "锁屏与 UAC：安装 LocalSystem 服务后，可在手机输入 PIN 并确认 UAC。可随时卸载。\r\n\r\n" +
-                           "虚拟屏：用于停用实体显示输出。安装驱动可能使画面短暂闪烁。\r\n\r\n" +
-                           "专用登录：仅向内置组网开放 TCP 3389。撤销配对不会撤销 Windows 账户。"
+                    AutoSize = true,
+                    MaximumSize = new Size(456, 0),
+                    ForeColor = Muted,
+                    Text = "后台系统服务（推荐）：支持锁屏输 PIN、操作 UAC，并让黑屏遮罩自动覆盖 Windows 11 开始菜单、UAC 与锁屏，可随时卸载。\r\n\r\n" +
+                           "虚拟屏（可选）：用于彻底断开实体显示器信号。安装驱动可能使画面短暂闪烁。\r\n\r\n" +
+                           "专用登录（可选）：仅向内置组网开放 TCP 3389。撤销配对不会撤销 Windows 账户。"
                 };
-                var serviceBtn = new Button { Text = serviceText, Left = 18, Top = 184, Width = 460, Height = 42 };
-                var display = new Button { Text = "安装虚拟屏", Left = 18, Top = 236, Width = 176, Height = 42 };
-                var login = new Button { Text = loginText, Left = 206, Top = 236, Width = 272, Height = 42 };
+                AddRow(infoCard, text, 0);
+                AddRow(content, infoCard, 12);
+
+                var serviceBtn = ActionButton(serviceText, !serviceInstalled);
+                serviceBtn.Dock = DockStyle.Top;
+                serviceBtn.MinimumSize = new Size(0, 42);
+                if (serviceInstalled)
+                {
+                    serviceBtn.ForeColor = Red;
+                }
                 serviceBtn.Click += delegate { operation = serviceInstalled ? "undo-service" : "service"; dialog.DialogResult = DialogResult.OK; dialog.Close(); };
-                var status = new Label { Left = 18, Top = 294, Width = 460, Height = 96,
-                    Text = "安装后将自动检查驱动及显示配置。已安装时可直接点「重新检测」。" };
-                var progress = new ProgressBar { Left = 18, Top = 392, Width = 460, Height = 6,
-                    Style = ProgressBarStyle.Marquee, Visible = false };
-                var check = new Button { Text = "重新检测", Left = 18, Top = 416, Width = 132, Height = 42 };
-                var settings = new Button { Text = "显示设置", Left = 160, Top = 416, Width = 132, Height = 42 };
-                var logs = new Button { Text = "查看安装日志", Left = 302, Top = 416, Width = 176, Height = 42 };
-                dialog.Controls.AddRange(new Control[] { status, progress, check, settings, logs });
+                AddRow(content, serviceBtn, 8);
+
+                var extraRow = Grid(2, Background);
+                extraRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 44));
+                extraRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 56));
+                var display = ActionButton("安装虚拟屏（可选）", false);
+                display.Dock = DockStyle.Fill;
+                display.MinimumSize = new Size(0, 40);
+                display.Margin = new Padding(0, 0, 6, 0);
+                var login = ActionButton(loginText, false);
+                login.Dock = DockStyle.Fill;
+                login.MinimumSize = new Size(0, 40);
+                login.Margin = new Padding(6, 0, 0, 0);
+                extraRow.Controls.Add(display, 0, 0);
+                extraRow.Controls.Add(login, 1, 0);
+                AddRow(content, extraRow, 12);
+
+                var statusCard = StackPanel(Panel, new Padding(12, 10, 12, 10));
+                AddRow(statusCard, SectionTitle("状态与工具"), 6);
+                var status = new Label
+                {
+                    AutoSize = true,
+                    MaximumSize = new Size(456, 0),
+                    MinimumSize = new Size(0, 44),
+                    ForeColor = Ink,
+                    Text = "安装后将自动检查驱动及显示配置。已安装时可直接点「重新检测」。"
+                };
+                var progress = new ProgressBar
+                {
+                    Dock = DockStyle.Top,
+                    Height = 6,
+                    Style = ProgressBarStyle.Marquee,
+                    Visible = false
+                };
+                var toolRow = Grid(3, Panel);
+                toolRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32));
+                toolRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32));
+                toolRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 36));
+                var check = ActionButton("重新检测", false);
+                check.Dock = DockStyle.Fill;
+                check.Margin = new Padding(0, 0, 6, 0);
+                var settings = ActionButton("显示设置", false);
+                settings.Dock = DockStyle.Fill;
+                settings.Margin = new Padding(3, 0, 3, 0);
+                var logs = ActionButton("查看安装日志", false);
+                logs.Dock = DockStyle.Fill;
+                logs.Margin = new Padding(6, 0, 0, 0);
+                toolRow.Controls.Add(check, 0, 0);
+                toolRow.Controls.Add(settings, 1, 0);
+                toolRow.Controls.Add(logs, 2, 0);
+                AddRow(statusCard, status, 6);
+                AddRow(statusCard, progress, 8);
+                AddRow(statusCard, toolRow, 0);
+                AddRow(content, statusCard, 0);
+
+                var allButtons = new Button[] { serviceBtn, display, login, check, settings, logs };
                 bool busy = false;
                 dialog.FormClosing += delegate(object sender, FormClosingEventArgs e) {
                     if (busy && e.CloseReason == CloseReason.UserClosing) e.Cancel = true;
@@ -401,7 +465,7 @@ namespace RemoteInput
                     if (busy) return;
                     busy = true;
                     progress.Visible = true;
-                    foreach (Control c in dialog.Controls) if (c is Button) c.Enabled = false;
+                    foreach (Button b in allButtons) b.Enabled = false;
                     try {
                         if (install) {
                             status.Text = "正在检查或安装虚拟屏驱动，请确认管理员授权。屏幕可能短暂闪烁。";
@@ -422,7 +486,7 @@ namespace RemoteInput
                         busy = false;
                         if (!dialog.IsDisposed) {
                             progress.Visible = false;
-                            foreach (Control c in dialog.Controls) if (c is Button) c.Enabled = true;
+                            foreach (Button b in allButtons) b.Enabled = true;
                             note.Text = status.Text;
                         }
                     }
@@ -430,7 +494,8 @@ namespace RemoteInput
                 display.Click += async delegate { await inspect(true); };
                 check.Click += async delegate { await inspect(false); };
                 login.Click += delegate { operation = configured ? "undo-login" : "login"; dialog.DialogResult = DialogResult.OK; dialog.Close(); };
-                dialog.Controls.AddRange(new Control[] { text, serviceBtn, display, login });
+                content.PerformLayout();
+                dialog.ClientSize = new Size(520, Math.Max(420, content.PreferredSize.Height + 16));
                 if (dialog.ShowDialog(this) != DialogResult.OK || operation == null) return;
                 try {
                     loginBindingPending = true;
@@ -443,8 +508,7 @@ namespace RemoteInput
                         bool serviceReady = SystemServiceConfigured();
                         systemDesktopMode.Visible = serviceReady;
                         systemDesktopMode.Checked = false;
-                        if (!setupExpanded && !pairingExpanded)
-                            ClientSize = new Size(ClientSize.Width, BaseClientHeight());
+                        FitClientHeight();
                     }
                     RefreshAddresses();
                     UpdatePermissionLabel();
@@ -524,6 +588,7 @@ namespace RemoteInput
         {
             if (IsHostRunning)
                 return;
+            SaveLauncherPrefs();
 
             string directory = AppDomain.CurrentDomain.BaseDirectory;
             string executable = Path.Combine(directory, "remote-input-host.exe");
