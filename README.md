@@ -150,7 +150,10 @@ Windows build 20348 及以后版本使用独立进程混音采集，电脑扬声
 
 已配置专用登录并完成扫码配对后，可直接点安卓首页的 **Windows 登录与管理**，也可从控屏页的 **⋯** 菜单进入。需使用内置 EasyTier 和[微软 Windows App](https://play.google.com/store/apps/details?id=com.microsoft.rdc.androidx)，也可复制地址交给可信的 RDP 客户端。Windows 登录和管理员操作由系统处理。电脑端 **高级设置 → 显示与登录** 提供启用和关闭专用远程桌面的选项，配置需管理员确认。详情见 [1.2 操作说明](docs/mobile-1.2.md)。
 
-Windows 的「是否允许此应用对你的设备进行更改」和锁屏属于安全桌面，手机此时会暂停控制，无法显示或确认该窗口。请在远程桌面会话内发起需要提权的操作。原桌面已打开的提示可能仍需本机处理。回到普通桌面后，主机会清理旧按键状态并尝试恢复连接。[Microsoft UAC 说明](https://learn.microsoft.com/en-us/windows/security/identity-protection/user-account-control/how-user-account-control-works)
+Windows 的「是否允许此应用对你的设备进行更改」（UAC）和锁屏运行在安全桌面（`WinSta0\Winlogon`），行为取决于主机运行模式：
+
+- **普通便携模式（未启用系统服务）**：切入安全桌面时手机会暂停控制，无法显示或确认该窗口。请在本机处理，或通过上述专用远程桌面会话发起需要提权的操作（原桌面已弹出的提示可能仍需本机处理）。回到普通桌面后，主机会清理旧按键状态并尝试恢复连接。[Microsoft UAC 说明](https://learn.microsoft.com/en-us/windows/security/identity-protection/user-account-control/how-user-account-control-works)
+- **受保护系统服务模式（勾选「支持锁屏输 PIN 与 UAC（系统服务）」）**：由受保护 `LocalSystem` 服务托管的主机与输入桥会自动跟随活跃桌面切换，可在手机端直接查看并确认 UAC 提示，或在锁屏界面手动输入 PIN 解锁（程序不保存任何系统密码或 PIN；开启隐私屏时物理屏可同步保持全黑）。
 
 普通权限主机不能控制管理员权限的游戏。如果画面可见但键鼠暂停，先停止主机，在电脑点 **以管理员身份重开**，本地确认后再启动、重新配对。[Microsoft SendInput 权限说明](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput)
 

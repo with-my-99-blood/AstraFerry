@@ -54,11 +54,13 @@ flowchart LR
 - **Host speaker mute and privacy screen:** control phone playback, host mute, and host blackout separately. Physical Esc on the PC exits the privacy screen.
 - **Pairing, hardening, and recovery:** LAN/pinned-TLS pairing, single-use cross-network codes, heartbeats, pause/recovery handling, held-input cleanup on disconnect, and an optional hardened Windows service for lock-screen PIN and UAC.
 
-## Android 1.1
+## Everyday Android connection
 
 The Windows EasyTier 2.6.4 build needs Packet.dll. If missing, extract the [complete upstream x64 package](https://github.com/EasyTier/EasyTier/releases/tag/v2.6.4) and select its easytier-core.exe via **高级设置 → 选择程序**. LAN connections do not require EasyTier.
 
-Select **异地组网 · 自动选路** for isolated networks. Start the host and choose **添加手机**. Scan the single-use, two-minute invitation from the new Android app. The phone pins the PC public key and stores a device credential protected by Android Keystore. Use **已配对设备** on the PC to revoke a device. Browser and previous clients use **临时连接**. Network and encoder options are under **高级设置**. The native listener uses the next TCP port (default 8767). LAN and EasyTier endpoints are probed when both were included at enrollment. The controller can retry the other path after ICE or video failure.
+Select **异地组网 · 自动选路** for isolated networks. Start the host and choose **添加手机**. Scan the single-use, two-minute invitation from the Android app. The phone pins the PC public key and stores a device credential protected by Android Keystore. Use **已配对设备** on the PC to revoke a device. Browser and legacy clients use **临时连接**. Network and encoder options are under **高级设置**. The native listener uses the next TCP port (default 8767). LAN and EasyTier endpoints are probed when both were included at enrollment. The controller can retry the other path after ICE or video failure.
+
+To black out physical displays or unlock a locked PC from your phone, see the [privacy screen and Windows sign-in guide](docs/mobile-1.2.md) (Chinese).
 
 ## Quick start
 
@@ -73,6 +75,7 @@ remote-input-bridge.exe       Windows input component
 remote-input-privacy.exe      Privacy screen component
 remote-input-rendezvous.exe   Self-hosted cross-network pairing server (optional)
 ffmpeg.exe                    Video/audio encoder (provided separately)
+easytier/                     Windows Mesh VPN core and companion DLL (optional)
 remote-input-android.apk      All-in-one Android client with EasyTier VPN (optional)
 ```
 
@@ -144,7 +147,12 @@ Turn off the privacy screen on the phone or press physical **Esc** on the PC (ef
 
 ## Windows permission prompts
 
-The Windows “Do you want to allow this app to make changes to your device?” prompt and the lock screen use the secure desktop. Phone control pauses there; this capture path cannot display or confirm those windows. Approve or unlock locally on the PC. The host clears previous held input and recovers after returning to the ordinary desktop. [Microsoft UAC overview](https://learn.microsoft.com/en-us/windows/security/identity-protection/user-account-control/how-user-account-control-works)
+Once dedicated Mesh RDP sign-in is configured and the phone is paired, you can open **Windows 登录与管理** from the Android home screen or from the **⋯** menu in the remote control view. This uses built-in EasyTier together with [Microsoft Windows App](https://play.google.com/store/apps/details?id=com.microsoft.rdc.androidx) (or another trusted RDP client by copying the address). Windows sign-in and elevated sessions are handled directly by Windows. Enable or disable dedicated Mesh RDP under **高级设置 → 显示与登录** on the PC (requires Administrator approval). See the [Chinese guide](docs/mobile-1.2.md) for details.
+
+Behavior on the Windows UAC prompt (“Do you want to allow this app to make changes to your device?”) and the lock screen (`WinSta0\Winlogon` secure desktop) depends on the host mode:
+
+- **Portable / standard mode (without the system service):** Phone control pauses on the secure desktop and cannot display or confirm those prompts. Approve or unlock locally on the PC, or trigger elevated operations inside the dedicated Mesh RDP session above. After returning to the ordinary desktop, the host clears previous held input and recovers the session. [Microsoft UAC overview](https://learn.microsoft.com/en-us/windows/security/identity-protection/user-account-control/how-user-account-control-works)
+- **Protected system service mode (with 支持锁屏输 PIN 与 UAC（系统服务） enabled):** The hardened `LocalSystem` host and input bridge follow the active desktop across `WinSta0\Default` and `WinSta0\Winlogon`, allowing the phone to view/confirm UAC prompts or manually enter the Windows PIN on the lock screen (no system passwords or PINs are stored; when the privacy curtain is active, physical displays stay black throughout).
 
 A normal-permission host cannot control an administrator-level game. If the picture works but input pauses, stop the host and click **Reopen as administrator (以管理员身份重开)** on the PC. Approve locally, start the host again, and re-pair. [Microsoft SendInput permissions](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput)
 
