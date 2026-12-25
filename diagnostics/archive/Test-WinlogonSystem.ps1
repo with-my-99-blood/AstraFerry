@@ -9,7 +9,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $diagDir = Join-Path $root 'target\diagnostics'
 New-Item -ItemType Directory -Path $diagDir -Force | Out-Null
 

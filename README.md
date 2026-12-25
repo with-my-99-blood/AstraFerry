@@ -28,7 +28,7 @@ flowchart LR
     subgraph Native["Windows 本地隔离组件"]
         Bridge["Rust 输入桥 (core + host-win)\n防卡键状态机 · SendInput · 桌面跟随"]
         FFmpeg["FFmpeg 编码进程\nNVENC / libx264 / VP8 · Opus"]
-        Privacy["隐私屏组件 (privacy-win)\n虚拟显示器停用实体屏 / UIAccess 遮罩"]
+        Privacy["隐私屏组件 (privacy-win)\n双桌面 UIAccess 黑屏遮罩 + 隐鼠标 / 可选虚拟屏"]
         Service["可选受保护系统服务 (service-win)\nACL + SHA-256 + Kill-on-Close JobObject"]
     end
 
@@ -138,13 +138,13 @@ Windows build 20348 及以后版本使用独立进程混音采集，电脑扬声
 
 ### 让电脑屏幕变黑
 
-**停用实体屏** 需要一个支持主屏分辨率的活动虚拟屏和至少一个实体输出。切换时保留主屏像素尺寸，尺寸不符会取消或回退。1.2 的 **高级设置 → 显示与登录** 提供可选的签名虚拟显示驱动。启动前勾选 **允许开启隐私屏**，保留 **停用实体屏 · 仅保留虚拟显示器**。手机点 **⋯ → 仅使用虚拟显示器 → 确认开启**。主机临时切换显示输出，退出时请求恢复。首次请在电脑旁测试，外接显示器可能提示无信号。
+默认采用 **黑屏遮罩**（零显示拓扑改动、零分辨率/DPI/多屏布局变化）：勾选 **允许开启隐私屏** 启动主机，在手机点 **⋯ → 开启电脑黑屏 → 确认开启**。主机会先验证采集穿透（`WDA_EXCLUDEFROMCAPTURE`），随后覆盖全部本机显示器，并通过 `Magnification.dll` 隐藏本机硬件光标（手机端仍正常可见鼠标），同时不打断运行中的无边框 / Windows 11 窗口化优化游戏。[Microsoft 窗口采集排除说明](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity)
 
-**普通遮罩**可能露出系统鼠标或开始菜单。如需这个模式，请手动取消 **停用实体屏 · 仅保留虚拟显示器**，手机使用 **⋯ → 开启电脑遮罩**。主机会先验证当前采集能排除黑色遮罩，再覆盖本机显示器，远程画面继续可见。
+- **配合受保护系统服务（推荐）**：在启动器勾选 **支持锁屏输 PIN 与 UAC（系统服务）** 时，主机自动以服务继承的 `TokenUIAccess` 直接启用 `ZBID_UIACCESS` 高层遮罩（无需自签证书即可覆盖 Win11 开始菜单、任务栏和搜索框），并同时在 `WinSta0\Default` 与 `WinSta0\Winlogon` 双桌面常驻预挂黑幕——触发 UAC 或锁屏期间物理屏无缝保持全黑，手机端仍可正常查看 UAC 并手动输入 PIN 解锁（不保存任何系统凭据）。
+- **便携/普通模式（未启用系统服务）**：不改拓扑即可覆盖普通桌面并隐藏本机鼠标；若未安装系统服务而希望覆盖 Windows 11 开始菜单与任务栏，也可管理员运行一次 `.\privacy-win\install-uiaccess.ps1`（本地签名安装至 `C:\Program Files\RemoteInput\remote-input-privacy.exe`，卸载运行 `.\privacy-win\uninstall-uiaccess.ps1`）。普通模式下切到锁屏或 UAC 安全桌面时会安全退出遮罩。
+- **停用实体屏 · 仅保留虚拟显示器（可选）**：若需要彻底断开实体显示器信号（如消除屏幕背光），可手动勾选 **停用实体屏 · 仅保留虚拟显示器（可选）**，手机菜单将显示 **仅使用虚拟显示器**。该模式需在 **高级设置 → 显示与登录** 安装虚拟显示驱动并配置活动虚拟屏；切换显示拓扑可能影响多屏窗口布局或正在运行的传统独占全屏游戏，首次请在电脑旁测试。
 
-手机可关闭隐私屏，电脑上的物理 **Esc** 也可退出。1.2.1 中，锁屏或 UAC 期间会暂停采集和键鼠。控制连接有效时，已启用的虚拟屏继续保留，手机可点 **恢复实体屏**。普通遮罩会退出。断线、正常退出或普通桌面持续采集故障时会尝试恢复原显示配置。不支持的 Windows/采集环境会拒绝开启。建议游戏使用窗口化或无边框模式。[Microsoft 窗口采集排除说明](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity)
-
-在 Windows 11 上，便携版普通权限窗口无法覆盖开始菜单、任务栏等高层级系统界面。如需尝试提高遮罩层级，可以管理员身份运行一次 `.\privacy-win\install-uiaccess.ps1`（安装并本地签名至 `C:\Program Files\RemoteInput\remote-input-privacy.exe`，启用 `ZBID_UIACCESS`）；安装后主机会自动静默调用，不再弹出 UAC。卸载运行 `.\privacy-win\uninstall-uiaccess.ps1`。
+手机可随时关闭隐私屏，电脑实体键盘按 **Esc**（在系统服务双桌面模式下，无论普通桌面还是锁屏/UAC 界面均生效）也会立即同步退出黑屏并恢复本机光标。断线、正常退出或持续采集异常时会自动撤除遮罩并兜底恢复光标。不支持的 Windows/采集环境会拒绝开启。建议游戏使用窗口化或无边框模式。
 
 ## Windows 权限确认
 
@@ -248,7 +248,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\diagnostics\Test-ServicePr
 | `lan-host` | Go/Pion 模块化主机（`connection` / `server` / `session` / `desktop_gate` / `media` / `capture` / `audio` / `speakermute` / `rendezvous`）与模块化网页前端（`web/app-*.js`） |
 | `launcher` | 模块化 Windows 启动器（界面、独立视频配置、网卡/防火墙、内置 EasyTier、配对二维码与服务管道客户端） |
 | `service-win` | 受保护 Windows `LocalSystem` 系统服务（ACL、SHA-256 校验与 JobObject 进程清理） |
-| `privacy-win` | 本机隐私屏组件（虚拟屏停用实体屏 / 普通遮罩）及 UIAccess 安装卸载脚本 |
+| `privacy-win` | 本机隐私屏组件（默认双桌面 UIAccess 黑屏遮罩 + 隐鼠标 / 可选虚拟屏停用实体屏）及 UIAccess 安装卸载脚本 |
 | `setup` | 虚拟显示驱动、专用组网 RDP 防火墙与受保护系统服务安装器 |
 | `android-client` | 安卓一体化客户端（内置 EasyTier VPN 核心、证书钉扎、Keystore 凭据保护与离线 WebView 控屏） |
 | `diagnostics` | 服务安全防护、崩溃清理与安全桌面诊断验证脚本 |

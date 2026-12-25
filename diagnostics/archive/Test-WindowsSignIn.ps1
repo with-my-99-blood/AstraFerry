@@ -12,7 +12,7 @@ $sdk = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\UnionMetadata'
 $metadata = Get-ChildItem -Path "$sdk\10.*\Windows.winmd" -File |
     Sort-Object { [version]$_.Directory.Name } -Descending | Select-Object -First 1
 if (!$metadata) { throw 'Windows SDK metadata not found.' }
-$dir = Join-Path $PSScriptRoot '..\target\diagnostics'
+$dir = Join-Path $PSScriptRoot '..\..\target\diagnostics'
 New-Item -ItemType Directory -Path $dir -Force | Out-Null
 $exe = Join-Path $dir 'LocalVerification.exe'
 & "$framework\csc.exe" /nologo /platform:x64 /target:exe "/out:$exe" `

@@ -30,7 +30,7 @@ flowchart LR
     subgraph Native["Isolated Windows Components"]
         Bridge["Rust Input Bridge (core + host-win)\nAnti-Stuck State Machine · SendInput"]
         FFmpeg["FFmpeg Child Process\nNVENC / libx264 / VP8 · Opus"]
-        Privacy["Privacy Helper (privacy-win)\nVirtual Display Cutout / UIAccess Curtain"]
+        Privacy["Privacy Helper (privacy-win)\nDual-Desktop UIAccess Curtain + Hidden Cursor / Optional Virtual Display"]
         Service["Optional System Service (service-win)\nStrict ACL + SHA-256 + Kill-on-Close Job"]
     end
 
@@ -134,13 +134,13 @@ Disabling mute, a normal disconnect, or a normal host exit restores the previous
 
 ### Display privacy
 
-In 1.2.1, enable **允许开启隐私屏** and keep **停用实体屏 · 仅保留虚拟显示器** checked. This mode needs one supported active virtual output and at least one physical output. The helper requests the primary desktop pixel dimensions, verifies them after switching and restores the original outputs on exit. While the controller stays connected, locking pauses capture and input without releasing virtual output. Use **恢复实体屏** on the paused screen to restore it. Opening another app may disconnect the controller. Test locally before relying on it. **高级设置 → 显示与登录** offers an optional signed virtual display driver and an optional EasyTier-only Windows Remote Desktop configuration with NLA. The paired Android app can hand the verified mesh address to an RDP client from the home screen. Use the Windows account password in that client and start elevated tasks in the remote desktop session. The streaming client cannot act on existing secure desktop prompts. See the [1.2 guide in Chinese](docs/mobile-1.2.md).
+By default, AstraFerry uses a **zero-topology-change blackout curtain** (preserving native resolution, DPI scaling, multi-monitor window layout, and borderless/Flip-Model games without switching display adapters). Enable **Allow privacy screen (允许开启隐私屏)** in the launcher, then choose **⋯ → Enable PC blackout (开启电脑黑屏) → Confirm (确认开启)** on the phone. The host verifies capture exclusion (`WDA_EXCLUDEFROMCAPTURE`), covers every local monitor, and hides the physical cursor via `Magnification.dll` while keeping the cursor visible in the remote stream. [Microsoft window capture exclusion](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity)
 
-Enable **Allow privacy screen (允许开启隐私屏)** in the launcher, then use **⋯ → Enable PC overlay (开启电脑遮罩)**. The host first verifies that its capture can exclude the black overlay, then covers the local monitors while leaving the remote picture visible.
+- **With the protected system service (recommended):** When **Support lock-screen PIN & UAC (支持锁屏输 PIN 与 UAC（系统服务）)** is enabled, the host launches its SHA-256-verified privacy helper directly with the service's inherited `TokenUIAccess`, enabling `ZBID_UIACCESS` above the Windows 11 Start Menu and Taskbar with no self-signed certificate. It also pre-arms synchronized curtains on both `WinSta0\Default` and `WinSta0\Winlogon`, keeping physical monitors black across UAC prompts and lock screens while the phone still views UAC or manually enters the Windows PIN (no credentials are stored).
+- **Portable / non-service mode:** Covers ordinary desktops and hides the physical cursor with zero layout disruption. To also cover the Windows 11 Start Menu and Taskbar without installing the system service, run `.\privacy-win\install-uiaccess.ps1` once as Administrator (`.\privacy-win\uninstall-uiaccess.ps1` removes it). Non-service mode safely exits the curtain upon entering the secure desktop.
+- **Virtual display cutout (optional):** If you specifically want to cut physical monitor signal (for example, to turn off monitor backlight), manually check **停用实体屏 · 仅保留虚拟显示器（可选）** in the launcher and use **仅使用虚拟显示器** on the phone. This requires installing the optional signed virtual display driver under **高级设置 → 显示与登录** and extending to one active virtual output; switching display topology may reflow multi-monitor windows or interrupt legacy exclusive-fullscreen games. See the [Chinese guide](docs/mobile-1.2.md) for virtual display and dedicated Mesh RDP details.
 
-Turn it off on the phone or press physical **Esc** on the PC. Disconnects, normal host exit, a switch to the secure desktop, or video capture failures remove the overlay. Unsupported Windows/capture environments refuse activation. Windowed or borderless games are recommended. [Microsoft window capture exclusion](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity)
-
-On Windows 11, an unsigned portable window cannot cover higher-band shell overlays such as the Start Menu or Taskbar. To cover them reliably (including when pressing the Win key) while keeping remote capture visible, run `.\privacy-win\install-uiaccess.ps1` once as Administrator to install and locally sign `C:\Program Files\RemoteInput\remote-input-privacy.exe` with `ZBID_UIACCESS`. The host will auto-discover and launch it silently afterward. Run `.\privacy-win\uninstall-uiaccess.ps1` to remove it.
+Turn off the privacy screen on the phone or press physical **Esc** on the PC (effective on both `Default` and `Winlogon` desktops in service mode). Disconnects, normal host exit, or sustained capture failures automatically remove the curtain and restore the local cursor. Unsupported Windows/capture environments refuse activation. Windowed or borderless games are recommended.
 
 ## Windows permission prompts
 
@@ -231,7 +231,7 @@ After updating, stop the old host, start the new build, refresh the phone page, 
 | `lan-host` | Modular Go/Pion host (`connection`, `server`, `session`, `desktop_gate`, `media`, `capture`, `audio`, `speakermute`, `rendezvous`) and modular web console (`web/app-*.js`) |
 | `launcher` | Modular Windows launcher (UI, decoupled video settings, network/firewall, EasyTier, QR pairing, and service pipe client) |
 | `service-win` | Hardened Windows `LocalSystem` service (strict ACLs, SHA-256 verification, and kill-on-close JobObject) |
-| `privacy-win` | Local privacy screen helper (virtual display cutout / overlay) and UIAccess install/uninstall scripts |
+| `privacy-win` | Local privacy screen helper (default dual-desktop UIAccess curtain + cursor hiding / optional virtual display cutout) and UIAccess install/uninstall scripts |
 | `setup` | Virtual display driver, dedicated mesh RDP firewall, and protected system service installer |
 | `android-client` | All-in-one Android client with built-in EasyTier VPN, pinned TLS, Keystore credentials, and offline WebView console |
 | `diagnostics` | Service protection, crash-cleanup, and secure-desktop verification scripts |

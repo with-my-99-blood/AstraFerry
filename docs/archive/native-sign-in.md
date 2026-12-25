@@ -31,7 +31,7 @@
 在项目根目录的 PowerShell 7 环境使用以下命令。第一项使用本机 Windows SDK 与 .NET Framework 编译独立检查程序，输出位于 `target/diagnostics`，不会写入发布目录。
 
 ```powershell
-.\diagnostics\Test-WindowsSignIn.ps1
+.\diagnostics\archive\Test-WindowsSignIn.ps1
 Set-Location lan-host
 go test -count=1 -v -run 'Test(LockPause|LockHint|DesktopResume|SessionLockHint|VirtualOutput)' .
 ```
