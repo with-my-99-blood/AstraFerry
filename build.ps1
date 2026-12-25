@@ -88,7 +88,7 @@ $service = Join-Path $output 'remote-input-service.exe'
 if ($LASTEXITCODE -ne 0) { throw 'Windows system service build failed' }
 
 $privacy = Join-Path $output 'remote-input-privacy.exe'
-& $csc /nologo /codepage:65001 /target:winexe /optimize+ /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$privacy" $versionSource (Join-Path $root 'privacy-win\Program.cs')
+& $csc /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$privacy" $versionSource (Join-Path $root 'privacy-win\Program.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Windows privacy screen build failed' }
 
 & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $root 'setup\Build-Setup.ps1') -Output (Join-Path $output 'remote-input-setup.exe')

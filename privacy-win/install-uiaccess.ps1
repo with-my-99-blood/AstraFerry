@@ -40,7 +40,7 @@ New-Item -ItemType Directory -Path $installDir -Force | Out-Null
 Get-Process -Name 'remote-input-privacy' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
 Write-Host "1/4 Compiling UIAccess privacy helper to $installExe ..."
-& $csc /nologo /codepage:65001 /target:winexe /optimize+ `
+& $csc /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ `
     /r:System.Windows.Forms.dll /r:System.Drawing.dll `
     "/win32manifest:$manifestPath" `
     "/out:$installExe" `

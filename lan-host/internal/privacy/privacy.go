@@ -38,6 +38,8 @@ func ResolveHelper(fallback string) string {
 type Session struct {
 	virtual bool
 	process *os.Process
+	kill    func()
+	closeFn func()
 	handle  uintptr
 	input   io.WriteCloser
 	done    chan struct{}
@@ -86,7 +88,68 @@ func StartVirtual(ctx context.Context, helper string) (*Session, error) {
 	if runtime.GOOS != "windows" || !filepath.IsAbs(helper) {
 		return nil, errors.New("invalid virtual screen helper")
 	}
-	return startViaStdio(ctx, helper, true)
+	return startViaStdioArgs(ctx, helper, []string{"--virtual"}, true)
+}
+
+// StartSystemDesktop launches a synchronized dual-desktop curtain under the
+// protected LocalSystem service (which already holds TokenUIAccess=1): one
+// helper covers WinSta0\Default and a companion helper pre-arms WinSta0\Winlogon
+// so UAC prompts and the lock screen stay covered seamlessly.
+func StartSystemDesktop(ctx context.Context, helper string) (*Session, error) {
+	if runtime.GOOS != "windows" {
+		return nil, errors.New("the privacy curtain requires Windows")
+	}
+	if !filepath.IsAbs(helper) {
+		return nil, errors.New("the privacy helper path must be absolute")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	defaultSession, err := startViaStdioArgs(ctx, helper, []string{"--run", "--system-desktop"}, false)
+	if err != nil {
+		return nil, err
+	}
+	winlogonSession, err := startOnDesktop(ctx, helper, `WinSta0\Winlogon`, []string{"--run", "--winlogon"})
+	if err != nil {
+		defaultSession.Close()
+		return nil, fmt.Errorf("start winlogon privacy curtain: %w", err)
+	}
+	return composeSessions(ctx, defaultSession, winlogonSession), nil
+}
+
+func composeSessions(ctx context.Context, primary, secondary *Session) *Session {
+	closeChildren := func() {
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() { defer wg.Done(); primary.Close() }()
+		go func() { defer wg.Done(); secondary.Close() }()
+		wg.Wait()
+	}
+	combined := &Session{
+		done:    make(chan struct{}),
+		closeFn: closeChildren,
+	}
+	go func() {
+		defer close(combined.done)
+		defer restoreSystemCursor()
+		select {
+		case <-primary.Done():
+			secondary.Close()
+		case <-secondary.Done():
+			primary.Close()
+		case <-ctx.Done():
+			closeChildren()
+		}
+		<-primary.Done()
+		<-secondary.Done()
+		if err := primary.Err(); err != nil {
+			combined.err = err
+		} else if err := secondary.Err(); err != nil {
+			combined.err = err
+		}
+	}()
+	return combined
 }
 
 func startViaStdio(ctx context.Context, helper string, virtual bool) (*Session, error) {
@@ -94,7 +157,11 @@ func startViaStdio(ctx context.Context, helper string, virtual bool) (*Session, 
 	if virtual {
 		arg = "--virtual"
 	}
-	cmd := exec.Command(helper, arg)
+	return startViaStdioArgs(ctx, helper, []string{arg}, virtual)
+}
+
+func startViaStdioArgs(ctx context.Context, helper string, args []string, virtual bool) (*Session, error) {
+	cmd := exec.Command(helper, args...)
 	configureCommand(cmd)
 	cmd.Stderr = os.Stderr
 	input, err := cmd.StdinPipe()
@@ -124,6 +191,30 @@ func startViaStdio(ctx context.Context, helper string, virtual bool) (*Session, 
 	if _, err := io.WriteString(input, "P"); err != nil {
 		session.Close()
 		return nil, fmt.Errorf("signal privacy helper: %w", err)
+	}
+	go session.keepAlive(ctx)
+
+	return waitReady(ctx, session, ready)
+}
+
+func startOnDesktop(ctx context.Context, helper, desktop string, args []string) (*Session, error) {
+	input, output, wait, kill, err := startHelperProcessOnDesktop(helper, args, desktop)
+	if err != nil {
+		return nil, err
+	}
+	session := &Session{kill: kill, input: input, done: make(chan struct{})}
+	ready := make(chan bool, 1)
+	go func() {
+		reader := bufio.NewScanner(output)
+		ready <- reader.Scan() && reader.Text() == "ready"
+		_, _ = io.Copy(io.Discard, output)
+		_ = output.Close()
+		session.err = wait()
+		close(session.done)
+	}()
+	if _, err := io.WriteString(input, "P"); err != nil {
+		session.Close()
+		return nil, fmt.Errorf("signal privacy helper on %s: %w", desktop, err)
 	}
 	go session.keepAlive(ctx)
 
@@ -250,13 +341,22 @@ func (s *Session) Err() error {
 // Close stops the curtain and waits for it to restore the display.
 func (s *Session) Close() {
 	s.stop.Do(func() {
-		_ = s.input.Close()
+		if s.closeFn != nil {
+			defer restoreSystemCursor()
+			s.closeFn()
+			<-s.done
+			return
+		}
+		if s.input != nil {
+			_ = s.input.Close()
+		}
 		if s.virtual {
 			// A process that has changed display topology must finish restoring it.
 			// Closing stdin also covers unexpected host termination.
 			<-s.done
 			return
 		}
+		defer restoreSystemCursor()
 		timer := time.NewTimer(2 * time.Second)
 		defer timer.Stop()
 		select {
@@ -265,7 +365,9 @@ func (s *Session) Close() {
 		case <-timer.C:
 			// The process owns every cover. If its GUI thread stalls,
 			// terminating it also removes the covers.
-			if s.process != nil {
+			if s.kill != nil {
+				s.kill()
+			} else if s.process != nil {
 				_ = s.process.Kill()
 			}
 		}

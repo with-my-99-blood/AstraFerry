@@ -109,7 +109,7 @@ namespace RemoteInput
         private bool pairingExpanded;
         private readonly Button addPhone = ActionButton("添加手机", false);
         private readonly Button manage = ActionButton("已配对设备", false);
-        private readonly CheckBox virtualScreen = new CheckBox { AutoSize = true, Text = "停用实体屏 · 仅保留虚拟显示器" };
+        private readonly CheckBox virtualScreen = new CheckBox { AutoSize = true, Text = "停用实体屏 · 仅保留虚拟显示器（可选）" };
         private readonly CheckBox systemDesktopMode = new CheckBox { AutoSize = true, Text = "支持锁屏输 PIN 与 UAC（系统服务）" };
         private bool loginBindingPending;
         private bool loginVerified;
@@ -335,11 +335,21 @@ namespace RemoteInput
             virtualScreen.Visible = false;
             privacy.CheckedChanged += delegate {
                 virtualScreen.Visible = privacy.Checked && !remoteMode.Checked;
-                virtualScreen.Checked = privacy.Checked && !remoteMode.Checked;
+                if (!privacy.Checked || remoteMode.Checked)
+                    virtualScreen.Checked = false;
+                if (privacy.Checked && !virtualScreen.Checked)
+                {
+                    note.Text = SystemServiceConfigured()
+                        ? "已选择黑屏遮罩（不改分辨率与多屏布局，隐藏本地鼠标；启用系统服务可同步覆盖开始菜单、UAC 与锁屏）。"
+                        : "已选择黑屏遮罩（不改分辨率与多屏布局，隐藏本地鼠标；在「显示与登录」安装后台服务可覆盖开始菜单、UAC 与锁屏）。";
+                }
             };
             virtualScreen.Click += delegate {
-                if (!virtualScreen.Checked)
-                    note.Text = "已选择普通遮罩，系统光标和菜单可能露出。";
+                note.Text = virtualScreen.Checked
+                    ? "已选择虚拟显示器模式：将停用实体屏输出，可能影响多屏窗口布局或独占全屏游戏。"
+                    : (SystemServiceConfigured()
+                        ? "已选择黑屏遮罩（不改分辨率与多屏布局，隐藏本地鼠标；启用系统服务可同步覆盖开始菜单、UAC 与锁屏）。"
+                        : "已选择黑屏遮罩（不改分辨率与多屏布局，隐藏本地鼠标；在「显示与登录」安装后台服务可覆盖开始菜单、UAC 与锁屏）。");
             };
             AddRow(body, summary, 12);
             setup.Visible = false;
@@ -605,7 +615,7 @@ namespace RemoteInput
             addPhone.Enabled = !idle && !stopping && mobilePin != null && runningAllInterfaces;
             virtualScreen.Enabled = idle && !demo.Checked && !remoteMode.Checked;
             virtualScreen.Visible = privacy.Checked && !remoteMode.Checked;
-            if (remoteMode.Checked && virtualScreen.Checked) { virtualScreen.Checked = false; privacy.Checked = false; }
+            if (remoteMode.Checked && virtualScreen.Checked) { virtualScreen.Checked = false; }
             stop.Enabled = !idle && !stopping;
             allowFirewall.Visible = !remoteMode.Checked && !firewallReady;
             allowFirewall.Enabled = !stopping;

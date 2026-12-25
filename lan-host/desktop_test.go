@@ -255,4 +255,16 @@ func TestControllerSessionDesktopAndDisplayGrace(t *testing.T) {
 	if got := s.displayGrace.Load(); got != longGrace {
 		t.Fatalf("extendDisplayGrace shortened grace from %d to %d", longGrace, got)
 	}
+	if s.persistentPrivacy() {
+		t.Fatal("ordinary overlay session should not be persistentPrivacy")
+	}
+	s.host.cfg.systemDesktop = true
+	if !s.persistentPrivacy() {
+		t.Fatal("systemDesktop session should persist privacy curtain across desktop transitions")
+	}
+	s.host.cfg.systemDesktop = false
+	s.host.cfg.virtualScreen = true
+	if !s.persistentPrivacy() {
+		t.Fatal("virtualScreen session should persist privacy across desktop transitions")
+	}
 }

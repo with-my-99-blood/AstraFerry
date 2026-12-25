@@ -353,7 +353,7 @@ func (s *controllerSession) run() {
 	var activeEpoch uint32
 	for s.ctx.Err() == nil {
 		s.reportDesktop(&gate)
-		if s.host.cfg.privacyHelper != "" && output.restore(gate.state, s.host.cfg.virtualScreen,
+		if s.host.cfg.privacyHelper != "" && output.restore(gate.state, s.persistentPrivacy(),
 			s.videoFresh(), time.Since(s.created), time.Duration(s.displayGrace.Load())) {
 			s.stopPrivacy()
 		}

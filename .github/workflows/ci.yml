@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, refactor]
+    branches: [main, refactor, 'stabilize/*']
   pull_request:
     branches: [main]
 
@@ -86,7 +86,7 @@ jobs:
           & $csc /nologo /codepage:65001 /target:exe /platform:x64 /optimize+ /warn:4 /r:System.ServiceProcess.dll "/out:$out\remote-input-service.exe" .\service-win\Program.cs
           if ($LASTEXITCODE -ne 0) { throw 'Service compile failed' }
 
-          & $csc /nologo /codepage:65001 /target:winexe /optimize+ /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$out\remote-input-privacy.exe" .\privacy-win\Program.cs
+          & $csc /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$out\remote-input-privacy.exe" .\privacy-win\Program.cs
           if ($LASTEXITCODE -ne 0) { throw 'Privacy helper compile failed' }
 
           & $csc /nologo /codepage:65001 /target:exe /optimize+ /warn:4 "/out:$out\remote-input-setup-check.exe" .\setup\Setup.cs
@@ -104,7 +104,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $errors = 0
-          Get-ChildItem -Path .\setup, .\privacy-win, .\diagnostics, .\android-client -Filter '*.ps1' -File | ForEach-Object {
+          Get-ChildItem -Path .\setup, .\privacy-win, .\diagnostics, .\android-client -Filter '*.ps1' -File -Recurse | ForEach-Object {
             $tokens = $null; $errs = $null
             [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errs) | Out-Null
             if ($errs.Count -gt 0) {

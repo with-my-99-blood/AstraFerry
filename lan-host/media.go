@@ -46,8 +46,9 @@ func (v *desktopMedia) update(s *controllerSession, wanted bool, kind string, ru
 				v.failed, v.resume = true, true
 				v.retryAt = time.Now().Add(4 * time.Second)
 				// GDI can stop just before the next lock notification. For virtual
-				// output the freshness watchdog distinguishes a pause from failure.
-				if kind == "video" && !s.host.cfg.virtualScreen {
+				// output or dual-desktop system curtains, the freshness watchdog
+				// distinguishes a desktop transition pause from failure.
+				if kind == "video" && !s.persistentPrivacy() {
 					s.stopPrivacy()
 				}
 				s.sendText(s.channels[controlLane], fmt.Sprintf(`{"type":"%s","state":"unavailable"}`, kind))
@@ -158,7 +159,7 @@ func (s *controllerSession) handleDesktopSwitch(snap desktopSnapshot, currentDes
 	s.activeDesktop.Store(snap.desktop)
 	s.drainMotion()
 	if s.hasPrivacy() {
-		s.extendDisplayGrace(3 * time.Second)
+		s.extendDisplayGrace(5 * time.Second)
 	}
 	if s.video != nil {
 		video.update(s, false, "video", s.video)

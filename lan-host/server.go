@@ -62,7 +62,7 @@ func (cfg config) hostInfo() map[string]any {
 	return map[string]any{
 		"adaptive": cfg.video, "video": cfg.video, "dryRun": cfg.dryRun, "testPattern": cfg.capture.TestPattern,
 		"game": cfg.game != nil, "audio": cfg.audio != nil, "privacy": cfg.privacyHelper != "", "virtualScreen": cfg.virtualScreen,
-		"speakerMute":  cfg.speakerMute,
+		"systemDesktop": cfg.systemDesktop, "speakerMute": cfg.speakerMute,
 		"videoProfile": cfg.videoProfile, "videoWidth": cfg.capture.Width,
 		"videoFPS": cfg.capture.FPS, "videoBitrateKbps": cfg.capture.BitrateKbps,
 	}

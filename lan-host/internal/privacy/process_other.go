@@ -4,6 +4,7 @@ package privacy
 
 import (
 	"errors"
+	"io"
 	"os/exec"
 )
 
@@ -16,3 +17,9 @@ func shellExecuteHidden(string, string) (uintptr, error) {
 }
 
 func closeProcessHandle(uintptr) {}
+
+func restoreSystemCursor() {}
+
+func startHelperProcessOnDesktop(string, []string, string) (io.WriteCloser, io.ReadCloser, func() error, func(), error) {
+	return nil, nil, nil, nil, errors.New("desktop privacy helper requires Windows")
+}

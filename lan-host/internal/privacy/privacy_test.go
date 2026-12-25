@@ -100,3 +100,77 @@ func TestStartViaLeaseHandshakeAndShutdown(t *testing.T) {
 		t.Fatal("mock client did not exit on EOF")
 	}
 }
+
+func newStubSession() (*Session, func()) {
+	done := make(chan struct{})
+	s := &Session{
+		done: done,
+		closeFn: func() {
+			select {
+			case <-done:
+			default:
+				close(done)
+			}
+		},
+	}
+	return s, s.closeFn
+}
+
+func TestComposeSessionsLinksBothDesktopsAndContextCancel(t *testing.T) {
+	t.Run("explicit close stops both children", func(t *testing.T) {
+		p, _ := newStubSession()
+		s, _ := newStubSession()
+		combined := composeSessions(context.Background(), p, s)
+		combined.Close()
+		for name, ch := range map[string]<-chan struct{}{"primary": p.Done(), "secondary": s.Done(), "combined": combined.Done()} {
+			select {
+			case <-ch:
+			case <-time.After(time.Second):
+				t.Fatalf("%s did not close", name)
+			}
+		}
+	})
+
+	t.Run("winlogon Esc closes default curtain", func(t *testing.T) {
+		p, _ := newStubSession()
+		s, finishSecondary := newStubSession()
+		combined := composeSessions(context.Background(), p, s)
+		finishSecondary()
+		for name, ch := range map[string]<-chan struct{}{"primary": p.Done(), "combined": combined.Done()} {
+			select {
+			case <-ch:
+			case <-time.After(time.Second):
+				t.Fatalf("%s did not close after secondary exited", name)
+			}
+		}
+	})
+
+	t.Run("default Esc closes winlogon curtain", func(t *testing.T) {
+		p, finishPrimary := newStubSession()
+		s, _ := newStubSession()
+		combined := composeSessions(context.Background(), p, s)
+		finishPrimary()
+		for name, ch := range map[string]<-chan struct{}{"secondary": s.Done(), "combined": combined.Done()} {
+			select {
+			case <-ch:
+			case <-time.After(time.Second):
+				t.Fatalf("%s did not close after primary exited", name)
+			}
+		}
+	})
+
+	t.Run("context cancel stops both without deadlock", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		p, _ := newStubSession()
+		s, _ := newStubSession()
+		combined := composeSessions(ctx, p, s)
+		cancel()
+		for name, ch := range map[string]<-chan struct{}{"primary": p.Done(), "secondary": s.Done(), "combined": combined.Done()} {
+			select {
+			case <-ch:
+			case <-time.After(time.Second):
+				t.Fatalf("%s did not close on context cancel", name)
+			}
+		}
+	})
+}

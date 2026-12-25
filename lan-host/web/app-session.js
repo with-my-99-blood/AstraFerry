@@ -207,7 +207,7 @@ function updateSessionTools() {
   privacy.disabled = Boolean(s?.privacyPending) || (!s?.privacyOn && (!active() || !videoAvailable()));
   privacy.textContent = s?.privacyPending ? "正在切换隐私屏…" :
     s?.privacyOn ? "关闭电脑隐私屏" :
-    s?.confirming === "privacy" ? "确认开启" : info?.virtualScreen ? "仅使用虚拟显示器" : "开启电脑遮罩";
+    s?.confirming === "privacy" ? "确认开启" : info?.virtualScreen ? "仅使用虚拟显示器" : "开启电脑黑屏";
   privacy.setAttribute("aria-pressed", String(Boolean(s?.privacyOn)));
   const game = $("launch-game");
   game.hidden = !info?.game;
@@ -290,8 +290,11 @@ $("privacy-toggle").addEventListener("click", () => {
   if (!s?.hostInfo?.privacy || s.privacyPending || (!s.privacyOn && !active())) return;
   if (!s.privacyOn && s.confirming !== "privacy") {
     s.confirming = "privacy";
-    featureStatus(s.hostInfo.virtualScreen ? "停用实体屏，虚拟屏优先使用原分辨率，不支持时自动适配。锁屏时可在手机点「恢复实体屏」，断线后自动尝试恢复。" :
-      "遮罩可能露出鼠标和系统界面。电脑按 Esc 可退出。");
+    featureStatus(s.hostInfo.virtualScreen
+      ? "停用实体屏，可能影响多屏窗口布局或独占全屏游戏。锁屏时可在手机点「恢复实体屏」，断线后自动恢复。"
+      : s.hostInfo.systemDesktop
+        ? "覆盖全部电脑屏幕并隐藏本地鼠标，不改变分辨率与多屏布局，锁屏与 UAC 期间保持黑屏。电脑按 Esc 可退出。"
+        : "覆盖全部电脑屏幕并隐藏本地鼠标，不改变分辨率与多屏布局。电脑按 Esc 可退出。");
     updateSessionTools();
     return;
   }

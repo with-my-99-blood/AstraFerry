@@ -13,6 +13,13 @@ using Microsoft.Win32;
 
 namespace RemoteInputPrivacy
 {
+    internal enum CurtainDesktopMode
+    {
+        Ordinary = 0,
+        SystemDefault = 1,
+        Winlogon = 2
+    }
+
     internal static class Program
     {
         [STAThread]
@@ -36,15 +43,24 @@ namespace RemoteInputPrivacy
             bool isProbe = args.Length == 1 && args[0] == "--probe";
             bool isProbeFile = args.Length == 2 && args[0] == "--probe-file";
             bool isRunStdin = args.Length == 1 && args[0] == "--run";
+            bool isRunSystemDefault = args.Length == 2 && args[0] == "--run" && args[1] == "--system-desktop";
+            bool isRunWinlogon = args.Length == 2 && args[0] == "--run" && args[1] == "--winlogon";
             bool isRunLease = args.Length == 4 && args[0] == "--run" && args[1] == "--lease";
-            if (!virtualOnly && !isProbe && !isProbeFile && !isRunStdin && !isRunLease)
+            if (!virtualOnly && !isProbe && !isProbeFile && !isRunStdin && !isRunSystemDefault && !isRunWinlogon && !isRunLease)
                 return 2;
+
+            CurtainDesktopMode desktopMode = isRunWinlogon ? CurtainDesktopMode.Winlogon
+                : isRunSystemDefault ? CurtainDesktopMode.SystemDefault
+                : CurtainDesktopMode.Ordinary;
 
             try
             {
                 Native.EnableDpiAwareness();
                 Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
-                if (!Native.DesktopSupportsCurtain())
+                bool canCompose = desktopMode == CurtainDesktopMode.Ordinary
+                    ? Native.DesktopSupportsCurtain()
+                    : Native.DwmCompositionActive();
+                if (!canCompose)
                     throw new InvalidOperationException("The active desktop does not support a composed privacy curtain.");
 
                 if (isProbe || isProbeFile)
@@ -76,7 +92,7 @@ namespace RemoteInputPrivacy
                         {
                             output.Activate();
                             if (!lease.Active || !Native.DesktopSupportsCurtain()) return 0;
-                            using (var guard = new Curtain(lease, new Rectangle[0], output.DesktopSize))
+                            using (var guard = new Curtain(lease, new Rectangle[0], CurtainDesktopMode.Ordinary, output.DesktopSize))
                             {
                                 guard.Show();
                                 lease.SignalReady();
@@ -87,12 +103,21 @@ namespace RemoteInputPrivacy
                     }
 
                     Rectangle[] monitors = Native.GetMonitorBounds();
+                    if (monitors.Length == 0)
+                        throw new InvalidOperationException("No active monitors were found.");
                     bool uiAccess;
-                    VerifyCapture(monitors, out uiAccess);
-                    if (!lease.Active || !Native.DesktopSupportsCurtain())
+                    if (desktopMode == CurtainDesktopMode.Ordinary ||
+                        (desktopMode == CurtainDesktopMode.SystemDefault && Native.OrdinaryDesktopActive()))
+                    {
+                        VerifyCapture(monitors, out uiAccess);
+                    }
+                    bool readyDesktop = desktopMode == CurtainDesktopMode.Ordinary
+                        ? Native.DesktopSupportsCurtain()
+                        : Native.DwmCompositionActive();
+                    if (!lease.Active || !readyDesktop)
                         return 0;
 
-                    using (var curtain = new Curtain(lease, monitors))
+                    using (var curtain = new Curtain(lease, monitors, desktopMode))
                     {
                         curtain.Show();
                         lease.SignalReady();
@@ -533,13 +558,21 @@ namespace RemoteInputPrivacy
         private bool blockedAltTab;
         private bool reasserting;
         private readonly bool virtualOnly;
+        private readonly CurtainDesktopMode desktopMode;
+        private readonly Rectangle[] initialMonitors;
+        private bool wasActiveDesktop;
+        private SystemCursorGuard cursorGuard;
 
         private readonly Size expectedSize;
         private int displayCheck;
 
-        internal Curtain(ParentLease lease, Rectangle[] monitors, Size expectedSize = default(Size))
+        internal Curtain(ParentLease lease, Rectangle[] monitors,
+            CurtainDesktopMode desktopMode = CurtainDesktopMode.Ordinary,
+            Size expectedSize = default(Size))
         {
             this.lease = lease;
+            this.desktopMode = desktopMode;
+            this.initialMonitors = monitors;
             this.expectedSize = expectedSize;
             virtualOnly = !expectedSize.IsEmpty;
             onKey = OnKey;
@@ -567,12 +600,38 @@ namespace RemoteInputPrivacy
             }
         }
 
+        private bool IsOwnDesktopActive()
+        {
+            if (desktopMode == CurtainDesktopMode.Winlogon)
+                return Native.WinlogonDesktopActive();
+            return Native.OrdinaryDesktopActive();
+        }
+
+        private bool MonitorsUnchanged()
+        {
+            Rectangle[] current = Native.GetMonitorBounds();
+            if (current.Length != initialMonitors.Length)
+                return false;
+            for (int i = 0; i < current.Length; i++)
+            {
+                if (current[i] != initialMonitors[i])
+                    return false;
+            }
+            return true;
+        }
+
         internal void Show()
         {
-            if (!lease.Active || !Native.DesktopSupportsCurtain())
+            bool desktopOk = desktopMode == CurtainDesktopMode.Ordinary
+                ? Native.DesktopSupportsCurtain()
+                : Native.DwmCompositionActive();
+            if (!lease.Active || !desktopOk)
                 throw new InvalidOperationException("The active desktop changed during startup.");
             foreach (Cover window in windows)
                 window.ShowOnTop();
+            if (!virtualOnly)
+                cursorGuard = SystemCursorGuard.TryHide();
+            wasActiveDesktop = IsOwnDesktopActive();
             timer.Start();
         }
 
@@ -682,9 +741,11 @@ namespace RemoteInputPrivacy
         private void DisplayChanged(object sender, EventArgs args)
         {
             // Topology queries can be temporarily denied while Windows locks.
-            // Recheck the pinned mode on the UI thread once our desktop is active.
-            if (virtualOnly) Interlocked.Exchange(ref displayCheck, 1);
-            else Interlocked.Exchange(ref shouldExit, 1);
+            // Recheck the pinned mode or monitor bounds on the UI thread.
+            if (virtualOnly || desktopMode != CurtainDesktopMode.Ordinary)
+                Interlocked.Exchange(ref displayCheck, 1);
+            else
+                Interlocked.Exchange(ref shouldExit, 1);
         }
 
         private void CheckLease(object sender, EventArgs args)
@@ -711,6 +772,29 @@ namespace RemoteInputPrivacy
                 }
                 return;
             }
+            if (desktopMode != CurtainDesktopMode.Ordinary)
+            {
+                if (!Native.DwmCompositionActive())
+                {
+                    ExitThread();
+                    return;
+                }
+                if (Interlocked.Exchange(ref displayCheck, 0) != 0 && !MonitorsUnchanged())
+                {
+                    ExitThread();
+                    return;
+                }
+                bool ownActive = IsOwnDesktopActive();
+                if (ownActive && !wasActiveDesktop)
+                {
+                    if (cursorGuard != null) cursorGuard.EnsureHidden();
+                    else cursorGuard = SystemCursorGuard.TryHide();
+                }
+                wasActiveDesktop = ownActive;
+                if (!ReassertAllTopmost() && ownActive)
+                    ExitThread();
+                return;
+            }
             if (!Native.DesktopSupportsCurtain() || !ReassertAllTopmost())
                 ExitThread();
         }
@@ -734,8 +818,93 @@ namespace RemoteInputPrivacy
                 foreach (Cover window in windows)
                     window.Dispose();
                 windows.Clear();
+                if (cursorGuard != null)
+                {
+                    cursorGuard.Dispose();
+                    cursorGuard = null;
+                }
             }
             base.Dispose(disposing);
+        }
+    }
+
+    internal sealed class SystemCursorGuard : IDisposable
+    {
+        private static int activeCount;
+        private static bool hooksInstalled;
+        private static readonly object Sync = new object();
+        private int disposed;
+
+        private SystemCursorGuard()
+        {
+            lock (Sync)
+            {
+                if (!hooksInstalled)
+                {
+                    hooksInstalled = true;
+                    AppDomain.CurrentDomain.ProcessExit += OnProcessExit;
+                    AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
+                }
+            }
+        }
+
+        internal static SystemCursorGuard TryHide()
+        {
+            if (!Environment.Is64BitProcess)
+                return null;
+            try
+            {
+                if (!Native.MagInitialize())
+                    return null;
+                if (!Native.MagShowSystemCursor(false))
+                {
+                    Native.MagUninitialize();
+                    return null;
+                }
+                Interlocked.Increment(ref activeCount);
+                return new SystemCursorGuard();
+            }
+            catch (DllNotFoundException) { return null; }
+            catch (EntryPointNotFoundException) { return null; }
+        }
+
+        internal void EnsureHidden()
+        {
+            if (Volatile.Read(ref disposed) != 0)
+                return;
+            try { Native.MagShowSystemCursor(false); }
+            catch { }
+        }
+
+        private static void OnProcessExit(object sender, EventArgs e) { RestoreAll(); }
+        private static void OnUnhandledException(object sender, UnhandledExceptionEventArgs e) { RestoreAll(); }
+
+        private static void RestoreAll()
+        {
+            if (Interlocked.Exchange(ref activeCount, 0) <= 0)
+                return;
+            try
+            {
+                Native.MagShowSystemCursor(true);
+                Native.MagUninitialize();
+            }
+            catch { }
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref disposed, 1) != 0)
+                return;
+            if (Interlocked.Decrement(ref activeCount) <= 0)
+            {
+                Interlocked.Exchange(ref activeCount, 0);
+                try
+                {
+                    Native.MagShowSystemCursor(true);
+                    Native.MagUninitialize();
+                }
+                catch { }
+            }
         }
     }
 
@@ -1081,18 +1250,33 @@ namespace RemoteInputPrivacy
             SetProcessDPIAware();
         }
 
-        internal static bool DesktopSupportsCurtain()
+        internal static bool DwmCompositionActive()
         {
             bool composing;
+            return DwmIsCompositionEnabled(out composing) == 0 && composing;
+        }
+
+        internal static bool DesktopSupportsCurtain()
+        {
             int notificationState;
-            if (DwmIsCompositionEnabled(out composing) != 0 || !composing ||
+            if (!DwmCompositionActive() ||
                 SHQueryUserNotificationState(out notificationState) != 0 ||
-                notificationState == 1 || notificationState == 3)
+                notificationState == 1)
                 return false;
             return OrdinaryDesktopActive();
         }
 
         internal static bool OrdinaryDesktopActive()
+        {
+            return ActiveInputDesktopIs("Default");
+        }
+
+        internal static bool WinlogonDesktopActive()
+        {
+            return ActiveInputDesktopIs("Winlogon");
+        }
+
+        private static bool ActiveInputDesktopIs(string expected)
         {
             IntPtr desktop = OpenInputDesktop(0, false, 1);
             if (desktop == IntPtr.Zero)
@@ -1103,7 +1287,7 @@ namespace RemoteInputPrivacy
                 uint required;
                 int receivesInput;
                 return GetUserObjectInformation(desktop, 2, name, 128, out required) &&
-                    String.Equals(name.ToString(), "Default", StringComparison.OrdinalIgnoreCase) &&
+                    String.Equals(name.ToString(), expected, StringComparison.OrdinalIgnoreCase) &&
                     GetUserObjectInformation(desktop, 6, out receivesInput, 4, out required) && receivesInput != 0;
             }
             finally
@@ -1186,5 +1370,8 @@ namespace RemoteInputPrivacy
         [DllImport("gdi32.dll")] private static extern uint GetPixel(IntPtr dc, int x, int y);
         [DllImport("gdi32.dll")] internal static extern bool DeleteObject(IntPtr obj);
         [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
+        [DllImport("Magnification.dll", SetLastError = true)] internal static extern bool MagInitialize();
+        [DllImport("Magnification.dll", SetLastError = true)] internal static extern bool MagUninitialize();
+        [DllImport("Magnification.dll", SetLastError = true)] internal static extern bool MagShowSystemCursor(bool fShowCursor);
     }
 }

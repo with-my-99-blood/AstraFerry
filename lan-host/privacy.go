@@ -41,6 +41,10 @@ func (s *controllerSession) videoFresh() bool {
 	return last != 0 && time.Since(s.created)-time.Duration(last) < 2*time.Second
 }
 
+func (s *controllerSession) persistentPrivacy() bool {
+	return s.host.cfg.virtualScreen || s.host.cfg.systemDesktop
+}
+
 func (s *controllerSession) setPrivacy(on bool) {
 	s.privacyMu.Lock()
 	defer s.privacyMu.Unlock()
@@ -57,7 +61,7 @@ func (s *controllerSession) setPrivacy(on bool) {
 		return
 	}
 	if s.host.cfg.privacyHelper == "" || !s.live.Load() ||
-		s.desktopWait.Load() || !s.videoFresh() || !ordinaryInputDesktop() {
+		s.desktopWait.Load() || !s.videoFresh() || !inputDesktopReady(s.host.cfg.systemDesktop) {
 		s.sendText(channel, `{"type":"privacy","state":"unavailable"}`)
 		return
 	}
@@ -75,6 +79,9 @@ func (s *controllerSession) runPrivacy(ctx context.Context, lease *privacyLease)
 	if s.host.cfg.virtualScreen {
 		start = privacy.StartVirtual
 		s.displayGrace.Store(int64(time.Since(s.created) + 8*time.Second))
+	} else if s.host.cfg.systemDesktop {
+		start = privacy.StartSystemDesktop
+		s.extendDisplayGrace(5 * time.Second)
 	}
 	mode, err := start(ctx, s.host.cfg.privacyHelper)
 	if s.host.cfg.virtualScreen {
