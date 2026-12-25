@@ -2,6 +2,7 @@
 /target/
 /dist/
 /backups/
+/release/
 
 # Android / Gradle build artifacts, prebuilt native libs, and local SDK path
 android-client/.gradle/
