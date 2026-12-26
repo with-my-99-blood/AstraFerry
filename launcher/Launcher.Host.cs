@@ -829,6 +829,7 @@ namespace RemoteInput
             }
 
             host = child;
+            controlStage = Stage.Waiting;
             runningAllInterfaces = allInterfaces;
             runningPort = selectedPort;
             lastHostError = null;
@@ -846,6 +847,7 @@ namespace RemoteInput
         {
             var session = new ServiceHostSession();
             serviceHost = session;
+            controlStage = Stage.Waiting;
             runningAllInterfaces = allInterfaces;
             runningPort = selectedPort;
             lastHostError = null;
@@ -941,9 +943,9 @@ namespace RemoteInput
                     note.Text = lastHostError;
                 return;
             }
-            if (line == "控制已连接") { SetState(Ui("● 控制中", "● Connected"), Green); return; }
-            if (line == "控制已暂停") { SetState(Ui("● 等待 Windows 确认", "● Waiting for Windows"), Amber); return; }
-            if (line == "控制已结束") { SetState(Ui("● 等待连接", "● Waiting for a connection"), Green); return; }
+            if (line == "控制已连接") { controlStage = Stage.Connected; UpdateNextStep(); SetState(Ui("● 控制中", "● Connected"), Green); return; }
+            if (line == "控制已暂停") { controlStage = Stage.Paused; UpdateNextStep(); SetState(Ui("● 等待 Windows 确认", "● Waiting for Windows"), Amber); return; }
+            if (line == "控制已结束") { controlStage = Stage.Waiting; UpdateNextStep(); SetState(Ui("● 等待连接", "● Waiting for a connection"), Green); return; }
             if (line == "手机服务不可用") { mobilePin = null; note.Text = Ui("手机服务不可用，请重新启动主机。", "Mobile service unavailable. Restart the host."); }
             else if (line.StartsWith("手机指纹 ", StringComparison.Ordinal) && Regex.IsMatch(line.Substring(5), @"^[a-zA-Z0-9_-]{43}$"))
                 mobilePin = line.Substring(5);
@@ -1005,7 +1007,7 @@ namespace RemoteInput
             {
                 note.Text = firewallReady
                     ? Ui("让已连入同一异地组网（EasyTier / Tailscale / ZeroTier）的手机打开页面并输入配对码。", "Join the same VPN on your phone and enter the pairing code at the host URL.")
-                    : Ui("已启动异地组网主机。若手机连接超时，请先点「放行防火墙」，并确保手机已连入同一组网。", "Mesh host running. Check VPN membership and firewall rules if the phone times out.");
+                    : Ui("已启动异地组网主机。若手机连接超时，请确认双方已加入同一组网并检查防火墙规则。", "Mesh host running. Check VPN membership and firewall rules if the phone times out.");
             }
             else
             {

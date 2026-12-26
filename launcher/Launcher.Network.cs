@@ -50,7 +50,7 @@ namespace RemoteInput
                 }
                 else if (!firewallReady)
                 {
-                    modeTip.Text = Ui("已识别组网地址。请先点下方「放行防火墙」（允许所有网络配置），避免虚拟组网网卡被 Windows 防火墙拦截。", "Check Windows Firewall. The Allow firewall option applies to all network profiles.");
+                    modeTip.Text = Ui("已识别组网地址。先尝试连接。如超时，请检查组网网卡的防火墙规则。", "Check Windows Firewall. The Allow firewall option applies to all network profiles.");
                     modeTip.ForeColor = Amber;
                 }
                 else
@@ -83,7 +83,7 @@ namespace RemoteInput
             }
             else if (!firewallReady)
             {
-                modeTip.Text = Ui("校园网/公用 Wi-Fi 可能被防火墙拦截：请先点「放行防火墙」。若仍超时，通常是校园网开启了 AP 客户端隔离，建议优先试 IPv6 地址、点「开启热点」（共享校园网直连），或切换「异地组网」。", "On isolated Wi-Fi, try IPv6, a PC hotspot or a mesh VPN. Check Windows Firewall.");
+                modeTip.Text = Ui("超时请检查所用网络的防火墙规则。若仍超时，通常是校园网开启了 AP 客户端隔离，建议优先试 IPv6 地址、点「开启热点」（共享校园网直连），或切换「异地组网」。", "On isolated Wi-Fi, try IPv6, a PC hotspot or a mesh VPN. Check Windows Firewall.");
                 modeTip.ForeColor = Amber;
             }
             else

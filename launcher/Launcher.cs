@@ -360,7 +360,9 @@ namespace RemoteInput
             AddRow(setup, VideoRow("语言 / Language · 重启生效 / Restart required", languageChoice), 4);
             var summary = StackPanel(Panel, new Padding(14,12,14,12));
             AddRow(summary, SectionTitle(Ui("连接方式", "Connection")), 6);
-            AddRow(summary, modes, 14);
+            AddRow(summary, modes, 5);
+            nextStep.MaximumSize = new Size(535, 0);
+            AddRow(summary, nextStep, 10);
             AddRow(summary, quality, 10);
             AddRow(summary, WrappingRow(audio, privacy, speakerMute), 6);
             AddRow(summary, virtualScreen, 4);
@@ -420,7 +422,9 @@ namespace RemoteInput
             AddRow(body, actions, 12);
             var devices = StackPanel(Panel, new Padding(14, 10, 14, 10));
             AddRow(devices, SectionTitle(Ui("手机与浏览器", "Phones and browsers")), 5);
-            AddRow(devices, WrappingRow(addPhone, manage, temporary), 0);
+            var check = ActionButton(Ui("连接自检", "Check connection"), false);
+            check.Click += delegate { ShowConnectionCheck(); };
+            AddRow(devices, WrappingRow(addPhone, manage, temporary, check), 0);
             AddRow(body, devices, 12);
 
             var pairing = StackPanel(Panel, new Padding(14, 12, 14, 12));
@@ -776,6 +780,7 @@ namespace RemoteInput
             copyCode.Enabled = !stopping && pairCode.TextLength != 0;
             copyUrl.Enabled = !stopping && pageUrl.TextLength != 0;
             open.Enabled = copyUrl.Enabled && !administrator;
+            UpdateNextStep();
         }
 
         private void SetState(string text, Color color)
