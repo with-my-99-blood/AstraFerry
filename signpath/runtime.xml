@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="remote-input.exe" original-filename="remote-input.exe"
+             product-name="AstraFerry" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+    <pe-file path="remote-input-bridge.exe" original-filename="remote-input-bridge.exe"
+             product-name="AstraFerry" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+    <pe-file path="remote-input-capture.exe" original-filename="remote-input-capture.exe"
+             product-name="AstraFerry" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+    <pe-file path="remote-input-host.exe" original-filename="remote-input-host.exe"
+             product-name="AstraFerry" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+    <pe-file path="remote-input-privacy.exe" original-filename="remote-input-privacy.exe"
+             product-name="AstraFerry" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+    <pe-file path="remote-input-rendezvous.exe" original-filename="remote-input-rendezvous.exe"
+             product-name="AstraFerry" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+    <pe-file path="remote-input-service.exe" original-filename="remote-input-service.exe"
+             product-name="AstraFerry" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

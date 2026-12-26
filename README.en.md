@@ -2,7 +2,7 @@
 
 # AstraFerry
 
-[简体中文](README.md) · English · [License (MPL-2.0)](LICENSE) · [Security](SECURITY.md)
+[简体中文](README.md) · English · [License (MPL-2.0)](LICENSE) · [Security](SECURITY.md) · [Code signing policy](CODE_SIGNING.md) · [Privacy policy](PRIVACY.md)
 
 Use AstraFerry to control an authorized Windows PC from a phone, tablet, or another computer. The project focuses on mobile game controls: hold WASD while swiping directly on the picture to look around, use a full keyboard or the phone's input method, and customize controls in full screen.
 
@@ -57,7 +57,7 @@ flowchart LR
 
 ## Everyday Android connection
 
-The Windows EasyTier 2.6.4 build depends on `Packet.dll` (not redistributed inside AstraFerry's public ZIP). On first click of **组网并启动**—or under **高级设置 → 组件管理 → 一键下载官方包**—the launcher downloads the official EasyTier v2.6.4 archive directly, verifies exact SHA-256 digests for all required binaries (optional HTTPS mirror prefix supported), and binds it automatically. You can also extract the [complete upstream x64 package](https://github.com/EasyTier/EasyTier/releases/tag/v2.6.4) manually and select its `easytier-core.exe` via **高级设置 → 选择程序**. LAN connections do not require EasyTier.
+The Windows EasyTier 2.6.4 build depends on `Packet.dll` (not redistributed inside AstraFerry's public ZIP). On first click of **组网并启动**—or under **高级设置 → 组件管理 → 一键下载官方包**—the launcher asks before downloading the official EasyTier v2.6.4 archive directly, verifies exact SHA-256 digests for all required binaries (optional HTTPS mirror prefix supported), and binds it automatically. You can also extract the [complete upstream x64 package](https://github.com/EasyTier/EasyTier/releases/tag/v2.6.4) manually and select its `easytier-core.exe` via **高级设置 → 选择程序**. LAN connections do not require EasyTier.
 
 Select **异地组网 · 自动选路** for isolated networks. Start the host and choose **添加手机**. Scan the single-use, two-minute invitation from the Android app. The phone pins the PC public key and stores a device credential protected by Android Keystore. Use **已配对设备** on the PC to revoke a device. Browser and legacy clients use **临时连接**. Network and encoder options are under **高级设置**. The native listener uses the next TCP port (default 8767). LAN and EasyTier endpoints are probed when both were included at enrollment. The controller can retry the other path after ICE or video failure.
 
@@ -89,7 +89,7 @@ remote-input-android.apk      All-in-one Android client with EasyTier VPN (optio
 
 `127.0.0.1` is only for testing on the PC itself; a phone cannot use it to reach the PC. Use the address and port printed by the host. Treat the pairing code as a control credential and share it only with someone you authorize. Each host accepts one controller at a time.
 
-FFmpeg is not included in the source repository or downloaded by the build script. For all modes, choose a Windows build from the [official FFmpeg download page](https://ffmpeg.org/download.html#build-windows) with `gdigrab`, `libx264`, `libvpx`, and `libopus`. NVIDIA encoding also needs `h264_nvenc` and a compatible driver. You can put FFmpeg on PATH or select it with `--ffmpeg <path>`.
+FFmpeg is absent from the repository. The optional `-FetchComponents` switch and the signing candidate build verify downloaded binaries. For all modes, choose a Windows build from the [official FFmpeg download page](https://ffmpeg.org/download.html#build-windows) with `gdigrab`, `libx264`, `libvpx`, and `libopus`. NVIDIA encoding also needs `h264_nvenc` and a compatible driver. You can put FFmpeg on PATH or select it with `--ffmpeg <path>`.
 
 ## Higher frame rates and picture quality
 
@@ -197,6 +197,8 @@ Other useful options: `--encoder auto|software|vp8`, `--ffmpeg <path>`, `--no-vi
 
 ## Build from source
 
+See the [Windows signing rehearsal](signpath/README.md). Cache modules for both `lan-host` and `scripts/winres` before building offline.
+
 Install Rust/Cargo, Windows C++ build tools and SDK, the .NET Framework 4.x C# compiler, and Go 1.24 or later. Put the tools on PATH and run this in a Visual Studio x64 developer PowerShell:
 
 ```powershell
@@ -207,7 +209,7 @@ Install Rust/Cargo, Windows C++ build tools and SDK, the .NET Framework 4.x C# c
 .\build.ps1 -FetchComponents
 ```
 
-Output goes to `dist` by default. Use `-OutputDirectory <directory>` for another destination, `-MirrorPrefix <https://...>` for a GitHub download mirror (all extracted binaries are still strictly SHA-256-verified), `-SkipRendezvous` to omit the pairing service, or `-Clean` to remove stale `remote-input*.exe` files before building (preserving `ffmpeg.exe`). Offline builds continue to work with plain `.\build.ps1`.
+Output goes to `dist` by default. Use `-OutputDirectory <directory>` for another destination, `-MirrorPrefix <https://...>` for a GitHub download mirror (all extracted binaries are still strictly SHA-256-verified), `-SkipRendezvous` to omit the pairing service, or `-Clean` to remove stale `remote-input*.exe` files before building (preserving `ffmpeg.exe`). After both Go modules are cached, offline builds continue to work with plain `.\build.ps1`.
 
 To build a minimal pure-LGPL `ffmpeg.exe` (containing only `gdigrab`, `h264_mf`, `h264_nvenc`, `libvpx`, and `libopus`, avoiding GPL-3.0), trigger the manual GitHub Actions workflow `.github/workflows/build-lean-ffmpeg.yml`.
 

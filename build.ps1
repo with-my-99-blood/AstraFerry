@@ -6,6 +6,7 @@ param(
     [string]$MirrorPrefix = '',
     [switch]$LocalEasyTier,
     [switch]$SkipRendezvous,
+    [switch]$SkipSetup,
     [switch]$Clean
 )
 
@@ -13,11 +14,10 @@ $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $output = [IO.Path]::GetFullPath($OutputDirectory)
 $target = Join-Path $root 'target'
-$version = (Get-Content (Join-Path $root 'VERSION') -Raw).Trim()
-if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$') { throw 'Invalid VERSION' }
+. (Join-Path $root 'scripts/WindowsVersion.ps1')
 New-Item -ItemType Directory -Force -Path $target | Out-Null
 $versionSource = Join-Path $target 'BuildVersion.cs'
-Set-Content -LiteralPath $versionSource -Encoding ASCII -Value ('[assembly: System.Reflection.AssemblyInformationalVersion("' + $version + '")]')
+Write-AssemblyVersionSource $versionSource
 New-Item -ItemType Directory -Path $output -Force | Out-Null
 
 if ($Clean) {
@@ -67,21 +67,22 @@ if (Test-Path -LiteralPath (Join-Path $EasyTierDirectory 'easytier-core.exe')) {
 
 Push-Location -LiteralPath $root
 try {
-    cargo build --locked --release --target-dir $target --bin remote-input-bridge --bin remote-input-capture
-    if ($LASTEXITCODE -ne 0) { throw 'Rust input bridge / native capture build failed' }
-    Copy-Item -LiteralPath (Join-Path $target 'release\remote-input-bridge.exe') -Destination $output -Force
-    Copy-Item -LiteralPath (Join-Path $target 'release\remote-input-capture.exe') -Destination $output -Force
+    foreach ($name in 'remote-input-bridge','remote-input-capture') {
+        $res = New-NativeVersionResource $name $target
+        $package = if ($name -eq 'remote-input-bridge') { 'remote-input-win' } else { 'remote-input-capture' }
+        cargo rustc -p $package --locked --release --target-dir $target --bin $name -- -C "link-arg=$res"
+        if ($LASTEXITCODE) { throw "Rust build failed for $name" }
+        Copy-Item -LiteralPath (Join-Path $target "release/$name.exe") -Destination $output -Force
+    }
 } finally {
     Pop-Location
 }
 
 Push-Location -LiteralPath (Join-Path $root 'lan-host')
 try {
-    go build -mod=readonly -trimpath -o (Join-Path $output 'remote-input-host.exe') -ldflags "-X main.buildVersion=$version" .
-    if ($LASTEXITCODE -ne 0) { throw 'Go host build failed' }
+    Build-GoWindowsProgram 'remote-input-host' '.' $output $target
     if (-not $SkipRendezvous) {
-        go build -mod=readonly -trimpath -o (Join-Path $output 'remote-input-rendezvous.exe') ./cmd/rendezvous
-        if ($LASTEXITCODE -ne 0) { throw 'Rendezvous build failed' }
+        Build-GoWindowsProgram 'remote-input-rendezvous' './cmd/rendezvous' $output $target
     }
 } finally {
     Pop-Location
@@ -107,9 +108,11 @@ $privacy = Join-Path $output 'remote-input-privacy.exe'
 & $csc /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$privacy" $versionSource (Join-Path $root 'privacy-win\Program.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Windows privacy screen build failed' }
 
-& powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $root 'setup\Build-Setup.ps1') -Output (Join-Path $output 'remote-input-setup.exe')
-if ($LASTEXITCODE -ne 0) { throw 'Windows setup build failed' }
+if (-not $SkipSetup) {
+    & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $root 'setup\Build-Setup.ps1') -Output (Join-Path $output 'remote-input-setup.exe')
+    if ($LASTEXITCODE -ne 0) { throw 'Windows setup build failed' }
+}
 Write-Host "Windows launcher and host components are in $output"
-if (-not (Test-Path -LiteralPath (Join-Path $output 'ffmpeg.exe') -PathType Leaf) -and -not (Get-Command 'ffmpeg.exe' -ErrorAction SilentlyContinue)) {
+if (-not $SkipSetup -and -not (Test-Path -LiteralPath (Join-Path $output 'ffmpeg.exe') -PathType Leaf) -and -not (Get-Command 'ffmpeg.exe' -ErrorAction SilentlyContinue)) {
     Write-Warning "ffmpeg.exe was not found in $output or on PATH. Place ffmpeg.exe alongside the binaries or pass --ffmpeg <path> when running."
 }

@@ -373,9 +373,9 @@ namespace RemoteInput
                     AutoSize = true,
                     MaximumSize = new Size(456, 0),
                     ForeColor = Muted,
-                    Text = "后台系统服务（推荐）：支持锁屏输 PIN、操作 UAC，并让黑屏遮罩自动覆盖 Windows 11 开始菜单、UAC 与锁屏，可随时卸载。\r\n\r\n" +
+                    Text = "系统服务（可选）：以 LocalSystem 运行。启用后，已授权设备能查看锁屏和 UAC 并输入 PIN。可在这里卸载。\r\n\r\n" +
                            "虚拟屏（可选）：用于彻底断开实体显示器信号。安装驱动可能使画面短暂闪烁。\r\n\r\n" +
-                           "专用登录（可选）：仅向内置组网开放 TCP 3389。撤销配对不会撤销 Windows 账户。"
+                           "专用登录（可选）：启用远程桌面并修改防火墙，仅向内置组网开放 TCP 3389，阻断其他来源。可在这里关闭。撤销配对不会撤销 Windows 账户。"
                 };
                 AddRow(infoCard, text, 0);
                 AddRow(content, infoCard, 12);
@@ -688,7 +688,7 @@ namespace RemoteInput
                 }
                 else
                 {
-                    if (administrator && !firewallReady)
+                    if (administrator && !firewallReady && ConfirmFirewallRule())
                     {
                         if (EnsureFirewallRule(executable, false))
                             firewallReady = true;

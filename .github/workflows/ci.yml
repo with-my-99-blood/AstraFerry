@@ -28,7 +28,9 @@ jobs:
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: '1.24'
-          cache-dependency-path: lan-host/go.sum
+          cache-dependency-path: |
+            lan-host/go.sum
+            scripts/winres/go.sum
 
       - name: Setup Rust stable
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
@@ -103,6 +105,18 @@ jobs:
 
           powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\diagnostics\Test-ServiceProtection.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Test-ServiceProtection failed' }
+
+      - name: Windows signing rehearsal (no token or publication)
+        timeout-minutes: 15
+        run: |
+          go -C scripts/winres mod download
+          if ($LASTEXITCODE) { throw 'Resource tool download failed' }
+          go -C scripts/winres mod verify
+          if ($LASTEXITCODE) { throw 'Resource tool verification failed' }
+          ./scripts/Build-SigningCandidate.ps1 -Stage Rehearse
+          ./diagnostics/Test-SigningCandidate.ps1 -WorkDirectory target/signpath
+          powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File diagnostics/Test-LauncherCompatibility.ps1 -Directory target/signpath/payload
+          if ($LASTEXITCODE) { throw 'Launcher mismatch tests failed' }
 
       - name: PowerShell script syntax check
         run: |

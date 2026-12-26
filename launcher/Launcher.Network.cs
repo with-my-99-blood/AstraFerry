@@ -526,6 +526,15 @@ namespace RemoteInput
             }
         }
 
+        private bool ConfirmFirewallRule()
+        {
+            return MessageBox.Show(this,
+                "是否添加或替换“Remote Input Host”入站规则？这会允许所有网络配置（包括公用网络）访问本目录的主机程序。仅在可信网络使用。\r\n\r\n" +
+                "选择“否”会保留现有规则。之后可通过 Windows 高级防火墙删除此规则。",
+                "星渡 · 防火墙设置", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+                MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+        }
+
         private void ConfigureFirewallInteractive()
         {
             string executable = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "remote-input-host.exe");
@@ -534,6 +543,7 @@ namespace RemoteInput
                 ShowError("未找到 remote-input-host.exe，无法配置防火墙规则。");
                 return;
             }
+            if (!ConfirmFirewallRule()) return;
             if (EnsureFirewallRule(executable, !administrator))
             {
                 RefreshFirewallStatus();

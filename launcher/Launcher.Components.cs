@@ -681,6 +681,12 @@ namespace RemoteInput
                             statusLabel.ForeColor = Red;
                             return;
                         }
+                        if (MessageBox.Show(dialog,
+                            "将通过 HTTPS 从 GitHub 或组件官方网站下载 " + label +
+                            "，校验后写入或更新本地组件。下载源及所选镜像可见 IP 和请求路径。\r\n\r\n" +
+                            "可取消并手动选择已有程序。详情见 PRIVACY.md。是否继续？",
+                            "星渡 · 下载组件", MessageBoxButtons.YesNo, MessageBoxIcon.Information,
+                            MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
                         downloadMirrorPrefix = normalizedMirror;
                         SaveLauncherPrefs();
 

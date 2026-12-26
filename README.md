@@ -2,7 +2,7 @@
 
 # 星渡 AstraFerry
 
-简体中文 · [English](README.en.md) · [License (MPL-2.0)](LICENSE) · [Security](SECURITY.md)
+简体中文 · [English](README.en.md) · [License (MPL-2.0)](LICENSE) · [Security](SECURITY.md) · [Code signing policy](CODE_SIGNING.md) · [Privacy policy](PRIVACY.md)
 
 星渡让你用手机、平板或另一台电脑控制一台已授权的 Windows PC。项目面向手机游戏操作：可以一边按住 WASD，一边直接滑动画面转动视角，也能使用完整键盘、系统输入法和自定义全屏按键布局。
 
@@ -55,7 +55,7 @@ flowchart LR
 
 ## 安卓常用连接
 
-Windows 版 EasyTier 2.6.4 依赖官方包中的 `Packet.dll`（公开 ZIP 不二次分发该文件）。首次点击 **组网并启动**，或在 **高级设置 → 组件管理** 中点击 **一键下载官方包**，启动器即可自动拉取 EasyTier v2.6.4 官方包、强制核对全部文件的 SHA-256 指纹并完成绑定（支持选填 HTTPS 加速前缀）；也可自行从 [EasyTier 官方发行页](https://github.com/EasyTier/EasyTier/releases/tag/v2.6.4) 获取完整包并在「高级设置 → 选择程序」指定 `easytier-core.exe`。局域网直连无需 EasyTier。
+Windows 版 EasyTier 2.6.4 依赖官方包中的 `Packet.dll`（公开 ZIP 不二次分发该文件）。首次点击 **组网并启动**，或在 **高级设置 → 组件管理** 中点击 **一键下载官方包**，启动器会在确认后拉取 EasyTier v2.6.4 官方包、强制核对全部文件的 SHA-256 指纹并完成绑定（支持选填 HTTPS 加速前缀）；也可自行从 [EasyTier 官方发行页](https://github.com/EasyTier/EasyTier/releases/tag/v2.6.4) 获取完整包并在「高级设置 → 选择程序」指定 `easytier-core.exe`。局域网直连无需 EasyTier。
 
 1. 启动电脑端，校园网请选择 **异地组网 · 自动选路**。没有虚拟网卡时，点 **组网并启动**，在电脑确认系统提示。高级设置中可更换节点。若已手动启动 EasyTier，请确保网络名称和密钥与实际运行的网络一致。
 2. 等主机启动并显示 **等待连接** 后，点 **添加手机**，用新版安卓 App 的 **扫码导入**，允许 VPN。保持二维码窗口打开直到授权完成。二维码两分钟有效，只能使用一次，内含组网信息，请勿分享。
@@ -90,7 +90,7 @@ remote-input-android.apk      安卓一体化客户端（内置 EasyTier 异地�
 
 `127.0.0.1` 仅供电脑本机测试，手机不能通过这个地址访问电脑。请以主机显示的地址和端口为准。配对码是控制凭据，只交给你允许控制这台电脑的人。每台主机同时接受一个控制端。
 
-FFmpeg 不包含在源码仓库或构建脚本下载中。为使用全部模式，建议从 [FFmpeg 官方下载页](https://ffmpeg.org/download.html#build-windows)选择包含 `gdigrab`、`libx264`、`libvpx` 和 `libopus` 的 Windows 构建；使用 NVIDIA 硬件编码还需要 `h264_nvenc` 及兼容驱动。也可把 FFmpeg 加入 PATH，或使用 `--ffmpeg <路径>`。
+源码仓库不包含 FFmpeg。构建时可用 `-FetchComponents` 获取并校验，签名候选包流程仅下载经过校验的 FFmpeg。为使用全部模式，建议从 [FFmpeg 官方下载页](https://ffmpeg.org/download.html#build-windows)选择包含 `gdigrab`、`libx264`、`libvpx` 和 `libopus` 的 Windows 构建；使用 NVIDIA 硬件编码还需要 `h264_nvenc` 及兼容驱动。也可把 FFmpeg 加入 PATH，或使用 `--ffmpeg <路径>`。
 
 ## 提高帧率和画质
 
@@ -200,6 +200,8 @@ HTTPS 页面在浏览器支持时可安装或添加到主屏幕，作为 PWA 使
 
 ## 从源码构建
 
+Windows 签名候选包另见[构建演练与审批流程](signpath/README.md)。公开的旧版本签名状态以发行说明为准。
+
 需要 Rust/Cargo、Windows C++ 构建工具和 SDK、.NET Framework 4.x C# 编译器，以及 Go 1.24 或更新版本。将工具加入 PATH，在 Visual Studio x64 开发者 PowerShell 中运行：
 
 ```powershell
@@ -210,7 +212,7 @@ HTTPS 页面在浏览器支持时可安装或添加到主屏幕，作为 PWA 使
 .\build.ps1 -FetchComponents
 ```
 
-默认产物在 `dist`。可用 `-OutputDirectory <目录>` 指定其他目录，用 `-MirrorPrefix <https://...>` 为 GitHub 下载源配置加速镜像（仍强制校对固定 SHA-256），用 `-SkipRendezvous` 跳过配对服务，用 `-Clean` 在构建前清理目标目录中的旧 `remote-input*.exe`（保留 `ffmpeg.exe`）。离线构建直接运行 `.\build.ps1` 即可。
+默认产物在 `dist`。可用 `-OutputDirectory <目录>` 指定其他目录，用 `-MirrorPrefix <https://...>` 为 GitHub 下载源配置加速镜像（仍强制校对固定 SHA-256），用 `-SkipRendezvous` 跳过配对服务，用 `-Clean` 在构建前清理目标目录中的旧 `remote-input*.exe`（保留 `ffmpeg.exe`）。待 Go 主机和 `scripts/winres` 构建工具的依赖均缓存后，离线构建可运行 `.\build.ps1` 即可。
 
 如需分发体积更小且无 GPL-3.0 约束的纯 LGPL 极简 `ffmpeg.exe`（仅含 `gdigrab`、`h264_mf`、`h264_nvenc`、`libvpx`、`libopus`），可在 GitHub Actions 手动触发 `.github/workflows/build-lean-ffmpeg.yml` 自动构建并获取校验产物。
 

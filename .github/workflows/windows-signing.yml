@@ -1,0 +1,104 @@
+name: Windows signing candidate
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: windows-signing
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    # No PR, arbitrary ref, user-selected artifact, local file upload or automatic publication.
+    if: github.repository == 'with-my-99-blood/AstraFerry' && github.ref == 'refs/heads/main' && vars.SIGNPATH_ENABLED == 'true'
+    runs-on: windows-2025
+    environment: signpath-release
+    timeout-minutes: 150
+    env:
+      SIGNPATH_CERT_SHA256: ${{ vars.SIGNPATH_CERT_SHA256 }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Verify release parameters and source
+        id: release
+        env:
+          ORG: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          PROJECT: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          POLICY: ${{ vars.SIGNPATH_POLICY_SLUG }}
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          if ($version -notmatch '^\d+\.\d+\.\d+$' -or (git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Unexpected release source' }
+          if (!$env:ORG -or !$env:PROJECT -or !$env:POLICY -or $env:SIGNPATH_CERT_SHA256 -notmatch '^[A-Fa-f0-9]{64}$') { throw 'Missing SignPath configuration' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.24'
+          cache: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      - name: Build from checked-out sources
+        run: ./scripts/Build-SigningCandidate.ps1 -Stage Runtime
+      - name: Upload only seven unsigned first-party programs
+        id: runtime
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: runtime
+          path: target/signpath/runtime/*.exe
+          if-no-files-found: error
+          retention-days: 3
+      - name: Request manual approval for runtime
+        uses: SignPath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: runtime
+          github-artifact-id: ${{ steps.runtime.outputs.artifact-id }}
+          parameters: |
+            version: ${{ toJSON(steps.release.outputs.version) }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: target/signpath/signed-runtime
+      - name: Verify signed binaries and compile setup with final payload hashes
+        run: ./scripts/Build-SigningCandidate.ps1 -Stage Setup
+      - name: Upload only unsigned setup
+        id: setup
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: setup
+          path: target/signpath/setup/*.exe
+          if-no-files-found: error
+          retention-days: 3
+      - name: Request manual approval for setup
+        uses: SignPath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: setup
+          github-artifact-id: ${{ steps.setup.outputs.artifact-id }}
+          parameters: |
+            version: ${{ toJSON(steps.release.outputs.version) }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: target/signpath/signed-setup
+      - name: Check publisher, timestamps and embedded hashes before packaging
+        run: ./scripts/Build-SigningCandidate.ps1 -Stage Package
+      - name: Retain for release review
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: AstraFerry-Windows-${{ steps.release.outputs.version }}
+          path: target/signpath/output/
+          if-no-files-found: error
+          retention-days: 7

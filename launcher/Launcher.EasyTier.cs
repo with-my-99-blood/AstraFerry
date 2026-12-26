@@ -507,6 +507,17 @@ namespace RemoteInput
                 return;
             }
 
+            if (MessageBox.Show(this,
+                "启动 EasyTier 将创建虚拟网卡并使用当前组网配置。节点运营者可能看到 IP 地址、连接时间和流量大小。\r\n\r\n" +
+                "可取消并在高级设置改用自己的节点，或使用局域网直连。详情见发行包 PRIVACY.md。是否继续？",
+                "星渡 · 异地组网", MessageBoxButtons.YesNo, MessageBoxIcon.Information,
+                MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+            {
+                quickMesh = false;
+                note.Text = "已取消组网。";
+                return;
+            }
+
             var args = new StringBuilder();
             if (MeshLoginConfigured())
             {

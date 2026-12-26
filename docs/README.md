@@ -4,6 +4,7 @@
 
 ## 当前文档
 
+- [Code signing policy](../CODE_SIGNING.md) · [隐私政策与卸载](../PRIVACY.md) · [签名构建与申请准备](../signpath/README.md)
 - [隐私屏与 Windows 登录说明](mobile-1.2.md)
 - [异地组网使用说明（EasyTier / Tailscale / ZeroTier）](mesh-vpn.md) — 无需公网服务器，通过虚拟局域网与安卓一体化客户端实现跨网屏幕共享与远程控制。
 - [跨网络配对（自建配对服务与 TURN）](cross-network.md) — 自建 HTTPS 配对服务、TURN 中继部署与本机演练步骤。

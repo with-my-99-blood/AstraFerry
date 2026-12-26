@@ -19,6 +19,8 @@ signing.properties
 keystore.properties
 
 # Compiled binaries and debug symbols outside build dirs
+/lan-host/astraferry_windows_amd64.syso
+/lan-host/cmd/rendezvous/astraferry_windows_amd64.syso
 *.exe
 *.dll
 *.pdb

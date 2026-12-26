@@ -1,4 +1,6 @@
-# 星渡 AstraFerry 1.4.0 快速开始
+# 星渡 AstraFerry 1.4.1 快速开始
+
+[Code signing policy](CODE_SIGNING.md) · [隐私政策与卸载说明](PRIVACY.md)
 
 准备一台已授权的 Windows x64 电脑和一部 Android 8 以上的 ARM64 手机。先在同一个可信 Wi-Fi 下试连。
 
@@ -13,7 +15,7 @@
 
 ## 离开宿舍也能连
 
-Windows 版 EasyTier 2.6.4 依赖官方包中的 `Packet.dll`（公开 ZIP 不直接携带该文件）。首次点 **「组网并启动」** 或在 **「高级设置 → 组件管理」** 点 **「一键下载官方包」**，启动器会直接拉取 EasyTier v2.6.4 官方包并强制校验 SHA-256 后自动配置（支持填写可选 HTTPS 镜像加速前缀）；也可自行从 [EasyTier 官方发行页](https://github.com/EasyTier/EasyTier/releases/tag/v2.6.4) 下载解压后点「选择程序」指定 `easytier-core.exe`。局域网直连无需 EasyTier。
+Windows 版 EasyTier 2.6.4 依赖官方包中的 `Packet.dll`（公开 ZIP 不直接携带该文件）。首次点 **「组网并启动」** 或在 **「高级设置 → 组件管理」** 点 **「一键下载官方包」**，启动器会在确认后拉取 EasyTier v2.6.4 官方包并强制校验 SHA-256 后自动配置（支持填写可选 HTTPS 镜像加速前缀）；也可自行从 [EasyTier 官方发行页](https://github.com/EasyTier/EasyTier/releases/tag/v2.6.4) 下载解压后点「选择程序」指定 `easytier-core.exe`。局域网直连无需 EasyTier。
 
 1. 在手机上安装星渡 APK。电脑端停止当前主机，切换到「异地组网 · 自动选路」，按提示组网并启动。
 2. 等电脑显示「等待连接」，待「添加手机」按钮亮起可点击后再扫码。若提示仅临时连接可用，请检查主机端口的下一号端口是否被占用（默认 8767），再重启主机。

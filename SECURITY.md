@@ -1,5 +1,7 @@
 # AstraFerry Security Policy
 
+[Code signing policy](CODE_SIGNING.md) · [Privacy policy](PRIVACY.md)
+
 ## Scope & Intended Use
 
 AstraFerry (星渡) is designed **exclusively for controlling Windows PCs that you own or have explicit authorization to administer**. Do not deploy or use this software on systems without clear owner consent.
