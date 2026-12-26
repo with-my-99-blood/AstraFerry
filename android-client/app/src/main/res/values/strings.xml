@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="app_name">星渡</string>
     <string name="vpn_channel_name">EasyTier 异地组网</string>
     <string name="vpn_channel_desc">保持内置 EasyTier 虚拟局域网通道运行</string>
     <string name="vpn_action_stop">断开组网</string>
-    <string name="scan_prompt">对准电脑端启动器的组网二维码</string>
+    <string name="scan_prompt">扫描电脑「添加手机」二维码</string>
     <string name="mesh_idle">未组网</string>
     <string name="paired_pc">已绑定电脑</string>
-    <string name="pair_help">先在电脑上启动主机。看到「等待连接」后，点「添加手机」并扫码。</string>
+    <string name="pair_help">同一路由器  ·  电脑选「局域网」并启动，无需 VPN。\n异地  ·  电脑选「异地组网」并启动，内置 EasyTier 需要 VPN 授权。\n两种方式都点电脑「添加手机」，再用这里的「扫码导入」。</string>
     <string name="scan_import">扫码导入</string>
     <string name="paste_config">粘贴配置</string>
     <string name="connect_control">连接并控屏</string>
@@ -142,4 +143,17 @@
         <item>日本风起社节点（可中转）</item>
     </string-array>
     <string name="control_settings">操控与按键布局</string>
+    <string name="check_connection">连接引导与自检</string>
+    <string name="check_direct">已有地址。点「局域网直连」可跳过内置 VPN。确认双方在同一路由器或已有组网内。超时请在电脑运行「连接自检」。</string>
+    <string name="pair_pending">待确认授权</string>
+    <string name="check_invite">还未完成授权。保持电脑二维码打开并在两分钟内连接。若已过期，请重新点「添加手机」扫码。</string>
+    <string name="check_peer">请在手动配置中检查公共节点格式，或选择预设节点。</string>
+    <string name="check_start">已配置异地组网。点「连接并控屏」启动 EasyTier，按系统提示授权 VPN。同一局域网可先试直连。</string>
+    <string name="check_wait">正在建立组网。若长时间未就绪，请确认网络可用、公共节点可达，并检查是否有其他 VPN 占用。</string>
+    <string name="check_vpn_error">组网失败。请检查 VPN 授权、公共节点及网络名和密钥，或在同一路由器下用局域网直连。</string>
+    <string name="check_other_mesh">当前组网和表单不一致。确认配置后断开旧组网，再重新连接。</string>
+    <string name="check_no_peers">组网已启动但尚未发现对端。检查电脑组网状态和两端网络名、密钥是否一致。</string>
+    <string name="check_ready">已发现组网对端。请连接以核实目标电脑。失败时查看控制页提示，或在电脑运行「连接自检」。</string>
+    <string name="copy_check">复制脱敏码</string>
+    <string name="check_copied">已复制诊断码</string>
 </resources>

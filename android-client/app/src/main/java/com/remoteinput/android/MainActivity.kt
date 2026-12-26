@@ -199,10 +199,39 @@ class MainActivity : AppCompatActivity() {
         refreshPairedHostUi(cfg)
     }
 
+    override fun onResume() {
+        super.onResume()
+        // The WebView may have redeemed the invitation since we left this screen.
+        refreshPairedHostUi()
+    }
+
+    private fun pendingInvite(cfg: AppConfig) =
+        devices.matches(cfg.hostUrl) && devices.invitation(devices.pin).isNotEmpty()
+
+    private fun showConnectionCheck() {
+        val cfg = readFormConfig()
+        val guide = ConnectionGuide.inspect(cfg, VpnStateStore.status.value, pendingInvite(cfg))
+        val safe = guide.report()
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.check_connection)
+            .setMessage(getString(guide.hint) + "\n\n" + safe)
+            .setPositiveButton(R.string.copy_check) { _, _ ->
+                val clipboard = getSystemService(ClipboardManager::class.java) ?: return@setPositiveButton
+                clipboard.setPrimaryClip(ClipData.newPlainText("AstraFerry", safe))
+                Toast.makeText(this, R.string.check_copied, Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(android.R.string.ok, null)
+            .setNeutralButton(R.string.scan_import) { _, _ -> btnScanQr.performClick() }
+            .show()
+    }
+
     private fun refreshPairedHostUi(cfg: AppConfig = readFormConfig()) {
         val paired = devices.matches(cfg.hostUrl)
         pairedHostCard.visibility = if (paired) View.VISIBLE else View.GONE
-        onboardingHint.visibility = if (paired) View.GONE else View.VISIBLE
+        val pending = pendingInvite(cfg)
+        findViewById<TextView>(R.id.pairState).setText(if (pending) R.string.pair_pending else R.string.paired_pc)
+        onboardingHint.visibility = if (paired && !pending) View.GONE else View.VISIBLE
+        onboardingHint.setText(if (pending) R.string.check_invite else R.string.pair_help)
         forgetPhone.visibility = if (paired || devices.pin.isNotEmpty()) View.VISIBLE else View.GONE
         if (paired) {
             val cleanHost = cfg.hostUrl.removePrefix("http://").removePrefix("https://").trimEnd('/')
@@ -232,6 +261,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupClickListeners() {
+        findViewById<View>(R.id.connectionCheck).setOnClickListener { showConnectionCheck() }
         btnPasteConfig.setOnClickListener {
             val clipText = readClipboardText()
             if (clipText.isNullOrBlank()) {
@@ -411,6 +441,10 @@ class MainActivity : AppCompatActivity() {
     private fun onConnectAndControlClicked(login: Boolean = false) {
         loginHost = null
         val rawCfg = readFormConfig()
+        if (rawCfg.hostUrl.isBlank() && rawCfg.networkName.isBlank() && rawCfg.networkSecret.isBlank()) {
+            showConnectionCheck()
+            return
+        }
         if (devices.matches(rawCfg.hostUrl) && rawCfg.networkName.isEmpty()) {
             openRemoteWeb(rawCfg.hostUrl, "")
             return
@@ -543,10 +577,7 @@ class MainActivity : AppCompatActivity() {
                 btnConnectAndControl.text = getString(R.string.retry_connect)
                 errorBanner.visibility = View.VISIBLE
                 errorBanner.text = status.errorMessage ?: getString(R.string.unknown_failure)
-                if (!logsExpanded) {
-                    logsExpanded = true
-                    updateLogsVisibility()
-                }
+                // Keep detailed network logs private until explicitly expanded.
             }
         }
 

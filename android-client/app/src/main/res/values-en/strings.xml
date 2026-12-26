@@ -1,7 +1,7 @@
 <resources>
     <string name="mesh_idle">Offline</string>
     <string name="paired_pc">Paired PC</string>
-    <string name="pair_help">Start the PC host. When it is waiting for a connection, choose Add phone and scan the QR code.</string>
+    <string name="pair_help">Same router · Start the PC host in LAN mode. No VPN required.\nAway · Start in Mesh VPN mode. Built-in EasyTier needs VPN consent.\nIn either case choose Add phone on the PC, then Scan QR here.</string>
     <string name="scan_import">Scan QR</string>
     <string name="paste_config">Paste settings</string>
     <string name="connect_control">Connect and control</string>
@@ -26,7 +26,7 @@
     <string name="back_config">Back to settings</string>
     <string name="vpn_channel_name">EasyTier mesh VPN</string>
     <string name="vpn_channel_desc">Keeps the EasyTier network connected</string>
-    <string name="scan_prompt">Scan the QR code in the PC launcher</string>
+    <string name="scan_prompt">Scan the Add phone QR code on the PC</string>
     <string name="lan_fallback">VPN is off. Trying LAN…</string>
     <string name="vpn_needed">EasyTier needs VPN permission to connect.</string>
     <string name="scan_source">QR code</string>
@@ -141,4 +141,17 @@
         <item>Japan relay</item>
     </string-array>
     <string name="control_settings">Controls and layouts</string>
+    <string name="check_connection">Connection guide and checks</string>
+    <string name="check_direct">Use Connect over LAN to skip the built-in VPN. Check that both devices share a router or existing VPN. For timeouts run Check connection on the PC.</string>
+    <string name="pair_pending">Pairing pending</string>
+    <string name="check_invite">Pairing pending. Keep the PC code open and connect within two minutes. If expired, choose Add phone and scan again.</string>
+    <string name="check_peer">Check peer addresses in manual settings or choose a preset.</string>
+    <string name="check_start">Mesh configured. Connect and control starts EasyTier and may request VPN access. On the same router try Connect over LAN first.</string>
+    <string name="check_wait">VPN starting. If it stalls, check connectivity, public peers and other active VPNs.</string>
+    <string name="check_vpn_error">VPN failed. Check VPN consent, peers, network name and secret. On the same router try Connect over LAN.</string>
+    <string name="check_other_mesh">The active VPN differs from the form. Verify settings, disconnect the old VPN and reconnect.</string>
+    <string name="check_no_peers">VPN started but no peers detected. Check the PC connection, network name and secret.</string>
+    <string name="check_ready">VPN peers found. Connect to verify the target PC. If it fails, check the controller message or run Check connection on the PC.</string>
+    <string name="copy_check">Copy safe code</string>
+    <string name="check_copied">Diagnostic code copied</string>
 </resources>
