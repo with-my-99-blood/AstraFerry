@@ -6,7 +6,7 @@ independently of playback endpoint mute, rather than capturing an endpoint whose
 driver may return silence when the speakers are muted.
 
 The API excludes one silent helper process and its tree. It does **not** exclude
-the host process, because that would also exclude games launched by the host.
+the host process or unrelated applications.
 The helper has no descendants and ends when its parent closes stdin. The host
 must dispatch `RunLoopbackAnchor()` before its normal argument parser.
 

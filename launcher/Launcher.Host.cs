@@ -153,7 +153,7 @@ namespace RemoteInput
             if (!TryOrigin(relay.Text.Trim(), demo.Checked, out origin))
                 origin = "";
             // A fixed, validated payload avoids quoting user text in the
-            // elevation command. Never add the enrollment key or game path.
+            // elevation command. Never add the enrollment key.
             var video = CurrentVideoSettings();
             string modeValue = remoteMode.Checked ? "1" : meshMode.Checked ? "2" : "0";
             string payload = String.Join("\n", new[]
@@ -794,8 +794,6 @@ namespace RemoteInput
             options.EnvironmentVariables.Remove(GameVariable);
             if (remote)
                 options.EnvironmentVariables[EnrollmentVariable] = enrollment.Text.Trim();
-            if (administrator && !demo.Checked && game.TextLength != 0)
-                options.EnvironmentVariables[GameVariable] = game.Text;
 
             var child = new Process { StartInfo = options };
             child.OutputDataReceived += delegate(object sender, DataReceivedEventArgs e)

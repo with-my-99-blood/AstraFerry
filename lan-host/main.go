@@ -33,7 +33,6 @@ type config struct {
 	tlsCert       string
 	tlsKey        string
 	capture       capture.Config
-	game          *localGame
 	audio         *audio.Config
 	privacyHelper string
 	virtualScreen bool
@@ -64,7 +63,6 @@ func run() error {
 	var cfg config
 	var mobile, noVideo, stopOnStdin, audioOn, privacyOn bool
 	var relayURL string
-	var gamePath string
 	var audioDevice string
 	flag.StringVar(&cfg.listen, "listen", "127.0.0.1:8765", "bind to a local IP address (or 0.0.0.0 / [::] for all interfaces) and port")
 	flag.StringVar(&cfg.advertise, "advertise", "", "preferred local IP address to print when listening on all interfaces")
@@ -74,7 +72,6 @@ func run() error {
 	flag.BoolVar(&cfg.dryRun, "dry-run", false, "process inputs without sending them to Windows")
 	flag.BoolVar(&noVideo, "no-video", false, "run without desktop capture")
 	flag.StringVar(&relayURL, "relay", "", "pair through this HTTPS rendezvous service instead of the LAN listener")
-	flag.StringVar(&gamePath, "game", os.Getenv("REMOTE_INPUT_GAME"), "locally authorized game executable (requires an already elevated host)")
 	flag.BoolVar(&audioOn, "audio", false, "send Windows output audio to the paired controller")
 	flag.StringVar(&audioDevice, "audio-device", "", "capture this Windows playback endpoint ID instead of the default")
 	flag.BoolVar(&cfg.virtualScreen, "virtual-screen", false, "privacy requires one supported active virtual monitor")
@@ -142,14 +139,8 @@ func run() error {
 		return err
 	}
 	cfg.bridge = bridge
-	// Keep the selected executable out of child process environments.
+	// Strip legacy launcher settings before spawning children.
 	_ = os.Unsetenv("REMOTE_INPUT_GAME")
-	if gamePath != "" && !cfg.dryRun {
-		cfg.game, err = prepareGame(gamePath)
-		if err != nil {
-			return err
-		}
-	}
 	if cfg.systemDesktop && !cfg.dryRun {
 		if explicit["ffmpeg"] || explicit["capture"] {
 			return errors.New("--ffmpeg and --capture cannot be overridden with --system-desktop")

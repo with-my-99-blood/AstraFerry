@@ -195,15 +195,6 @@ func (s *controllerSession) onMessage(lane byte, channel *webrtc.DataChannel, me
 			s.sendText(channel, "pong")
 		case "bye":
 			s.stop("controller disconnected")
-		case "launch-game":
-			if s.live.Load() && !s.desktopWait.Load() {
-				go func() {
-					state := s.host.cfg.game.launch(s.ctx)
-					s.sendText(channel, fmt.Sprintf(`{"type":"game","state":"%s"}`, state))
-				}()
-			} else {
-				s.sendText(channel, `{"type":"game","state":"unavailable"}`)
-			}
 		case "quality-down", "quality-up":
 			if s.live.Load() && !s.desktopWait.Load() && s.host.cfg.video {
 				if string(message.Data) == "quality-down" {

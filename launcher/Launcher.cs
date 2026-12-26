@@ -83,9 +83,6 @@ namespace RemoteInput
         private readonly ComboBox videoBitrate = new ComboBox();
         private readonly ComboBox videoEncoder = new ComboBox();
         private readonly Label videoTip = Caption("");
-        private readonly TextBox game = TextField();
-        private readonly Button chooseGame = ActionButton(Ui("选择游戏", "Choose game"), false);
-        private readonly Button clearGame = ActionButton(Ui("清除", "Clear"), false);
         private readonly Label modeTip = Caption("");
         private readonly Label state = Caption("");
         private readonly Label permissions = Caption("");
@@ -346,17 +343,10 @@ namespace RemoteInput
 
             var permissionTip = Caption(administrator
                 ? Ui("管理员模式可控制管理员游戏。新的 Windows 权限确认仍需在电脑上完成。", "Admin mode can control elevated games. Approve new Windows prompts locally.")
-                : Ui("普通模式可控制普通桌面；切到管理员游戏时，键鼠会暂停。\r\n准备玩游戏时，请先用下方按钮以管理员身份重开，再启动主机。", "Input pauses in elevated games.\r\nTo control them, reopen as administrator before starting the host."));
+                : Ui("日常使用请保留普通模式。切到管理员窗口时，键鼠会暂停。", "Use standard mode for everyday tasks. Input pauses in elevated windows."));
             permissionTip.MaximumSize = new Size(550, 0);
             permissionTip.ForeColor = administrator ? Muted : Amber;
             AddRow(setup, permissionTip, 5);
-            if (administrator)
-            {
-                game.ReadOnly = true;
-                game.AccessibleName = Ui("本机已授权的游戏程序", "Approved game");
-                AddRow(setup, FieldRow(game, chooseGame, clearGame), 4);
-                AddRow(setup, Caption(Ui("选定游戏后，已配对的手机可以确认启动这个程序。", "A paired phone can launch the selected program after confirmation.")), 0);
-            }
             var advanced = ActionButton(Ui("高级设置", "Advanced"), false);
             var temporary = ActionButton(Ui("临时连接", "Temporary connection"), false);
             var systemSettings = ActionButton(Ui("显示与登录", "Display and sign-in"), false);
@@ -499,20 +489,6 @@ namespace RemoteInput
             videoFps.SelectedIndexChanged += delegate { HandleVideoDetailChanged(); };
             videoBitrate.SelectedIndexChanged += delegate { HandleVideoDetailChanged(); };
             videoEncoder.SelectedIndexChanged += delegate { HandleVideoDetailChanged(); };
-            chooseGame.Click += delegate
-            {
-                using (var dialog = new OpenFileDialog
-                {
-                    Title = Ui("选择要授权远程启动的游戏", "Choose a game to allow remote launch"),
-                    Filter = Ui("Windows 程序 (*.exe)|*.exe", "Windows programs (*.exe)|*.exe"),
-                    CheckFileExists = true,
-                })
-                {
-                    if (dialog.ShowDialog(this) == DialogResult.OK)
-                        game.Text = dialog.FileName;
-                }
-            };
-            clearGame.Click += delegate { game.Clear(); };
             randomMesh.Click += delegate { GenerateRandomMeshCredentials(); };
             showMeshSecret.Click += delegate
             {
@@ -797,7 +773,6 @@ namespace RemoteInput
             videoBitrate.Enabled = idle;
             videoEncoder.Enabled = idle;
             privacy.Enabled = speakerMute.Enabled = idle && !demo.Checked;
-            chooseGame.Enabled = clearGame.Enabled = idle && !demo.Checked && !UseSystemServiceMode();
             copyCode.Enabled = !stopping && pairCode.TextLength != 0;
             copyUrl.Enabled = !stopping && pageUrl.TextLength != 0;
             open.Enabled = copyUrl.Enabled && !administrator;

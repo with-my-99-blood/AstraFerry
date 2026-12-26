@@ -221,10 +221,6 @@ function updateSessionTools() {
     s?.privacyOn ? uiText("关闭电脑隐私屏") :
     s?.confirming === "privacy" ? uiText("确认开启") : info?.virtualScreen ? uiText("仅使用虚拟显示器") : uiText("开启电脑黑屏");
   privacy.setAttribute("aria-pressed", String(Boolean(s?.privacyOn)));
-  const game = $("launch-game");
-  game.hidden = !info?.game;
-  game.disabled = !active() || Boolean(s?.gamePending);
-  game.textContent = s?.confirming === "game" ? uiText("确认启动游戏") : uiText("启动已授权游戏");
 }
 
 $("session-tools").addEventListener("click", () => showSessionMenu($("session-menu").hidden));
@@ -313,22 +309,6 @@ $("privacy-toggle").addEventListener("click", () => {
   s.confirming = undefined;
   if (sendControl(s, s.privacyOn ? "privacy-off" : "privacy-on")) {
     s.privacyPending = true;
-    updateSessionTools();
-  }
-});
-$("launch-game").addEventListener("click", () => {
-  const s = session;
-  if (!s?.hostInfo?.game || !active() || s.gamePending) return;
-  if (s.confirming !== "game") {
-    s.confirming = "game";
-    featureStatus(uiText("只会启动你在电脑上选定的游戏。"));
-    updateSessionTools();
-    return;
-  }
-  s.confirming = undefined;
-  if (sendControl(s, "launch-game")) {
-    s.gamePending = true;
-    featureStatus(uiText("正在向主机发送启动请求…"));
     updateSessionTools();
   }
 });
@@ -729,13 +709,6 @@ function listenForPeer(s) {
       featureStatus(response.reason === "audio-not-ready" ? uiText("声音同传尚未就绪，电脑保持原状。请稍后重试。") : response.state === "unavailable" ?
         (s.speakerMuted ? uiText("恢复电脑声音失败，请在电脑检查播放设备。") : uiText("无法静音，请在电脑检查播放设备。")) :
         s.speakerMuted ? uiText("电脑扬声器已静音，手机声音独立控制。断线后恢复原状。") : uiText("电脑声音已恢复原状。"));
-      updateSessionTools();
-      return;
-    }
-    if (response?.type === "game") {
-      s.gamePending = false;
-      featureStatus(response.state === "started" ? uiText("游戏已启动。") :
-        response.state === "running" ? uiText("游戏已经在运行。") : uiText("无法启动，请在电脑上检查已授权的游戏。"));
       updateSessionTools();
       return;
     }

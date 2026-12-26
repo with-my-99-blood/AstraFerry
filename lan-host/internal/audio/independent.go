@@ -11,9 +11,7 @@ const anchorArgument = "--audio-loopback-anchor"
 
 // RunLoopbackAnchor handles the host's private silent-helper mode. Call this at
 // the beginning of main, before parsing ordinary host options. This child never
-// starts a game, encodes audio, or opens any device; closing its stdin ends it.
-// Excluding this child rather than the host preserves audio from games that the
-// host launches, because those games are siblings of this process.
+// encodes audio or opens any device. Closing its stdin ends it.
 func RunLoopbackAnchor() bool {
 	if len(os.Args) != 2 || os.Args[1] != anchorArgument {
 		return false
