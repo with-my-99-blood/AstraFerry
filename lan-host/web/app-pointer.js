@@ -12,7 +12,12 @@ function releaseScreenContact(event) {
   screenContact = undefined;
   screenInput.classList.remove("held");
   marker.hidden = true;
-  const point = event?.type === "pointerup" ? screenPoint(event, true) ?? contact.point : contact.point;
+  const up = event?.type === "pointerup";
+  const still = up && contact.pointerType === "touch" && !contact.dragging &&
+    Math.hypot(event.clientX - contact.x, event.clientY - contact.y) <= 6;
+  const point = up && !still ? screenPoint(event, true) ?? contact.point : contact.point;
+  lastDesktopTap = still && !contact.second && performance.now() - contact.started <= 280
+    ? {at: performance.now(), x: contact.x, y: contact.y, point} : undefined;
   release(contact.identity, contact.id, point);
 }
 
@@ -241,7 +246,11 @@ document.addEventListener("pointerdown", (event) => {
   const identity = identityFor(button);
   if (!hold(identity, event.pointerId)) return;
   capturePointer(button, event.pointerId);
-  contactButtons.set(event.pointerId, {identity, element: button, pointerType: event.pointerType});
+  const aim = event.pointerType === "touch" && !locked &&
+    !!button.closest(".layout-key, .mouse-buttons, .movement") &&
+    !["k:KeyW", "k:KeyA", "k:KeyS", "k:KeyD"].includes(identity);
+  contactButtons.set(event.pointerId, {identity, element: button, pointerType: event.pointerType,
+    aim, x: event.clientX, y: event.clientY, moving: false});
 });
 function finishPointer(event) {
   releaseSurfaceTouch(event.pointerId);
@@ -354,6 +363,17 @@ document.addEventListener("pointermove", (event) => {
   if (pending && !RemoteInputGuard.isTapWithinThreshold(pending.startX, pending.startY, event.clientX, event.clientY)) {
     cancelPendingKeyboardTouch(event.pointerId);
   }
+  const held = contactButtons.get(event.pointerId);
+  if (held?.aim && active() && !locked) {
+    const dx = event.clientX - held.x, dy = event.clientY - held.y;
+    if (!held.moving && Math.hypot(dx, dy) < 5) return;
+    held.moving = true;
+    held.x = event.clientX;
+    held.y = event.clientY;
+    const delta = RemoteInputGuard.filterRelativeDelta(dx, dy);
+    if (delta) addMotion(delta.dx, delta.dy);
+    return;
+  }
   if (handleSurfaceTouchMove(event)) return;
   if (RemoteInputGuard.isMouseButtonsReleased(event)) {
     if (event.pointerId === lookContact?.id || event.pointerId === screenContact?.id ||
@@ -418,8 +438,15 @@ screenInput.addEventListener("pointerdown", (event) => {
   if (trackSurfaceTouchDown(event, screenInput)) return;
   clearOrphanedContacts(event);
   if (screenContact || lookContact || twoFingerScroll) return;
-  const point = screenPoint(event);
+  let point = screenPoint(event);
   if (!point) return;
+  // Keep the second click inside the desktop's double-click rectangle.
+  const started = performance.now();
+  const second = event.pointerType === "touch" && !!lastDesktopTap &&
+    started - lastDesktopTap.at <= 320 &&
+    Math.hypot(event.clientX - lastDesktopTap.x, event.clientY - lastDesktopTap.y) <= 16;
+  if (second) point = lastDesktopTap.point;
+  lastDesktopTap = undefined;
   const button = event.pointerType === "touch" ? 0 : event.button;
   if (button < 0 || button > 4) return;
   event.preventDefault();
@@ -427,7 +454,7 @@ screenInput.addEventListener("pointerdown", (event) => {
   if (!hold(identity, event.pointerId, point)) return;
   capturePointer(screenInput, event.pointerId);
   screenContact = {
-    id: event.pointerId, identity, point,
+    id: event.pointerId, identity, point, started, second, x: event.clientX, y: event.clientY,
     pointerType: event.pointerType, kind: "screen", lastAt: performance.now(),
   };
   screenInput.classList.add("held");
@@ -441,6 +468,9 @@ document.addEventListener("pointermove", (event) => {
   }
   const point = screenPoint(event, true);
   if (!point) return;
+  if (screenContact.pointerType === "touch" && !screenContact.dragging &&
+      Math.hypot(event.clientX - screenContact.x, event.clientY - screenContact.y) <= 6) return;
+  screenContact.dragging = true;
   screenContact.point = point;
   screenContact.lastAt = performance.now();
   showContact(point);
@@ -624,6 +654,11 @@ window.addEventListener("orientationchange", () => {
   }
 });
 window.addEventListener("contextmenu", (event) => {
+  if (event.target.closest?.("[data-key], [data-button], [data-wheel], [data-scroll], .layout-key") ||
+      [...contactButtons.values()].some(entry => entry.pointerType === "touch")) {
+    event.preventDefault();
+    return;
+  }
   if (look.contains(event.target) || screenInput.contains(event.target)) return;
   if (session?.ready && (owners.size || lookContact || screenContact || wheelContact)) resetInput(session);
 });

@@ -61,7 +61,7 @@ jobs:
             node --check $_.FullName
             if ($LASTEXITCODE -ne 0) { throw "JS syntax error in $($_.Name)" }
           }
-          node --test lan-host/web/video-offer.test.cjs lan-host/web/input-guard.test.cjs
+          node --test lan-host/web/video-offer.test.cjs lan-host/web/input-guard.test.cjs lan-host/web/pointer.test.cjs
           if ($LASTEXITCODE -ne 0) { throw 'Node web tests failed' }
 
           $html = Get-Content -LiteralPath .\lan-host\web\index.html -Raw

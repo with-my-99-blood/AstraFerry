@@ -12,6 +12,10 @@
   const add = byId("layout-add");
   const presetSelect = byId("layout-preset");
   const applyPresetButton = byId("layout-apply-preset");
+  const opacity = byId("layout-opacity");
+  const opacityValue = byId("layout-opacity-value");
+  const shape = byId("layout-shape");
+  const styleAll = byId("layout-style-all");
   const sizeSlider = byId("layout-key-size");
   const sizeValue = byId("layout-key-size-value");
   const sizeAllButton = byId("layout-size-all");
@@ -98,6 +102,8 @@
     const scale = RemoteInputGuard.clampLayoutScale(entry.scale);
     button.style.setProperty("--layout-x", entry.x * 100 + "%");
     button.style.setProperty("--layout-y", entry.y * 100 + "%");
+    button.dataset.shape = entry.shape ?? "";
+    button.style.setProperty("--key-opacity", String(entry.opacity ?? 1));
     button.style.setProperty("--key-scale", String(scale));
   }
 
@@ -174,6 +180,11 @@
 
   function syncSizeControls(entry) {
     const scale = entry ? RemoteInputGuard.clampLayoutScale(entry.scale) : RemoteInputGuard.DEFAULT_LAYOUT_SCALE;
+    opacity.disabled = styleAll.disabled = !entry;
+    shape.disabled = !entry || entry.value === "w:wasd";
+    shape.value = entry?.shape ?? "";
+    opacity.value = String(Math.round((entry?.opacity ?? 1) * 100));
+    opacityValue.textContent = opacity.value + "%";
     sizeSlider.disabled = !entry;
     sizeAllButton.disabled = !draft?.length;
     sizeSlider.value = String(scale);
@@ -247,6 +258,8 @@
     if (commit) {
       saved = draftIsDefault ? null : draft.map((entry) => ({
         value: entry.value,
+        opacity: entry.opacity,
+        shape: entry.shape,
         x: clamp(entry.x),
         y: clamp(entry.y),
         scale: RemoteInputGuard.clampLayoutScale(entry.scale),
@@ -280,6 +293,20 @@
   });
   presetSelect.addEventListener("change", applySelectedPreset);
   applyPresetButton.addEventListener("click", applySelectedPreset);
+  function applyAppearance(all) {
+    if (!draft?.[selected]) return;
+    draftIsDefault = false;
+    opacityValue.textContent = opacity.value + "%";
+    draft.forEach((entry, index) => {
+      if (!all && index !== selected) return;
+      entry.opacity = opacity.valueAsNumber / 100;
+      if (!shape.disabled && entry.value !== "w:wasd") entry.shape = shape.value;
+      moveButton(layer.children[index], entry);
+    });
+  }
+  opacity.addEventListener("input", () => applyAppearance(false));
+  shape.addEventListener("change", () => applyAppearance(false));
+  styleAll.addEventListener("click", () => applyAppearance(true));
   sizeSlider.addEventListener("input", () => {
     if (!draft?.[selected]) return;
     const scale = RemoteInputGuard.clampLayoutScale(sizeSlider.valueAsNumber);
@@ -326,6 +353,7 @@
     draft[selected].value = binding.value;
     draftIsDefault = false;
     applyBinding(layer.children[selected], binding.value);
+    syncSizeControls(draft[selected]);
   });
 
   layer.addEventListener("pointerdown", (event) => {

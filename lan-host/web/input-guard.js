@@ -77,7 +77,10 @@
         if (typeof entry.scale !== "number" || !Number.isFinite(entry.scale)) return null;
         scale = clampLayoutScale(entry.scale);
       }
-      normalized.push({value: entry.value, x: entry.x, y: entry.y, scale});
+      const item = {value: entry.value, x: entry.x, y: entry.y, scale};
+      if (Number.isFinite(entry.opacity)) item.opacity = Math.max(0, Math.min(1, entry.opacity));
+      if (["circle", "square"].includes(entry.shape)) item.shape = entry.shape;
+      normalized.push(item);
     }
     return normalized;
   }

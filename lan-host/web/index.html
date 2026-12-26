@@ -270,7 +270,17 @@
         <label for="layout-key-size">大小</label>
         <input id="layout-key-size" type="range" min="0.6" max="2" step="0.05" value="1" aria-label="所选按键大小">
         <output id="layout-key-size-value" for="layout-key-size">1.00×</output>
-        <button id="layout-size-all" class="quiet" type="button">应用到全部</button>
+        <button id="layout-size-all" class="quiet" type="button">统一大小</button>
+      </div>
+      <div class="layout-size-row">
+        <label for="layout-opacity">不透明度</label>
+        <input id="layout-opacity" type="range" min="0" max="100" step="5" value="100">
+        <output id="layout-opacity-value" for="layout-opacity">100%</output>
+      </div>
+      <div class="layout-binding">
+        <label for="layout-shape">形状</label>
+        <select id="layout-shape"><option value="">默认</option><option value="circle">圆形</option><option value="square">方形</option></select>
+        <button id="layout-style-all" class="quiet" type="button">统一外观</button>
       </div>
       <div class="layout-actions">
         <button id="layout-add" class="quiet" type="button">＋ 加键</button>

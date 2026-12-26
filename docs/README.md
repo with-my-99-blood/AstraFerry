@@ -12,6 +12,7 @@
 
 ## 历史归档
 
+- [触控优化测试记录（2026-12-26）](archive/touch-2026-12-26.md)
 - [1.3.0 发行说明](archive/release-1.3.0.md)
 - [1.2.2 安全复核记录](archive/security-review-1.2.2.md)
 - [1.1 历史使用与验收记录](archive/mobile-1.1.md)

@@ -69,6 +69,7 @@ const keyNames = {
 const encoder = new TextEncoder();
 const keyBytes = new Map(keyboardRows.flat().map((code) => [code, encoder.encode(code)]));
 const owners = new Map();
+let lastDesktopTap;
 const contactButtons = new Map();
 const pendingKeyboardTouches = new Map();
 const surfaceTouches = new Map();
@@ -398,6 +399,7 @@ function clearLocalInput() {
   syncModifierLatchUI();
   stopScrollHold();
   owners.clear();
+  lastDesktopTap = undefined;
   contactButtons.clear();
   clearPendingKeyboardTouches();
   surfaceTouches.clear();

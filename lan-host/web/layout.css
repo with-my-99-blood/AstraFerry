@@ -115,7 +115,7 @@
 .layout-header { justify-content: space-between; }
 .layout-header > div { display: grid; gap: 2px; }
 .layout-actions { justify-content: flex-end; flex-wrap: wrap; }
-.layout-panel button, #layout-binding, #layout-preset { min-height: 32px; }
+.layout-panel button, #layout-shape, #layout-binding, #layout-preset { min-height: 32px; }
 .layout-panel button { padding: 3px 8px; font-size: 12px; }
 .layout-binding label, .layout-preset-row label, .layout-size-row label {
   color: var(--muted);
@@ -133,7 +133,7 @@
   font: inherit;
   font-size: 12px;
 }
-#layout-key-size {
+#layout-opacity, #layout-key-size {
   flex: 1;
   min-width: 0;
   height: 30px;
@@ -141,7 +141,7 @@
   accent-color: var(--accent);
   cursor: pointer;
 }
-#layout-key-size-value {
+#layout-opacity-value, #layout-key-size-value {
   min-width: 3.4em;
   color: var(--accent-high);
   font-family: var(--mono);
@@ -172,3 +172,17 @@
 .layout-header { flex-wrap: wrap; }
 .layout-panel .layout-header button { min-height: 36px; }
 .layout-panel .layout-header { order: -1; }
+
+.layout-key:not(.layout-wheel):is([data-shape="circle"], [data-shape="square"]) {
+  --eff-width: var(--eff-height);
+  border-radius: 0;
+}
+.layout-key:not(.layout-wheel)[data-shape="circle"] { border-radius: 50%; }
+.layout-key { opacity: var(--key-opacity, 1); }
+#console[data-layout-editing="true"] .layout-key { opacity: max(.3, var(--key-opacity, 1)); }
+.layout-key, .mouse-buttons button, .movement button {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
