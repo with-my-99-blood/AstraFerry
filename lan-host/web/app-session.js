@@ -1,5 +1,28 @@
 "use strict";
 
+function showFailure(s) {
+  const result = ConnectionCheck.describe(s, linkedApp, document.documentElement.lang === "en");
+  $("failure-step").textContent = result.title;
+  $("failure-hint").textContent = result.hint;
+  $("failure-report").value = result.report;
+  $("failure-copy").textContent = uiText("复制脱敏结果");
+  $("failure-check").hidden = false;
+}
+
+$("failure-copy").addEventListener("click", async () => {
+  const field = $("failure-report");
+  const text = field.value;
+  try {
+    await navigator.clipboard.writeText(text);
+    if (field.value === text) $("failure-copy").textContent = uiText("已复制诊断");
+  } catch {
+    if ($("failure-check").hidden || field.value !== text) return;
+    field.focus();
+    field.select();
+    $("failure-copy").textContent = uiText("请长按复制");
+  }
+});
+
 function closeSession(s, message, state = "idle") {
   if (session !== s) return;
   session = undefined;
@@ -32,7 +55,7 @@ function loseConnection(s, message, retryable = true) {
   const retry = !s.rendezvous && retryable && (linkedApp || s.everReady || s.attempt > 0) && s.attempt < 3 && !document.hidden;
   if (s.rendezvous && s.everReady) message = uiText("连接已断开，请用主机上的新配对码连接。");
   closeSession(s, message, "error");
-  if (!retry) return;
+  if (!retry) return showFailure(s);
   const attempt = s.attempt + 1;
   setStatus("connecting", uiText("连接中断 · 正在重连 ") + attempt + "/3");
   reconnectTimer = setTimeout(() => {
@@ -235,7 +258,7 @@ $("copy-diagnostics").addEventListener("click", async () => {
     const fields = ["kind", "codecId", "framesPerSecond", "frameWidth", "frameHeight", "framesDecoded",
       "framesDropped", "packetsReceived", "packetsLost", "jitter", "jitterBufferDelay", "jitterBufferEmittedCount",
       "jitterBufferMinimumDelay", "jitterBufferTargetDelay", "totalDecodeTime", "totalProcessingDelay",
-      "decoderImplementation", "powerEfficientDecoder", "freezeCount"];
+      "powerEfficientDecoder", "freezeCount"];
     const incoming = rows.filter(item => item.type === "inbound-rtp").map(item => {
       const result = Object.fromEntries(fields.filter(key => item[key] !== undefined).map(key => [key, item[key]]));
       result.codec = report.get(item.codecId)?.mimeType;
@@ -244,7 +267,7 @@ $("copy-diagnostics").addEventListener("click", async () => {
     const transport = rows.find(item => item.type === "transport" && item.selectedCandidatePairId);
     const pair = report.get(transport?.selectedCandidatePairId);
     const version = document.querySelector(".client-build")?.textContent.trim() || "unknown";
-    const diagnostic = JSON.stringify({version, browser: navigator.userAgent,
+    const diagnostic = JSON.stringify({version, client: linkedApp ? "Android" : "Web",
       targetVideo: {profile: s.hostInfo.videoProfile, width: s.hostInfo.videoWidth,
         fps: s.hostInfo.videoFPS, bitrateKbps: s.hostInfo.videoBitrateKbps, encoder: s.videoEncoder},
       state: s.pc.connectionState, networkRoundTripMs: Number.isFinite(pair?.currentRoundTripTime) ?
@@ -361,6 +384,7 @@ async function claimInvite(s) {
     cache: "no-store",
     signal: s.abort.signal,
   });
+  s.offerStatus = response.status;
   if (response.status === 429) throw new Error(uiText("配对尝试过于频繁，请稍后再试。"));
   if ([400, 401, 404, 409, 410].includes(response.status)) {
     throw new Error(uiText("配对码无效、已使用或过期，请查看主机上的新码。"));
@@ -373,12 +397,13 @@ async function connect(token, attempt = 0) {
   if (session) return;
   reconnectOnReturn = false;
   if (!window.RTCPeerConnection) {
+    showFailure({step: "browser"});
     setStatus("error", uiText("当前浏览器不支持 WebRTC。"));
     return;
   }
   const rendezvous = hostInfo.rendezvous === true;
   const s = {
-    token, attempt, rendezvous, abort: new AbortController(), epoch: 0, seq: 0,
+    token, attempt, rendezvous, step: rendezvous ? "claim" : "host", abort: new AbortController(), epoch: 0, seq: 0,
     ready: false, everReady: false, transportInterrupted: false,
     desktopState: "available", awaitingDesktopFrame: false,
     pongAt: performance.now(), tickAt: 0, resetAt: 0, resetSentAt: 0,
@@ -411,6 +436,7 @@ async function connect(token, attempt = 0) {
     }
     const claim = rendezvous ? await claimInvite(s) : null;
     if (session !== s) return;
+    s.step = "gather";
     s.hostInfo = claim || hostInfo;
     s.audioEnabled = s.hostInfo.audio === true;
     if (claim) {
@@ -434,6 +460,7 @@ async function connect(token, attempt = 0) {
       await pc.setLocalDescription(offers.original);
     }
     await waitForCandidates(pc, s.abort.signal, rendezvous ? 14000 : 8000);
+    s.step = "offer";
     const response = linkedApp ?
       await fetch("/api/local-offer?sdp=" + encodeURIComponent(JSON.stringify(pc.localDescription)),
         {cache: "no-store", signal: s.abort.signal}) :
@@ -453,6 +480,7 @@ async function connect(token, attempt = 0) {
     if (response.status === 409) throw new Error(uiText("主机正被另一个会话控制。"));
     if (response.status === 503) throw new Error(uiText("主机暂不可用，请查看主机窗口。"));
     if (!response.ok) throw new Error(uiText("主机未能建立会话（") + response.status + uiText("）。"));
+    s.step = "transport";
     await pc.setRemoteDescription(await response.json());
     for (const receiver of pc.getReceivers()) preferLowLatency(receiver);
   } catch (error) {
@@ -514,6 +542,7 @@ async function updateStreamQuality(s) {
         s.lastDecodedAt = performance.now();
         s.attempt = 0;
       } else if (performance.now() - s.lastDecodedAt > 10000) {
+        s.step = "video";
         loseConnection(s, uiText("画面中断，重新检测线路。"));
         return;
       }
@@ -646,6 +675,7 @@ function listenForPeer(s) {
   const opened = () => {
     if (session !== s || s.heartbeat) return;
     if (s.control.readyState !== "open" || s.motion.readyState !== "open") return;
+    s.step = "input";
     resetInput(s);
     if (session !== s) return;
     s.pongAt = s.tickAt = performance.now();
@@ -717,6 +747,7 @@ function listenForPeer(s) {
       if (s.ready) return;
       s.ready = true;
       s.everReady = true;
+      s.step = "live";
       if (!linkedApp || s.hostInfo.video === false) s.attempt = 0;
       clearTimeout(s.connectTimer);
       pairCode.value = "";
@@ -726,10 +757,11 @@ function listenForPeer(s) {
         s.videoTimer = setTimeout(() => {
           if (session === s && !videoAvailable()) {
             if (linkedApp && s.attempt < 3 && !s.videoUnavailable && s.desktopState === "available") {
+              s.step = "video";
               loseConnection(s, uiText("未收到视频，正在切换线路。"));
               return;
             }
-            showVideoPlaceholder(uiText("还未收到画面，可在主机终端检查采集状态"), Boolean(video.srcObject));
+            showVideoPlaceholder(uiText("未收到画面。请检查电脑采集组件，尝试兼容编码后重连。"), Boolean(video.srcObject));
           }
         }, 6000);
       }

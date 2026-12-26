@@ -179,6 +179,10 @@ body[data-state="error"] #status { color: var(--red); }
 }
 
 body[data-state="connected"] .pairing { display: none; }
+#failure-check { grid-column: 1 / -1; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14px; }
+#failure-hint { margin: 5px 0 10px; color: var(--muted); }
+.failure-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+#failure-report { flex: 1 1 260px; min-width: 0; font: 12px monospace; user-select: text; }
 .pair-title { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; }
 #ui-language {
   color: var(--ink);

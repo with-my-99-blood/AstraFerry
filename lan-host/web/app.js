@@ -2,13 +2,17 @@
 
 $("pair-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  await infoReady;
+  if (!await infoReady) {
+    infoReady = loadHostInfo();
+    if (!await infoReady) return;
+  }
   if (session || reconnectTimer) return;
   if (linkedApp) return connect("");
   const rendezvous = hostInfo.rendezvous === true;
   const token = rendezvous ? pairCode.value.toUpperCase().replace(/[\s-]/g, "") : pairCode.value.trim();
   const valid = rendezvous ? /^[A-Z0-9]{12}$/.test(token) : /^[A-Za-z0-9_-]{32}$/.test(token);
   if (!valid) {
+    showFailure({step: "code", rendezvous});
     setStatus("error", rendezvous ? uiText("请输入主机上的 12 位一次性配对码。") : uiText("请粘贴主机窗口显示的 32 位配对码。"));
     return;
   }
@@ -150,16 +154,30 @@ if (linkedApp && new URLSearchParams(location.search).get("settings") === "1") {
   pairCode.placeholder = uiText("已保存的设备");
   connect("");
 }
-const infoReady = linkedApp ? Promise.resolve() : fetch("/api/info", {cache: "no-store"})
-  .then((response) => response.ok ? response.json() : {})
-  .then((info) => {
+let infoReady = linkedApp ? Promise.resolve(true) : loadHostInfo();
+async function loadHostInfo() {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), 8000);
+  // Leave the field enabled for Android temporary-code autofill during discovery.
+  setStatus("idle", uiText("正在与 Windows 主机建立连接…"));
+  try {
+    const response = await fetch("/api/info", {cache: "no-store", signal: abort.signal});
+    if (!response.ok) throw new Error();
+    const info = await response.json();
     hostInfo = info;
     updateVideoMode(info);
     if (info.rendezvous) $("pair-help").textContent = uiText("输入 Windows 主机显示的一次性配对码。");
     if (info.video === false) showVideoPlaceholder(uiText("主机已关闭视频，键鼠仍可用"));
-    if (session?.ready) readyStatus(session);
-  })
-  .catch(() => {});
+    setStatus("idle", uiText("等待配对"));
+    return true;
+  } catch {
+    setStatus("error", uiText("无法访问主机，请重试。"));
+    showFailure({step: "host"});
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 window.addEventListener("beforeinstallprompt", (event) => {
   event.preventDefault();

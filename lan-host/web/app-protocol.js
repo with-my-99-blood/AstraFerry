@@ -106,6 +106,7 @@ let imeComposing = false;
 let mobileLayer = "abc";
 
 function setStatus(state, message) {
+  if (state !== "error") $("failure-check").hidden = true;
   document.body.dataset.state = state;
   $("status").textContent = message;
   $("connect").disabled = state === "connecting" || state === "connected";

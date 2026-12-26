@@ -12,6 +12,7 @@
   <script src="./video-offer.js" defer></script>
   <script src="./input-guard.js" defer></script>
   <script src="./locale.js" defer></script>
+  <script src="./connection-check.js" defer></script>
   <script src="./app-protocol.js" defer></script>
   <script src="./app-session.js" defer></script>
   <script src="./app-keyboard.js" defer></script>
@@ -63,7 +64,7 @@
             <option value="en">English</option>
           </select>
         </div>
-        <p id="pair-help">将主机窗口显示的配对码粘贴到这里。</p>
+        <p id="pair-help">电脑点「临时连接」，粘贴当前配对码。</p>
       </div>
       <form id="pair-form" class="pair-form">
         <label class="sr-only" for="pair-code">配对码</label>
@@ -76,6 +77,14 @@
           </svg>
         </button>
       </form>
+      <div id="failure-check" role="status" hidden>
+        <strong id="failure-step"></strong>
+        <p id="failure-hint"></p>
+        <div class="failure-row">
+          <input id="failure-report" readonly aria-label="脱敏诊断" />
+          <button type="button" class="quiet" id="failure-copy">复制脱敏结果</button>
+        </div>
+      </div>
     </section>
 
     <div class="workspace">
@@ -179,7 +188,7 @@
               <button id="copy-diagnostics" class="quiet" type="button">复制连接诊断</button>
             </div>
             <div class="menu-meta">
-              <small id="client-build" class="client-build">1.3.0</small>
+              <small id="client-build" class="client-build">—</small>
               <p id="video-target" hidden></p>
               <p id="session-feature-status" role="status" aria-live="polite"></p>
               <p id="stream-quality" class="stream-quality" hidden></p>
