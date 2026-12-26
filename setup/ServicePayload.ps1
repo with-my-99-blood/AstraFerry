@@ -1,5 +1,5 @@
 # Shared by the build and elevated installer. Never enumerate a source directory.
-$serviceFiles = @('remote-input-service.exe','remote-input-host.exe','remote-input-bridge.exe','remote-input-privacy.exe','ffmpeg.exe')
+$serviceFiles = @('remote-input-service.exe','remote-input-host.exe','remote-input-bridge.exe','remote-input-privacy.exe','remote-input-capture.exe','ffmpeg.exe')
 
 function Assert-PlainServicePath([string]$Path) {
     $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop

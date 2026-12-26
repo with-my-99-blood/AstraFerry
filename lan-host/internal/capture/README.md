@@ -1,25 +1,33 @@
 # Video encoding and negotiation
 
-Capture still uses Windows GDI desktop capture so the existing privacy-screen
-exclusion checks remain valid. This change accelerates encoding, not desktop
-capture: no claim of zero-copy GPU capture is made.
+When `remote-input-capture.exe` is present alongside `remote-input-host.exe`,
+AstraFerry uses a native Windows zero-copy GPU capture and encoding pipeline on
+`WinSta0\Default`: DXGI Desktop Duplication → `ID3D11VideoProcessor` GPU
+aspect-preserving BGRA-to-NV12 scaling → Windows Media Foundation H.264 MFT
+bound to `IMFDXGIDeviceManager` (automatically supporting NVIDIA, AMD, and
+Intel hardware encoders with software MFT fallback, and drawing the cursor via
+`GetCursorInfo` + `IDXGISurface1::GetDC` so remote cursors remain visible even
+when the privacy screen hides the physical cursor with `MagShowSystemCursor`).
+On `WinSta0\Winlogon` secure desktop (`--prefer-gdi`), the native capturer uses
+GDI-to-D3D11 capture into the same GPU scaling/encoding path.
 
 `Config.Encoder` accepts `auto`, `software` and `vp8`. `Prepare` encodes two
-synthetic frames at the configured size/rate with the actual FFmpeg executable.
-It verifies the output rather than trusting FFmpeg's compiled encoder list.
-Automatic mode prefers NVIDIA H.264 NVENC, then Windows Media Foundation
-hardware H.264 (`h264_mf`, covering AMD/Intel/NVIDIA GPUs without GPL
-dependencies), then software H.264 (`libx264` or Media Foundation software
-`h264_mf`), then VP8/`libvpx`. Software mode skips hardware encoders. VP8
-remains available for older receivers and the compatibility profile.
+synthetic frames at the configured size/rate with the actual native binary or
+FFmpeg executable. Automatic mode prefers `native_mf_hw` (DXGI + D3D11 + MF
+GPU zero-copy), then FFmpeg `h264_nvenc` / `h264_mf_hw`, then software H.264
+(`native_mf_sw`, `libx264`, or FFmpeg `h264_mf_sw`), then VP8/`libvpx`. Video
+H.264 streaming works even without `ffmpeg.exe` when `remote-input-capture.exe`
+is present; FFmpeg remains available for VP8 compatibility and Opus audio.
 
 Call `SelectForOffer` before creating the host's PeerConnection/answer, register
 the returned `CodecCapability` in its MediaEngine, then call `AddTrack`. H.264
 requires packetization mode 1 and a constrained-baseline profile/level that
 actually accommodates the requested macroblocks, frame rate and bitrate.
-720p60 needs level 3.2 and 1080p60 level 4.2. A level-3.1-only offer falls back
-to VP8 at those settings; level asymmetry alone does not grant a higher receive
-level. A browser may advertise a higher level after verifying decode support.
+720p60 needs level 3.2, 1080p60 level 4.2, 1440p60 / 1080p120 level 5.1, and
+1440p120 level 5.2. A lower-level-only offer falls back to VP8 at those settings;
+level asymmetry alone does not grant a higher receive level. A browser or Android
+WebView advertises a higher level only after verifying smooth decode support via
+`decodingInfo()`.
 
 NVENC uses p3/ultra-low-latency, no B frames, no rate-control lookahead and zero
 reordering delay. Software x264 uses ultrafast/zerolatency. SPS/PPS are repeated

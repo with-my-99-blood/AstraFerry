@@ -1,5 +1,6 @@
 package com.remoteinput.android
 
+import com.remoteinput.android.model.ConfigUriParser
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -72,10 +73,10 @@ class RemoteWebActivity : AppCompatActivity() {
         enableImmersiveDisplay()
         setContentView(R.layout.activity_remote_web)
 
-        targetUrl = intent.getStringExtra(EXTRA_HOST_URL).orEmpty().trim()
+        targetUrl = ConfigUriParser.normalizeHostUrl(intent.getStringExtra(EXTRA_HOST_URL).orEmpty()).orEmpty()
         pairCode = intent.getStringExtra(EXTRA_PAIR_CODE).orEmpty().trim()
         if (targetUrl.isEmpty()) {
-            Toast.makeText(this, "电脑地址为空", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "地址无效，非私网地址请使用 HTTPS", Toast.LENGTH_SHORT).show()
             finish()
             return
         }
@@ -110,7 +111,7 @@ class RemoteWebActivity : AppCompatActivity() {
             recreate()
             return
         }
-        val newUrl = intent.getStringExtra(EXTRA_HOST_URL).orEmpty().trim()
+        val newUrl = ConfigUriParser.normalizeHostUrl(intent.getStringExtra(EXTRA_HOST_URL).orEmpty()).orEmpty()
         val newCode = intent.getStringExtra(EXTRA_PAIR_CODE).orEmpty().trim()
         if (newUrl.isNotEmpty() && (newUrl != targetUrl || newCode != pairCode)) {
             targetUrl = newUrl
@@ -220,8 +221,14 @@ class RemoteWebActivity : AppCompatActivity() {
         }
 
         webView.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
-                mobile?.intercept(request.url) ?: super.shouldInterceptRequest(view, request)
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): android.webkit.WebResourceResponse? {
+                if (request.url.scheme.equals("http", ignoreCase = true) &&
+                    (mobile != null || !sameOrigin(request.url.toString()))) {
+                    return android.webkit.WebResourceResponse("text/plain", "UTF-8", 403,
+                        "Forbidden", emptyMap(), byteArrayOf().inputStream())
+                }
+                return mobile?.intercept(request.url) ?: super.shouldInterceptRequest(view, request)
+            }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (mobile != null && request.isForMainFrame && request.hasGesture() &&

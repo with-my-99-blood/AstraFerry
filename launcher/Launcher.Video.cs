@@ -84,16 +84,17 @@ namespace RemoteInput
         {
             new VideoPresetSpec("balanced", "流畅 · 720p / 60帧", 1280, 60, 5000, null),
             new VideoPresetSpec("quality", "清晰 · 1080p / 60帧", 1920, 60, 12000, null),
+            new VideoPresetSpec("ultra", "超清 · 1440p / 60帧", 2560, 60, 20000, null),
             new VideoPresetSpec("data-saver", "省流 · 720p / 30帧", 1280, 30, 2500, null),
             new VideoPresetSpec("compatible", "兼容 · 720p / 30帧 (VP8)", 1280, 30, 3000, "vp8"),
         };
 
-        private static readonly int[] VideoWidthOptions = { 1280, 1600, 1920 };
-        private static readonly string[] VideoWidthLabels = { "720p (1280)", "900p (1600)", "1080p (1920)" };
-        private static readonly int[] VideoFpsOptions = { 30, 45, 60 };
-        private static readonly string[] VideoFpsLabels = { "30 帧/秒", "45 帧/秒", "60 帧/秒" };
-        private static readonly int[] VideoBitrateOptions = { 2500, 3000, 5000, 8000, 12000, 16000 };
-        private static readonly string[] VideoBitrateLabels = { "2.5 Mb/s", "3 Mb/s", "5 Mb/s", "8 Mb/s", "12 Mb/s", "16 Mb/s" };
+        private static readonly int[] VideoWidthOptions = { 1280, 1600, 1920, 2560 };
+        private static readonly string[] VideoWidthLabels = { "720p (1280)", "900p (1600)", "1080p (1920)", "1440p · 2K (2560)" };
+        private static readonly int[] VideoFpsOptions = { 30, 45, 60, 90, 120 };
+        private static readonly string[] VideoFpsLabels = { "30 帧/秒", "45 帧/秒", "60 帧/秒", "90 帧/秒", "120 帧/秒" };
+        private static readonly int[] VideoBitrateOptions = { 2500, 3000, 5000, 8000, 12000, 16000, 20000, 25000, 30000 };
+        private static readonly string[] VideoBitrateLabels = { "2.5 Mb/s", "3 Mb/s", "5 Mb/s", "8 Mb/s", "12 Mb/s", "16 Mb/s", "20 Mb/s", "25 Mb/s", "30 Mb/s" };
         private static readonly string[] VideoEncoderIds = { "auto", "software", "vp8" };
         private static readonly string[] VideoEncoderLabels = { "自动选择", "软件编码", "VP8 兼容" };
 
@@ -228,7 +229,9 @@ namespace RemoteInput
         private void UpdateVideoTip()
         {
             var settings = CurrentVideoSettings();
-            string resText = settings.Width == 1920 ? "1080p" : settings.Width == 1600 ? "900p" : "720p";
+            string resText = settings.Width == 2560 ? "1440p (2K)"
+                : settings.Width == 1920 ? "1080p"
+                : settings.Width == 1600 ? "900p" : "720p";
             string bitrateText = (settings.BitrateKbps % 1000 == 0)
                 ? (settings.BitrateKbps / 1000).ToString(CultureInfo.InvariantCulture) + " Mb/s"
                 : (settings.BitrateKbps / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + " Mb/s";
@@ -236,7 +239,7 @@ namespace RemoteInput
                 ? "软件编码（H.264，CPU 负载较高）"
                 : settings.Encoder == "vp8"
                     ? "VP8 兼容编码"
-                    : "自动选择（优先 NVENC 硬件 H.264）";
+                    : "自动选择（优先零拷贝硬件 H.264）";
             videoTip.Text = String.Format(
                 CultureInfo.InvariantCulture,
                 "{0} · {1}帧/秒 · 目标 {2} · {3}。各项参数可在高级设置中独立调整。",

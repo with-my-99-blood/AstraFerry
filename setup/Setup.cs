@@ -5,6 +5,8 @@ using System.Reflection;
 using System.Security.Principal;
 using System.Text;
 
+[assembly: System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+
 class Setup {
     static readonly string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "RemoteInput", "Setup");
 

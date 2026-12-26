@@ -11,6 +11,7 @@ import (
 	"log"
 	"math"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"sync"
@@ -22,13 +23,17 @@ import (
 )
 
 type Config struct {
-	FFmpeg      string
+	FFmpeg        string
+	NativeCapture string
+	// StrictPaths disables PATH fallback so privileged LocalSystem runs only
+	// execute verified sibling binaries inside the protected Runtime directory.
+	StrictPaths bool
 	FPS         int
-	Width       int
-	BitrateKbps int
-	// Encoder is auto (prefer verified NVENC, then Media Foundation hardware
-	// H.264, then x264 / MF software H.264), software (x264 / MF software),
-	// or vp8. Prepared capabilities are immutable and shared by sessions.
+	Width         int
+	BitrateKbps   int
+	// Encoder is auto (prefer native DXGI/D3D11/MF zero-copy H.264, then
+	// FFmpeg NVENC/MF hardware, then software H.264), software, or vp8.
+	// Prepared capabilities are immutable and shared by sessions.
 	Encoder         string
 	TestPattern     bool
 	Desktop         func() string
@@ -42,11 +47,8 @@ type Config struct {
 	fmtp            string
 }
 
-// Prepare validates video options and resolves FFmpeg at host startup.
+// Prepare validates video options and resolves native capture and/or FFmpeg at host startup.
 func (config Config) Prepare() (Config, error) {
-	if config.FFmpeg == "" {
-		config.FFmpeg = "ffmpeg"
-	}
 	spec := config.StreamSpec().WithDefaults()
 	if err := spec.Validate(); err != nil {
 		return Config{}, err
@@ -60,11 +62,33 @@ func (config Config) Prepare() (Config, error) {
 	if !config.TestPattern && runtime.GOOS != "windows" {
 		return Config{}, errors.New("desktop capture requires Windows")
 	}
-	path, err := exec.LookPath(config.FFmpeg)
-	if err != nil {
-		return Config{}, fmt.Errorf("find FFmpeg (supply --ffmpeg or use --no-video): %w", err)
+	if config.NativeCapture != "" {
+		if config.StrictPaths && !filepath.IsAbs(config.NativeCapture) {
+			return Config{}, errors.New("strict mode requires an absolute native capture path")
+		}
+		if path, err := exec.LookPath(config.NativeCapture); err == nil {
+			config.NativeCapture = path
+		} else {
+			config.NativeCapture = ""
+		}
 	}
-	config.FFmpeg = path
+	ffmpegQuery := config.FFmpeg
+	if ffmpegQuery == "" && !config.StrictPaths {
+		ffmpegQuery = "ffmpeg"
+	}
+	if ffmpegQuery != "" {
+		if config.StrictPaths && !filepath.IsAbs(ffmpegQuery) {
+			return Config{}, errors.New("strict mode requires an absolute FFmpeg path")
+		}
+		if path, err := exec.LookPath(ffmpegQuery); err == nil {
+			config.FFmpeg = path
+		} else {
+			config.FFmpeg = ""
+		}
+	}
+	if config.FFmpeg == "" && (config.NativeCapture == "" || policy.Mode == EncoderVP8) {
+		return Config{}, errors.New("find FFmpeg (supply --ffmpeg or use --no-video): executable not found")
+	}
 	return config.prepareEncoders()
 }
 
@@ -73,10 +97,10 @@ func (config Config) Prepare() (Config, error) {
 // called sequentially with a new context to resume capture on the same track.
 // Cancel its context and wait for it to return before starting another run.
 func AddTrack(pc *webrtc.PeerConnection, config Config) (func(context.Context) error, error) {
-	return addTrack(pc, config, config.args())
+	return addTrack(pc, config, nil)
 }
 
-func addTrack(pc *webrtc.PeerConnection, config Config, args []string) (func(context.Context) error, error) {
+func addTrack(pc *webrtc.PeerConnection, config Config, customArgs []string) (func(context.Context) error, error) {
 	track, err := webrtc.NewTrackLocalStaticSample(
 		config.codecCapability(),
 		"desktop", "remote-input",
@@ -102,7 +126,6 @@ func addTrack(pc *webrtc.PeerConnection, config Config, args []string) (func(con
 	return func(ctx context.Context) error {
 		if config.TargetKbps != nil {
 			config.BitrateKbps = config.TargetKbps()
-			args = config.args()
 		}
 		// Read feedback so Pion's interceptors can handle RTCP (e.g. NACK).
 		// The peer owner closes the PeerConnection when the session ends.
@@ -124,13 +147,17 @@ func addTrack(pc *webrtc.PeerConnection, config Config, args []string) (func(con
 			if config.Desktop != nil {
 				desktop = config.Desktop()
 			}
+			exe, runArgs := config.executableAndArgs(desktop)
+			if customArgs != nil && !isNativeEncoder(config.actual) {
+				runArgs = customArgs
+			}
 			firstFrame := true
 			var timeline frameTimeline
 			read := readIVF
 			if config.CodecName() == "H264" {
 				read = readH264
 			}
-			err := streamEncoded(ctx, config.FFmpeg, args, desktop, read, func(frame []byte, presentation time.Duration) error {
+			err := streamEncoded(ctx, exe, runArgs, desktop, read, func(frame []byte, presentation time.Duration) error {
 				now := time.Now()
 				if firstFrame && !lastFrame.IsZero() {
 					gap := now.Sub(lastFrame) - duration
@@ -166,7 +193,7 @@ func addTrack(pc *webrtc.PeerConnection, config Config, args []string) (func(con
 				// Switching codecs inside an active session is not supported.
 				log.Printf("%s capture failed, retrying H.264 with %s: %v", config.actual, config.softwareEncoder, err)
 				config.actual = config.softwareEncoder
-				args = config.args()
+				customArgs = nil
 			}
 			return err
 		})

@@ -19,6 +19,9 @@ func TestStreamSpecDefaultsValidationAndGeometry(t *testing.T) {
 	if got := (StreamSpec{Width: 1920, FPS: 60, BitrateKbps: 12000}).TargetHeight(); got != 1080 {
 		t.Fatalf("1920 TargetHeight = %d, want 1080", got)
 	}
+	if got := (StreamSpec{Width: 2560, FPS: 60, BitrateKbps: 20000}).TargetHeight(); got != 1440 {
+		t.Fatalf("2560 TargetHeight = %d, want 1440", got)
+	}
 
 	for _, tc := range []struct {
 		name string
@@ -27,9 +30,17 @@ func TestStreamSpecDefaultsValidationAndGeometry(t *testing.T) {
 	}{
 		{"720p30", StreamSpec{Width: 1280, FPS: 30, BitrateKbps: 2500}, 31},
 		{"720p60", StreamSpec{Width: 1280, FPS: 60, BitrateKbps: 5000}, 32},
+		{"720p120", StreamSpec{Width: 1280, FPS: 120, BitrateKbps: 10000}, 42},
 		{"900p60", StreamSpec{Width: 1600, FPS: 60, BitrateKbps: 8000}, 42},
+		{"900p120", StreamSpec{Width: 1600, FPS: 120, BitrateKbps: 16000}, 51},
 		{"1080p30", StreamSpec{Width: 1920, FPS: 30, BitrateKbps: 6000}, 40},
 		{"1080p60", StreamSpec{Width: 1920, FPS: 60, BitrateKbps: 12000}, 42},
+		{"1080p90", StreamSpec{Width: 1920, FPS: 90, BitrateKbps: 20000}, 51},
+		{"1080p120", StreamSpec{Width: 1920, FPS: 120, BitrateKbps: 25000}, 51},
+		{"1440p30", StreamSpec{Width: 2560, FPS: 30, BitrateKbps: 14000}, 50},
+		{"1440p60", StreamSpec{Width: 2560, FPS: 60, BitrateKbps: 20000}, 51},
+		{"1440p90", StreamSpec{Width: 2560, FPS: 90, BitrateKbps: 25000}, 52},
+		{"1440p120", StreamSpec{Width: 2560, FPS: 120, BitrateKbps: 30000}, 52},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if err := tc.spec.Validate(); err != nil {
@@ -44,11 +55,11 @@ func TestStreamSpecDefaultsValidationAndGeometry(t *testing.T) {
 	for _, invalid := range []StreamSpec{
 		{Width: 318, FPS: 30, BitrateKbps: 2000},
 		{Width: 1281, FPS: 30, BitrateKbps: 2000},
-		{Width: 1922, FPS: 30, BitrateKbps: 2000},
+		{Width: 2562, FPS: 30, BitrateKbps: 2000},
 		{Width: 1280, FPS: 0, BitrateKbps: 2000},
-		{Width: 1280, FPS: 61, BitrateKbps: 2000},
+		{Width: 1280, FPS: 121, BitrateKbps: 2000},
 		{Width: 1280, FPS: 30, BitrateKbps: 99},
-		{Width: 1280, FPS: 30, BitrateKbps: 20001},
+		{Width: 1280, FPS: 30, BitrateKbps: 40001},
 	} {
 		if err := invalid.Validate(); err == nil {
 			t.Fatalf("invalid spec accepted: %+v", invalid)

@@ -27,7 +27,8 @@ flowchart LR
 
     subgraph Native["Windows 本地隔离组件"]
         Bridge["Rust 输入桥 (core + host-win)\n防卡键状态机 · SendInput · 桌面跟随"]
-        FFmpeg["FFmpeg 编码进程\nNVENC / libx264 / VP8 · Opus"]
+        Capture["Rust 原生零拷贝采编 (capture-win)\nDXGI + D3D11 GPU 缩放 + MF 零拷贝 H.264"]
+        FFmpeg["FFmpeg（可选）\nOpus 音频 / VP8 兼容 / 兜底编码"]
         Privacy["隐私屏组件 (privacy-win)\n双桌面 UIAccess 黑屏遮罩 + 隐鼠标 / 可选虚拟屏"]
         Service["可选受保护系统服务 (service-win)\nACL + SHA-256 + Kill-on-Close JobObject"]
     end
@@ -47,7 +48,7 @@ flowchart LR
 - **同时操作键鼠**：每个触点独立跟踪，支持多点触控、完整物理键位、左右修饰键、F1–F24 和小键盘。
 - **直接触屏与锁视角**：点按/拖拽画面控制桌面；锁视角后滑动画面发送相对移动，桌面浏览器还支持指针锁定。
 - **全屏控制**：全屏时仍可呼出键盘、手机输入法和游戏按键，移动、添加、删除及重新绑定按键布局。
-- **解耦画质与编码配置**：支持快捷档位及完全独立的分辨率（720p / 900p / 1080p）、帧率（30 / 45 / 60 FPS）、码率（2.5–16 Mb/s）与编码器（NVENC / Media Foundation 硬编 / 软件 H.264 / VP8）组合。
+- **解耦画质与编码配置**：支持快捷档位及完全独立的分辨率（720p / 900p / 1080p / 1440p 2K）、帧率（30 / 45 / 60 / 90 / 120 FPS）、码率（2.5–30 Mb/s）与编码器（原生 DXGI/D3D11/MF 零拷贝硬编 / FFmpeg NVENC / 软件 H.264 / VP8）组合。
 - **独立声音同传**：视频不等待音频缓冲，优先保证游戏画面的响应；声音可能有少量时间差。
 - **电脑扬声器静音与隐私屏**：手机分别控制声音播放、电脑静音和电脑黑屏；电脑物理 Esc 可退出隐私屏。
 - **配对、安全加固与恢复**：同网公钥钉扎配对、跨网一次性码、连接心跳、暂停后恢复、断线释放按键，以及可选受保护系统服务支持锁屏输 PIN 与 UAC。
@@ -73,9 +74,10 @@ Windows 版 EasyTier 2.6.4 依赖官方包中的 `Packet.dll`（公开 ZIP 不�
 remote-input.exe              Windows 启动器
 remote-input-host.exe         屏幕、声音和会话主机
 remote-input-bridge.exe       Windows 输入组件
+remote-input-capture.exe      原生 DXGI/D3D11/MF 零拷贝采编组件（视频无需 FFmpeg）
 remote-input-privacy.exe      隐私屏组件
 remote-input-rendezvous.exe   自建跨网配对服务（可选）
-ffmpeg.exe                    视频和声音编码器（单独准备）
+ffmpeg.exe                    声音编码与 VP8 兼容组件（仅同传声音或 VP8 时必需）
 easytier/                     Windows 组网核心及其配套 DLL（可选）
 remote-input-android.apk      安卓一体化客户端（内置 EasyTier 异地组网，可选）
 ```
@@ -92,21 +94,22 @@ FFmpeg 不包含在源码仓库或构建脚本下载中。为使用全部模式�
 
 ## 提高帧率和画质
 
-在电脑启动器顶部可一键选择快捷档位，也可在 **高级设置** 中独立调整 **分辨率（720p / 900p / 1080p）、帧率（30 / 45 / 60 帧）、目标码率（2.5–16 Mb/s）和视频编码（自动选择 / 软件编码 / VP8 兼容）**。修改任意单项后，顶部档位会自动同步为对应的预设或 **自定义**，不再把兼容档位与编码器强制绑定。修改后重启主机生效，已授权手机通常无需再次扫码。
+在电脑启动器顶部可一键选择快捷档位，也可在 **高级设置** 中独立调整 **分辨率（720p / 900p / 1080p / 1440p 2K）、帧率（30 / 45 / 60 / 90 / 120 帧）、目标码率（2.5–30 Mb/s）和视频编码（自动选择 / 软件编码 / VP8 兼容）**。修改任意单项后，顶部档位会自动同步为对应的预设或 **自定义**，不再把兼容档位与编码器强制绑定。修改后重启主机生效，已授权手机通常无需再次扫码。
 
 | 档位 | 命令行名称 | 画面上限 | 目标视频码率 | 适用情况 |
 | --- | --- | --- | --- | --- |
 | 流畅 | `balanced`（默认） | 1280×720 / 60 FPS | 5000 kb/s | 优先操作手感 |
 | 清晰 | `quality` | 1920×1080 / 60 FPS | 12000 kb/s | 网络较好，想看清文字和细节 |
+| 超清 | `ultra` | 2560×1440 / 60 FPS | 20000 kb/s | 局域网 / 高速直连，2K 细腻画面 |
 | 省流 | `data-saver` | 1280×720 / 30 FPS | 2500 kb/s | 降低带宽需求 |
 | 兼容 | `compatible` | 1280×720 / 30 FPS | 3000 kb/s | 默认使用 VP8，排查 H.264 兼容问题 |
-| 自定义 | `custom` | 320–1920（偶数）/ 1–60 FPS | 100–20000 kb/s | 完全独立组合分辨率、帧率、码率与编码器 |
+| 自定义 | `custom` | 320–2560（偶数）/ 1–120 FPS | 100–40000 kb/s | 完全独立组合分辨率、高刷帧率、码率与编码器 |
 
-尺寸保持原桌面比例，表中是上限；宽屏、多显示器或竖屏桌面的实际尺寸可能不同。码率不含声音及协议开销。设置 60 FPS 只是目标，实际帧率仍取决于桌面/游戏刷新、采集与编码负载、网络和手机解码能力。
+尺寸保持原桌面比例，表中是上限；宽屏、多显示器或竖屏桌面的实际尺寸可能不同。码率不含声音及协议开销。设置 60/90/120 FPS 只是目标，实际帧率仍取决于电脑屏幕刷新率、游戏帧率、网络和手机硬解能力（手机端会通过 `decodingInfo()` 实测确认支持 H.264 Level 5.1/5.2 才会协商对应高规格）。
 
-**自动选择** 会实际编码测试图，优先使用 **NVIDIA NVENC H.264**，其次尝试 **Windows Media Foundation 硬件 H.264（`h264_mf`，自动覆盖 AMD / Intel / NVIDIA 显卡）**，无法使用时依次回退软件 H.264（`libx264` 或系统自带 Media Foundation 软件 H.264）与 VP8。**软件编码** 跳过显卡硬编，优先使用 `libx264` 或 Media Foundation 软件 H.264，不可用时回退 VP8；**VP8 兼容** 固定使用 VP8。
+**自动选择** 会实际编码测试图，优先使用 **原生零拷贝采集编码（`remote-input-capture.exe`：DXGI Desktop Duplication + D3D11 GPU 显存内缩放/NV12 转换 + Windows Media Foundation GPU H.264，通吃 NVIDIA / AMD / Intel 显卡，视频路径不依赖 FFmpeg）**，不可用时自动回退至 FFmpeg `h264_nvenc` / `h264_mf`、软件 H.264（原生软件 MF / `libx264`）与 VP8。**软件编码** 跳过显卡硬编，优先使用原生软件 H.264 或 `libx264`，不可用时回退 VP8；**VP8 兼容** 固定使用 FFmpeg VP8。
 
-接收端的格式与解码能力也会参与协商，浏览器不支持目标 H.264 档位时可选择已验证的 VP8 路径。硬编初始化成功后，同一 H.264 会话发生编码故障时还可自动回退至已验证的软件 H.264 路径。启动探测可能花几秒钟；FFmpeg 列出编码器名称本身并不代表驱动可用。硬编降低编码 CPU 负载，采集仍使用 GDI，并非全程零拷贝。
+接收端的格式与解码能力也会参与协商，浏览器不支持目标 H.264 档位时可选择已验证的 VP8 路径。硬编初始化成功后，同一 H.264 会话发生编码故障时还可自动回退至已验证的软件 H.264 路径。在锁屏/UAC 安全桌面（`WinSta0\Winlogon`）下原生采编器会自动切至 GDI→D3D11 路径，并继续通过隐私屏光标叠绘保证手机端可见鼠标。
 
 如果提高清晰度后出现卡顿，先回到流畅档位，再检查手机 **⋯** 中的实际帧率和网络信息。跨网经过中继时，还要考虑服务器带宽。最终以当前电脑、网络和手机实际能持续播放的帧率为准。
 
@@ -254,6 +257,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\diagnostics\Test-ServicePr
 | --- | --- |
 | `core` | Rust 输入协议、去重、按住状态和断线清理 |
 | `host-win` | Windows 扫描码、相对鼠标、文字注入与安全桌面跟随 |
+| `capture-win` | 零外部依赖 Rust 原生采集编码器（DXGI Desktop Duplication + D3D11 VideoProcessor GPU 缩放 + Media Foundation 零拷贝 H.264 + 隐私屏光标叠绘 + Winlogon GDI 回退） |
 | `lan-host` | Go/Pion 模块化主机（`connection` / `server` / `session` / `desktop_gate` / `media` / `capture` / `audio` / `speakermute` / `rendezvous`）与模块化网页前端（`web/app-*.js`） |
 | `launcher` | 模块化 Windows 启动器（界面、独立视频配置、网卡/防火墙、内置 EasyTier、组件校验下载管理、配对二维码与服务管道客户端） |
 | `scripts` | 一键组件拉取与 SHA-256 校验脚本（`Fetch-Components.ps1`） |
@@ -266,10 +270,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\diagnostics\Test-ServicePr
 
 按键、按钮和滚轮走可靠通道，鼠标移动走独立的不可靠低延迟通道，避免键位释放丢失与移动积压互相影响。[输入协议 v1](docs/input-protocol-v1.md)
 
-星渡通过 Windows GDI 采集当前主屏，触控坐标也映射到主屏。开启「仅使用虚拟显示器」后跟随虚拟屏，退出后重新读取主屏尺寸。DXGI/WGC 零拷贝采集、其他主机系统、原生 iOS 客户端、游戏手柄、剪贴板和文件传输属于后续方向，尚未实现。
+星渡默认通过原生 DXGI Desktop Duplication + D3D11 GPU 管线采集主屏（安全桌面自动切 GDI→D3D11），触控坐标映射到主屏。开启「仅使用虚拟显示器」后跟随虚拟屏，退出后重新读取主屏尺寸。内置原生 Opus 音频编码（彻底去除声音侧 FFmpeg）、其他主机系统、原生 iOS 客户端、游戏手柄、剪贴板和文件传输属于后续方向，尚未实现。
 
 ## 安全与开源协议
 
 - **许可证**：本项目源码采用 [Mozilla Public License Version 2.0 (MPL-2.0)](LICENSE) 开源。
 - **第三方声明**：所使用或可选调用的第三方开源组件许可信息见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
-- **安全政策**：安全边界、已知限制与漏洞反馈渠道见 [SECURITY.md](SECURITY.md) 及 [1.2.2 安全复核记录](docs/security-review-1.2.2.md)。
+- **安全政策**：安全边界、已知限制与漏洞反馈渠道见 [SECURITY.md](SECURITY.md) 及 [1.4.0 阶段安全审计记录](docs/security-review-1.4.0.md)。

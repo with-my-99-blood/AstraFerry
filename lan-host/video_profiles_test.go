@@ -29,7 +29,7 @@ func TestVideoProfilesAndExplicitOverrides(t *testing.T) {
 		{"unknown", capture.Config{}, nil},
 		{"quality", capture.Config{FPS: 0}, map[string]bool{"fps": true}},
 		{"quality", capture.Config{Width: 1281}, map[string]bool{"width": true}},
-		{"balanced", capture.Config{BitrateKbps: 20001}, map[string]bool{"bitrate": true}},
+		{"balanced", capture.Config{BitrateKbps: 40001}, map[string]bool{"bitrate": true}},
 		{"balanced", capture.Config{Encoder: "invalid"}, map[string]bool{"encoder": true}},
 		{"compatible", capture.Config{Encoder: "software"}, map[string]bool{"encoder": true}},
 	} {
@@ -86,6 +86,24 @@ func TestDecoupledCustomVideoConfiguration(t *testing.T) {
 			wantSpec: capture.StreamSpec{Width: 1920, FPS: 60, BitrateKbps: 12000},
 			wantEnc:  capture.EncoderAuto,
 			wantLbl:  "quality",
+		},
+		{
+			name:     "implicit parameters matching ultra 2K resolves label",
+			profile:  "balanced",
+			cfg:      capture.Config{Width: 2560, FPS: 60, BitrateKbps: 20000, Encoder: "auto"},
+			explicit: map[string]bool{"width": true, "fps": true, "bitrate": true},
+			wantSpec: capture.StreamSpec{Width: 2560, FPS: 60, BitrateKbps: 20000},
+			wantEnc:  capture.EncoderAuto,
+			wantLbl:  "ultra",
+		},
+		{
+			name:     "custom 1440p120 30Mbps auto",
+			profile:  "custom",
+			cfg:      capture.Config{Width: 2560, FPS: 120, BitrateKbps: 30000, Encoder: "auto"},
+			explicit: map[string]bool{"profile": true, "width": true, "fps": true, "bitrate": true, "encoder": true},
+			wantSpec: capture.StreamSpec{Width: 2560, FPS: 120, BitrateKbps: 30000},
+			wantEnc:  capture.EncoderAuto,
+			wantLbl:  "custom",
 		},
 	}
 

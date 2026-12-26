@@ -277,7 +277,7 @@ class MainActivity : AppCompatActivity() {
 
         peersInfoText.setOnClickListener {
             val firstPeerIp = VpnStateStore.status.value.peers.firstOrNull()?.ipv4 ?: return@setOnClickListener
-            val suggested = "http://$firstPeerIp:${AppConfig.DEFAULT_PORT}"
+            val suggested = ConfigUriParser.normalizeHostUrl("$firstPeerIp:${AppConfig.DEFAULT_PORT}") ?: return@setOnClickListener
             inputHostUrl.setText(suggested)
             configRepo.save(readFormConfig())
             Toast.makeText(this, "已将电脑地址填入 $suggested", Toast.LENGTH_SHORT).show()
@@ -310,7 +310,7 @@ class MainActivity : AppCompatActivity() {
         if (parsed == null) {
             Toast.makeText(
                 this,
-                "${sourceLabel}内容不是有效的 remoteinput://mesh 配置或 http:// 地址",
+                "${sourceLabel}内容不是有效的 remoteinput://mesh 配置或受支持的 HTTP(S) 地址",
                 Toast.LENGTH_LONG,
             ).show()
             return
@@ -397,7 +397,7 @@ class MainActivity : AppCompatActivity() {
 
         val normalizedHost = if (rawCfg.hostUrl.isNotEmpty()) {
             ConfigUriParser.normalizeHostUrl(rawCfg.hostUrl) ?: run {
-                Toast.makeText(this, "电脑地址格式无效，例如 http://10.126.126.1:18443", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "电脑地址无效，域名和公网地址请使用 HTTPS", Toast.LENGTH_LONG).show()
                 return
             }
         } else {
@@ -536,9 +536,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun resolveTargetHostUrl(cfg: AppConfig, status: VpnStatus): String? {
-        ConfigUriParser.normalizeHostUrl(cfg.hostUrl)?.let { return it }
+        if (cfg.hostUrl.isNotBlank()) return ConfigUriParser.normalizeHostUrl(cfg.hostUrl)
         val peerIp = status.peers.firstOrNull()?.ipv4 ?: return null
-        val suggested = "http://$peerIp:${AppConfig.DEFAULT_PORT}"
+        val suggested = ConfigUriParser.normalizeHostUrl("$peerIp:${AppConfig.DEFAULT_PORT}") ?: return null
         inputHostUrl.setText(suggested)
         configRepo.save(cfg.copy(hostUrl = suggested))
         return suggested

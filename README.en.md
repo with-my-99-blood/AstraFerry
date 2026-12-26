@@ -29,7 +29,8 @@ flowchart LR
 
     subgraph Native["Isolated Windows Components"]
         Bridge["Rust Input Bridge (core + host-win)\nAnti-Stuck State Machine · SendInput"]
-        FFmpeg["FFmpeg Child Process\nNVENC / libx264 / VP8 · Opus"]
+        Capture["Rust Native Zero-Copy Capture (capture-win)\nDXGI + D3D11 GPU Scale + MF Zero-Copy H.264"]
+        FFmpeg["FFmpeg (Optional)\nOpus Audio / VP8 Compatibility / Fallback"]
         Privacy["Privacy Helper (privacy-win)\nDual-Desktop UIAccess Curtain + Hidden Cursor / Optional Virtual Display"]
         Service["Optional System Service (service-win)\nStrict ACL + SHA-256 + Kill-on-Close Job"]
     end
@@ -49,7 +50,7 @@ flowchart LR
 - **Simultaneous keyboard and mouse input:** independent touch tracking, multitouch, physical key codes, left/right modifiers, F1–F24, and the numeric keypad.
 - **Direct touch and relative aiming:** tap or drag the picture to control the desktop; swipe in aim mode to send relative movement. Desktop browsers also support pointer lock.
 - **Full-screen controls:** open the keyboard, phone input method, or game controls without leaving full screen. Move, add, remove, and rebind buttons.
-- **Decoupled video & encoder configuration:** choose quick presets or independently combine resolution (`720p / 900p / 1080p`), frame rate (`30 / 45 / 60 FPS`), bitrate (`2.5–16 Mb/s`), and encoder (`NVENC / Media Foundation hardware H.264 / software H.264 / VP8`).
+- **Decoupled video & encoder configuration:** choose quick presets or independently combine resolution (`720p / 900p / 1080p / 1440p 2K`), frame rate (`30 / 45 / 60 / 90 / 120 FPS`), bitrate (`2.5–30 Mb/s`), and encoder (`native DXGI/D3D11/MF zero-copy H.264 / FFmpeg NVENC / software H.264 / VP8`).
 - **Independent system audio:** video does not wait for audio buffering. Game response takes priority, so sound and picture may differ slightly in timing.
 - **Host speaker mute and privacy screen:** control phone playback, host mute, and host blackout separately. Physical Esc on the PC exits the privacy screen.
 - **Pairing, hardening, and recovery:** LAN/pinned-TLS pairing, single-use cross-network codes, heartbeats, pause/recovery handling, held-input cleanup on disconnect, and an optional hardened Windows service for lock-screen PIN and UAC.
@@ -72,9 +73,10 @@ Build the project or obtain a complete Windows package. Keep these components to
 remote-input.exe              Windows launcher
 remote-input-host.exe         Video, audio, and session host
 remote-input-bridge.exe       Windows input component
+remote-input-capture.exe      Native DXGI/D3D11/MF zero-copy capture & H.264 encoder (video needs no FFmpeg)
 remote-input-privacy.exe      Privacy screen component
 remote-input-rendezvous.exe   Self-hosted cross-network pairing server (optional)
-ffmpeg.exe                    Video/audio encoder (provided separately)
+ffmpeg.exe                    Opus audio & VP8 compatibility encoder (required only for audio/VP8)
 easytier/                     Windows Mesh VPN core and companion DLL (optional)
 remote-input-android.apk      All-in-one Android client with EasyTier VPN (optional)
 ```
@@ -91,21 +93,22 @@ FFmpeg is not included in the source repository or downloaded by the build scrip
 
 ## Higher frame rates and picture quality
 
-Choose a quick preset in the PC launcher, or open **Advanced Settings (高级设置)** to independently configure **Resolution (`720p / 900p / 1080p`)**, **Frame rate (`30 / 45 / 60 FPS`)**, **Target bitrate (`2.5–16 Mb/s`)**, and **Encoder (`Automatic / Software / VP8`)**. Editing any individual field automatically updates the top preset selector to a matching preset or **Custom (自定义)** without locking the encoder. Restart the host to apply changes; already-paired phones do not need to re-scan.
+Choose a quick preset in the PC launcher, or open **Advanced Settings (高级设置)** to independently configure **Resolution (`720p / 900p / 1080p / 1440p 2K`)**, **Frame rate (`30 / 45 / 60 / 90 / 120 FPS`)**, **Target bitrate (`2.5–30 Mb/s`)**, and **Encoder (`Automatic / Software / VP8`)**. Editing any individual field automatically updates the top preset selector to a matching preset or **Custom (自定义)** without locking the encoder. Restart the host to apply changes; already-paired phones do not need to re-scan.
 
 | Preset | CLI name | Maximum frame size/rate | Target video bitrate | Use case |
 | --- | --- | --- | --- | --- |
 | Smooth | `balanced` (default) | 1280×720 / 60 FPS | 5000 kb/s | Responsive game controls |
 | Clear | `quality` | 1920×1080 / 60 FPS | 12000 kb/s | Better text and detail on a good connection |
+| Ultra 2K | `ultra` | 2560×1440 / 60 FPS | 20000 kb/s | High-detail 2K streaming over LAN / fast P2P |
 | Data saver | `data-saver` | 1280×720 / 30 FPS | 2500 kb/s | Lower bandwidth use |
 | Compatible | `compatible` | 1280×720 / 30 FPS | 3000 kb/s | Defaults to VP8 for troubleshooting H.264 compatibility |
-| Custom | `custom` | 320–1920 (even) / 1–60 FPS | 100–20000 kb/s | Independently combine resolution, FPS, bitrate, and encoder |
+| Custom | `custom` | 320–2560 (even) / 1–120 FPS | 100–40000 kb/s | Independently combine resolution, high-refresh FPS, bitrate, and encoder |
 
-The desktop's aspect ratio is preserved; these are upper bounds. Ultrawide, multiple-monitor, and portrait desktops can produce different frame sizes. Bitrates exclude audio and protocol overhead. A 60 FPS setting is a target, not a guarantee: the source refresh rate, capture/encoding load, network, and phone decoder all matter.
+The desktop's aspect ratio is preserved; these are upper bounds. Ultrawide, multiple-monitor, and portrait desktops can produce different frame sizes. Bitrates exclude audio and protocol overhead. A 60/90/120 FPS setting is a target, not a guarantee: the monitor refresh rate, game frame rate, network, and receiver hardware decode capabilities (verified via `decodingInfo()` before advertising H.264 Level 5.1/5.2) all matter.
 
-**Automatic** encodes test frames and prefers **NVIDIA NVENC H.264**, then **Windows Media Foundation hardware H.264 (`h264_mf`, covering AMD / Intel / NVIDIA GPUs)**, followed by software H.264 (`libx264` or Windows Media Foundation software `h264_mf`) and VP8 when unavailable. **Software (软件编码)** skips hardware encoders and prefers `libx264` or Media Foundation software H.264, with VP8 fallback; **VP8 compatibility (VP8 兼容)** forces VP8.
+**Automatic** encodes test frames and prefers the **native zero-copy GPU pipeline (`remote-input-capture.exe`: DXGI Desktop Duplication + D3D11 GPU scaling/NV12 conversion + Windows Media Foundation GPU H.264 across NVIDIA / AMD / Intel GPUs, requiring no FFmpeg for video)**, falling back automatically to FFmpeg `h264_nvenc` / `h264_mf`, software H.264 (native MF software / `libx264`), and VP8. **Software (软件编码)** skips hardware encoders and prefers native software H.264 or `libx264` (with VP8 fallback); **VP8 compatibility (VP8 兼容)** forces FFmpeg VP8.
 
-The receiver's codec and decoding capabilities also participate in negotiation. If the browser does not support the requested H.264 preset, a verified VP8 path can be selected. An active H.264 session can also try its verified software H.264 fallback after a hardware encoder failure. Startup probing may take a few seconds; an encoder appearing in FFmpeg's list does not by itself prove the driver works. Hardware encoding reduces encoding CPU load, while capture still uses GDI rather than an entirely zero-copy pipeline.
+The receiver's codec and decoding capabilities also participate in negotiation. If the browser does not support the requested H.264 preset, a verified VP8 path can be selected. An active H.264 session can also try its verified software H.264 fallback after a hardware encoder failure. On `WinSta0\Winlogon` secure desktop, the native capturer automatically switches to GDI-to-D3D11 capture while keeping GPU scaling/encoding and remote cursor overlay active.
 
 If a higher preset causes stutter, return to Smooth and check the actual frame rate and network information under **⋯** on the phone. A relayed cross-network connection also depends on server bandwidth. Use the frame rate your PC, connection, and phone can sustain.
 
@@ -242,6 +245,7 @@ After updating, stop the old host, start the new build, refresh the phone page, 
 | --- | --- |
 | `core` | Rust input protocol, deduplication, held state, and disconnect cleanup |
 | `host-win` | Windows scan-code, relative mouse, text injection, and active-desktop tracking |
+| `capture-win` | Zero-dependency Rust native capture & encoder (DXGI Desktop Duplication + D3D11 VideoProcessor GPU scale + Media Foundation zero-copy H.264 + privacy cursor overlay + Winlogon GDI fallback) |
 | `lan-host` | Modular Go/Pion host (`connection`, `server`, `session`, `desktop_gate`, `media`, `capture`, `audio`, `speakermute`, `rendezvous`) and modular web console (`web/app-*.js`) |
 | `launcher` | Modular Windows launcher (UI, decoupled video settings, network/firewall, EasyTier, verified component downloader, QR pairing, and service pipe client) |
 | `scripts` | SHA-256-verified external component fetcher (`Fetch-Components.ps1`) |
@@ -254,10 +258,10 @@ After updating, stop the old host, start the new build, refresh the phone page, 
 
 Keys, buttons, and wheel events use a reliable channel. Mouse motion uses a separate unreliable low-latency channel, keeping release events reliable without accumulating old movement. [Input protocol v1](docs/input-protocol-v1.md) (Chinese)
 
-Windows GDI capture and absolute input use the primary monitor. Virtual-only privacy mode switches capture to the virtual monitor and rechecks the primary display on return. DXGI/WGC zero-copy capture, other host operating systems, native iOS clients, gamepads, clipboard synchronization, and file transfer are future work, not implemented features.
+Capture defaults to native DXGI Desktop Duplication + D3D11 GPU scaling on the primary monitor (automatically switching to GDI-to-D3D11 on secure desktops), and absolute input maps to the primary monitor. Virtual-only privacy mode switches capture to the virtual monitor and rechecks the primary display on return. Built-in native Opus audio encoding (removing FFmpeg for audio too), other host operating systems, native iOS clients, gamepads, clipboard synchronization, and file transfer are future work, not implemented features.
 
 ## Security and license
 
 - **License:** Source code in this repository is licensed under the [Mozilla Public License Version 2.0 (MPL-2.0)](LICENSE).
 - **Third-party notices:** See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for licenses and upstream links of all dependencies and optional binaries.
-- **Security policy:** See [SECURITY.md](SECURITY.md) and the [1.2.2 security review](docs/security-review-1.2.2.md) for architecture boundaries, known limitations, and vulnerability reporting.
+- **Security policy:** See [SECURITY.md](SECURITY.md) and the [1.4.0 security audit record](docs/security-review-1.4.0.md) for architecture boundaries, known limitations, and vulnerability reporting.

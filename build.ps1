@@ -67,9 +67,10 @@ if (Test-Path -LiteralPath (Join-Path $EasyTierDirectory 'easytier-core.exe')) {
 
 Push-Location -LiteralPath $root
 try {
-    cargo build --locked --release --target-dir $target --bin remote-input-bridge
-    if ($LASTEXITCODE -ne 0) { throw 'Rust input bridge build failed' }
+    cargo build --locked --release --target-dir $target --bin remote-input-bridge --bin remote-input-capture
+    if ($LASTEXITCODE -ne 0) { throw 'Rust input bridge / native capture build failed' }
     Copy-Item -LiteralPath (Join-Path $target 'release\remote-input-bridge.exe') -Destination $output -Force
+    Copy-Item -LiteralPath (Join-Path $target 'release\remote-input-capture.exe') -Destination $output -Force
 } finally {
     Pop-Location
 }

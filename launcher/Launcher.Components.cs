@@ -56,16 +56,71 @@ namespace RemoteInput
             if (String.IsNullOrWhiteSpace(path))
                 return false;
             string trimmed = path.Trim();
-            if (trimmed.IndexOfAny(new[] { '"', '\r', '\n', '\t' }) >= 0)
+            if (trimmed.IndexOfAny(new[] { '"', '\r', '\n', '\t', '\0' }) >= 0)
                 return false;
             try
             {
                 string full = Path.GetFullPath(trimmed);
-                return full.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(full);
+                if (!full.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !File.Exists(full))
+                    return false;
+                return (File.GetAttributes(full) & FileAttributes.ReparsePoint) == 0;
             }
             catch (ArgumentException) { return false; }
             catch (PathTooLongException) { return false; }
             catch (NotSupportedException) { return false; }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
+        private static bool IsPrivateOrSpecialIPv4(byte a, byte b)
+        {
+            if (a == 10 || a == 127 || a == 0) return true;
+            if (a == 169 && b == 254) return true;
+            if (a == 192 && b == 168) return true;
+            if (a == 172 && b >= 16 && b <= 31) return true;
+            if (a == 100 && b >= 64 && b <= 127) return true;
+            return false;
+        }
+
+        private static bool IsDisallowedDownloadHost(string host)
+        {
+            if (String.IsNullOrWhiteSpace(host))
+                return true;
+            if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+                return true;
+            IPAddress ip;
+            if (IPAddress.TryParse(host, out ip))
+            {
+                if (IPAddress.IsLoopback(ip) || IPAddress.Any.Equals(ip) || IPAddress.IPv6Any.Equals(ip))
+                    return true;
+                byte[] b = ip.GetAddressBytes();
+                if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && b.Length == 4)
+                {
+                    return IsPrivateOrSpecialIPv4(b[0], b[1]);
+                }
+                if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 && b.Length == 16)
+                {
+                    if (ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || (b[0] & 0xFE) == 0xFC)
+                        return true;
+                    bool isV4Mapped = true;
+                    for (int i = 0; i < 10; i++)
+                    {
+                        if (b[i] != 0) { isV4Mapped = false; break; }
+                    }
+                    if (isV4Mapped && b[10] == 0xFF && b[11] == 0xFF)
+                        return IsPrivateOrSpecialIPv4(b[12], b[13]);
+                }
+            }
+            return false;
+        }
+
+        private static void AssertPlainLocalPath(string path)
+        {
+            if (Directory.Exists(path) || File.Exists(path))
+            {
+                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException("拒绝写入符号链接或重定向目录：" + path);
+            }
         }
 
         private static string FindFFmpegExecutable(string customPath, out string sourceLabel)
@@ -120,9 +175,9 @@ namespace RemoteInput
             Uri uri;
             if (!Uri.TryCreate(trimmed, UriKind.Absolute, out uri) ||
                 uri.Scheme != Uri.UriSchemeHttps ||
-                String.IsNullOrEmpty(uri.Host) ||
+                IsDisallowedDownloadHost(uri.DnsSafeHost) ||
                 uri.UserInfo.Length != 0 ||
-                trimmed.IndexOfAny(new[] { ' ', '\r', '\n', '\t', '"', '\'' }) >= 0)
+                trimmed.IndexOfAny(new[] { ' ', '\r', '\n', '\t', '"', '\'', '\0' }) >= 0)
                 return false;
             normalized = trimmed.EndsWith("/", StringComparison.Ordinal) ? trimmed : trimmed + "/";
             return true;
@@ -151,15 +206,64 @@ namespace RemoteInput
             CancellationToken token)
         {
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-            var request = (HttpWebRequest)WebRequest.Create(url);
-            request.UserAgent = "AstraFerry/" + Application.ProductVersion;
-            request.Timeout = 20000;
-            request.ReadWriteTimeout = 30000;
-            request.AllowAutoRedirect = true;
-            request.MaximumAutomaticRedirections = 8;
+            Uri currentUri;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out currentUri) ||
+                currentUri.Scheme != Uri.UriSchemeHttps ||
+                currentUri.UserInfo.Length != 0 ||
+                IsDisallowedDownloadHost(currentUri.DnsSafeHost))
+                throw new IOException("仅允许通过公网 HTTPS 下载组件。");
 
-            using (token.Register(delegate { try { request.Abort(); } catch { } }))
-            using (var response = (HttpWebResponse)await request.GetResponseAsync().ConfigureAwait(false))
+            const int maxRedirects = 8;
+            HttpWebResponse response = null;
+            for (int hop = 0; hop <= maxRedirects; hop++)
+            {
+                token.ThrowIfCancellationRequested();
+                var request = (HttpWebRequest)WebRequest.Create(currentUri);
+                request.UserAgent = "AstraFerry/" + Application.ProductVersion;
+                request.Timeout = 20000;
+                request.ReadWriteTimeout = 30000;
+                request.AllowAutoRedirect = false;
+
+                using (token.Register(delegate { try { request.Abort(); } catch { } }))
+                {
+                    HttpWebResponse resp;
+                    try
+                    {
+                        resp = (HttpWebResponse)await request.GetResponseAsync().ConfigureAwait(false);
+                    }
+                    catch (WebException wex)
+                    {
+                        var httpErr = wex.Response as HttpWebResponse;
+                        if (httpErr == null)
+                            throw;
+                        resp = httpErr;
+                    }
+
+                    int code = (int)resp.StatusCode;
+                    if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308)
+                    {
+                        string loc = resp.Headers["Location"];
+                        resp.Dispose();
+                        if (hop == maxRedirects || String.IsNullOrWhiteSpace(loc))
+                            throw new IOException("重定向次数过多或缺少跳转目标。");
+                        Uri nextUri;
+                        if (!Uri.TryCreate(currentUri, loc, out nextUri) ||
+                            nextUri.Scheme != Uri.UriSchemeHttps ||
+                            nextUri.UserInfo.Length != 0 ||
+                            IsDisallowedDownloadHost(nextUri.DnsSafeHost))
+                            throw new IOException("拒绝不安全的非 HTTPS 或内网重定向目标。");
+                        currentUri = nextUri;
+                        continue;
+                    }
+                    response = resp;
+                    break;
+                }
+            }
+
+            if (response == null)
+                throw new IOException("未能获取有效下载响应。");
+
+            using (response)
             {
                 if (response.StatusCode != HttpStatusCode.OK)
                     throw new IOException("HTTP " + (int)response.StatusCode);
@@ -264,11 +368,15 @@ namespace RemoteInput
                         throw new InvalidDataException("压缩包缺少必需文件：" + required);
                 }
 
+                AssertPlainLocalPath(ComponentsRoot());
+                AssertPlainLocalPath(targetDir);
                 Directory.CreateDirectory(targetDir);
+                AssertPlainLocalPath(targetDir);
                 foreach (string required in expectedHashes.Keys)
                 {
                     string src = Path.Combine(stageDir, required);
                     string dst = Path.Combine(targetDir, required);
+                    AssertPlainLocalPath(dst);
                     File.Copy(src, dst, true);
                 }
             }
@@ -294,8 +402,12 @@ namespace RemoteInput
             IProgress<string> progress,
             CancellationToken token)
         {
-            Directory.CreateDirectory(ComponentsRoot());
-            string tempZip = Path.Combine(ComponentsRoot(), "download-" + Guid.NewGuid().ToString("N") + ".zip");
+            string root = ComponentsRoot();
+            AssertPlainLocalPath(Path.GetDirectoryName(root));
+            AssertPlainLocalPath(root);
+            Directory.CreateDirectory(root);
+            AssertPlainLocalPath(root);
+            string tempZip = Path.Combine(root, "download-" + Guid.NewGuid().ToString("N") + ".zip");
             try
             {
                 Exception lastError = null;

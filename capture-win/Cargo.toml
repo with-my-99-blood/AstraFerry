@@ -1,0 +1,9 @@
+[package]
+name = "remote-input-capture"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "remote-input-capture"
+path = "src/main.rs"

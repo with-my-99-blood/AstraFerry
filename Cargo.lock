@@ -3,6 +3,10 @@
 version = 4
 
 [[package]]
+name = "remote-input-capture"
+version = "0.1.0"
+
+[[package]]
 name = "remote-input-core"
 version = "0.1.0"
 

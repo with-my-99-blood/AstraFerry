@@ -46,7 +46,7 @@ if ($qc -notmatch [regex]::Escape("`"$runtimeDir\remote-input-service.exe`"")) {
 }
 Write-Host "PASS: Service pinned to $runtimeDir\remote-input-service.exe"
 
-foreach ($f in @('remote-input-service.exe','remote-input-host.exe','remote-input-bridge.exe','remote-input-privacy.exe','ffmpeg.exe')) {
+foreach ($f in @('remote-input-service.exe','remote-input-host.exe','remote-input-bridge.exe','remote-input-privacy.exe','remote-input-capture.exe','ffmpeg.exe')) {
     $a = (Get-FileHash -LiteralPath (Join-Path $runtimeDir $f) -Algorithm SHA256).Hash
     $b = (Get-FileHash -LiteralPath (Join-Path $root "dist\$f") -Algorithm SHA256).Hash
     if ($a -ne $b) { throw "SHA-256 mismatch for $f" }

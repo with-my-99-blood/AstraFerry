@@ -44,7 +44,7 @@ object ConfigUriParser {
         val meshMatch = MESH_URI_REGEX.find(text)?.value
         if (meshMatch != null) {
             val parsed = parseMeshUri(meshMatch)
-            if (parsed != null && parsed.hasAnyField()) return parsed
+            return parsed?.takeIf { it.hasAnyField() }
         }
 
         // 2. Plain HTTP(S) URL (possibly inside a copied multi-line snippet)
@@ -63,7 +63,7 @@ object ConfigUriParser {
 
         // 3. Bare IP:port or host:port
         if (!text.contains(' ') && !text.contains('\n') && text.contains(':')) {
-            val normalized = normalizeHostUrl("http://$text")
+            val normalized = normalizeHostUrl(text)
             if (normalized != null) {
                 return ParsedImportConfig(hostUrl = normalized, isMeshUri = false)
             }
@@ -72,9 +72,19 @@ object ConfigUriParser {
         return null
     }
 
-    /**
-     * Normalizes a user-typed host URL. Adds `http://` when scheme is omitted and validates host/scheme.
-     */
+    // Only canonical private and shared IPv4 literals may use HTTP.
+    private fun localAddress(host: String): Boolean {
+        val parts = host.split('.')
+        if (parts.size != 4) return false
+        val ip = parts.map {
+            val n = it.toIntOrNull() ?: return false
+            if (n !in 0..255 || n.toString() != it) return false
+            n
+        }
+        return ip[0] == 10 || (ip[0] == 172 && ip[1] in 16..31) ||
+            (ip[0] == 192 && ip[1] == 168) || (ip[0] == 100 && ip[1] in 64..127)
+    }
+
     fun normalizeHostUrl(raw: String?): String? {
         val trimmed = raw?.trim().orEmpty()
         if (trimmed.isEmpty()) return null
@@ -83,7 +93,7 @@ object ConfigUriParser {
         ) {
             trimmed
         } else if (!trimmed.contains("://")) {
-            "http://$trimmed"
+            "https://$trimmed"
         } else {
             return null
         }
@@ -93,7 +103,10 @@ object ConfigUriParser {
             val scheme = uri.scheme?.lowercase() ?: return null
             if (scheme != "http" && scheme != "https") return null
             val host = uri.host ?: return null
-            if (host.isBlank()) return null
+            if (uri.rawUserInfo != null || uri.port != -1 && uri.port !in 1..65535) return null
+            val local = localAddress(host)
+            if (scheme == "http" && !local) return null
+            if (local && !trimmed.contains("://")) return "http://" + trimmed.trimEnd('/')
             withScheme.trimEnd('/')
         } catch (_: Exception) {
             null
@@ -116,7 +129,7 @@ object ConfigUriParser {
         val params = parseQueryString(rawQuery)
         if (params.isEmpty()) return null
 
-        val host = params["host"]?.trim()?.let { normalizeHostUrl(it) ?: it.ifBlank { null } }
+        val host = params["host"]?.trim()?.let { normalizeHostUrl(it) ?: return null }
         val net = params["net"]?.trim()?.takeIf { it.isNotEmpty() }
             ?: params["network"]?.trim()?.takeIf { it.isNotEmpty() }
         val sec = params["sec"]?.trim()?.takeIf { it.isNotEmpty() }

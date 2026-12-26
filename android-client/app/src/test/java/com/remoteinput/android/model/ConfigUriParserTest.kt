@@ -8,6 +8,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ConfigUriParserTest {
+    @Test fun transportPolicy() {
+        for (host in listOf("10.0.0.1", "172.16.0.1", "172.31.255.1", "192.168.1.2", "100.64.0.1", "100.127.255.1")) {
+            assertEquals("http://$host", ConfigUriParser.normalizeHostUrl(host))
+            assertEquals("https://$host", ConfigUriParser.normalizeHostUrl("https://$host"))
+        }
+        for (host in listOf("example.org", "203.0.113.1", "100.128.0.1", "172.32.0.1", "010.0.0.1", "192.168.0.1.example.org", "name@10.0.0.1")) {
+            assertNull(ConfigUriParser.normalizeHostUrl("http://$host"))
+        }
+        assertEquals("https://example.org:443", ConfigUriParser.normalizeHostUrl("example.org:443"))
+        assertNull(ConfigUriParser.parse("remoteinput://mesh?host=http%3A%2F%2Fexample.org&net=demo"))
+    }
+
     @Test
     fun readsDualRouteInviteWithoutMakingItALegacyCode() {
         val pin = "a".repeat(43)

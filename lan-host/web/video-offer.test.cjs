@@ -38,6 +38,23 @@ test('720p60 uses level 3.2 and higher existing levels are preserved', async () 
     {decodingInfo: async () => ({supported: true, smooth: true})})).offer, higher);
 });
 
+test('1440p60, 1080p120 and 1440p120 advertise verified levels 5.1 and 5.2', async () => {
+  for (const [info, wantHex] of [
+    [{videoWidth: 2560, videoFPS: 60, videoBitrateKbps: 20000, videoProfile: 'ultra'}, '42e033'],
+    [{videoWidth: 1920, videoFPS: 120, videoBitrateKbps: 25000, videoProfile: 'custom'}, '42e033'],
+    [{videoWidth: 2560, videoFPS: 120, videoBitrateKbps: 30000, videoProfile: 'custom'}, '42e034'],
+  ]) {
+    let queried;
+    const {offer} = await create(pc, info, {decodingInfo: async config => {
+      queried = config; return {supported: true, smooth: true};
+    }});
+    assert.equal(queried.video.width, info.videoWidth);
+    assert.equal(queried.video.framerate, info.videoFPS);
+    assert.match(queried.video.contentType, new RegExp(wantHex + '$'));
+    assert.match(offer.sdp, new RegExp('a=fmtp:108 .*profile-level-id=' + wantHex + '\\r\\n'));
+  }
+});
+
 test('missing, unsupported, unsmooth and failed capabilities keep original offer', async () => {
   for (const capabilities of [null, {decodingInfo: async () => ({supported: false, smooth: true})},
     {decodingInfo: async () => ({supported: true, smooth: false})}, {decodingInfo: async () => {throw Error('unsupported API');}}]) {

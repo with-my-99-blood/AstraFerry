@@ -168,3 +168,11 @@ func TestSyntheticOpusTrack(t *testing.T) {
 		t.Fatal("timed out stopping the audio encoder")
 	}
 }
+
+func TestStrictPathsRejectsRelativeFFmpeg(t *testing.T) {
+	for _, ff := range []string{"", "ffmpeg", "ffmpeg.exe"} {
+		if _, err := (Config{FFmpeg: ff, StrictPaths: true, TestPattern: true}).Prepare(); err == nil {
+			t.Fatalf("StrictPaths accepted non-absolute audio FFmpeg %q", ff)
+		}
+	}
+}

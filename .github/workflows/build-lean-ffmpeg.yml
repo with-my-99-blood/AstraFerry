@@ -24,7 +24,7 @@ jobs:
         shell: msys2 {0}
     steps:
       - name: Setup MSYS2 (UCRT64)
-        uses: msys2/setup-msys2@v2
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2
         with:
           msystem: UCRT64
           update: true
@@ -44,7 +44,8 @@ jobs:
           NV_TAG: ${{ github.event.inputs.nv_codec_headers_tag || 'n12.2.72.0' }}
         run: |
           set -euo pipefail
-          git clone --depth 1 --branch "$NV_TAG" https://github.com/FFmpeg/nv-codec-headers.git /tmp/nv-codec-headers
+          [[ "$NV_TAG" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Invalid nv-codec-headers tag: $NV_TAG"; exit 1; }
+          git clone --depth 1 --branch "$NV_TAG" -- https://github.com/FFmpeg/nv-codec-headers.git /tmp/nv-codec-headers
           make -C /tmp/nv-codec-headers PREFIX=/ucrt64 install
 
       - name: Build minimal LGPL static ffmpeg.exe for AstraFerry
@@ -52,9 +53,10 @@ jobs:
           FF_TAG: ${{ github.event.inputs.ffmpeg_tag || 'n7.1.1' }}
         run: |
           set -euo pipefail
+          [[ "$FF_TAG" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Invalid FFmpeg tag: $FF_TAG"; exit 1; }
           OUT_DIR="$PWD/lean-ffmpeg-out"
           mkdir -p "$OUT_DIR"
-          git clone --depth 1 --branch "$FF_TAG" https://github.com/FFmpeg/FFmpeg.git /tmp/ffmpeg-src
+          git clone --depth 1 --branch "$FF_TAG" -- https://github.com/FFmpeg/FFmpeg.git /tmp/ffmpeg-src
           cd /tmp/ffmpeg-src
           ./configure \
             --arch=x86_64 \
@@ -122,7 +124,7 @@ jobs:
           Write-Host "Lean LGPL ffmpeg.exe ready: $sizeMB MB, SHA-256=$sha"
 
       - name: Upload lean LGPL ffmpeg.exe artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: astraferry-lean-lgpl-ffmpeg-win64
           path: lean-ffmpeg-out/

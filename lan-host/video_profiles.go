@@ -14,6 +14,7 @@ type videoPreset struct {
 var videoPresets = map[string]videoPreset{
 	"balanced":   {stream: capture.StreamSpec{Width: 1280, FPS: 60, BitrateKbps: 5000}},
 	"quality":    {stream: capture.StreamSpec{Width: 1920, FPS: 60, BitrateKbps: 12000}},
+	"ultra":      {stream: capture.StreamSpec{Width: 2560, FPS: 60, BitrateKbps: 20000}},
 	"data-saver": {stream: capture.StreamSpec{Width: 1280, FPS: 30, BitrateKbps: 2500}},
 	"compatible": {stream: capture.StreamSpec{Width: 1280, FPS: 30, BitrateKbps: 3000}, defaultEncoder: capture.EncoderVP8},
 }
@@ -26,7 +27,7 @@ func applyVideoProfile(cfg capture.Config, name string, explicit map[string]bool
 		var ok bool
 		preset, ok = videoPresets[name]
 		if !ok {
-			return cfg, fmt.Errorf("unknown --profile %q; choose balanced, quality, data-saver, compatible or custom", name)
+			return cfg, fmt.Errorf("unknown --profile %q; choose balanced, quality, ultra, data-saver, compatible or custom", name)
 		}
 	}
 
@@ -63,7 +64,7 @@ func resolveVideoProfileLabel(requested string, cfg capture.Config, explicit map
 		(!explicit["profile"] && (explicit["width"] || explicit["fps"] || explicit["bitrate"])) {
 		spec := cfg.StreamSpec()
 		enc := cfg.EncoderPolicy().Mode
-		for _, id := range []string{"balanced", "quality", "data-saver", "compatible"} {
+		for _, id := range []string{"balanced", "quality", "ultra", "data-saver", "compatible"} {
 			preset := videoPresets[id]
 			if preset.stream != spec {
 				continue

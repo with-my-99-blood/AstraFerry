@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"sync"
@@ -20,6 +21,7 @@ import (
 
 type Config struct {
 	FFmpeg      string
+	StrictPaths bool
 	DeviceID    string
 	TestPattern bool
 	// RequireIndependent prevents using endpoint loopback, which some drivers
@@ -40,7 +42,11 @@ func (config Config) Prepare() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	if config.FFmpeg == "" {
+	if config.StrictPaths {
+		if !filepath.IsAbs(config.FFmpeg) {
+			return Config{}, errors.New("find FFmpeg for Opus audio: strict mode requires an absolute path")
+		}
+	} else if config.FFmpeg == "" {
 		config.FFmpeg = "ffmpeg"
 	}
 	path, err := exec.LookPath(config.FFmpeg)

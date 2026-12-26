@@ -7,11 +7,11 @@ import (
 
 const (
 	MinWidth       = 320
-	MaxWidth       = 1920
+	MaxWidth       = 2560
 	MinFPS         = 1
-	MaxFPS         = 60
+	MaxFPS         = 120
 	MinBitrateKbps = 100
-	MaxBitrateKbps = 20_000
+	MaxBitrateKbps = 40_000
 )
 
 const (
@@ -60,7 +60,7 @@ func (s StreamSpec) Validate() error {
 	if s.FPS < MinFPS || s.FPS > MaxFPS ||
 		s.Width < MinWidth || s.Width > MaxWidth || s.Width%2 != 0 ||
 		s.BitrateKbps < MinBitrateKbps || s.BitrateKbps > MaxBitrateKbps {
-		return errors.New("video requires 1–60 fps, an even width between 320 and 1920, and 100–20000 kb/s")
+		return errors.New("video requires 1–120 fps, an even width between 320 and 2560, and 100–40000 kb/s")
 	}
 	return nil
 }
@@ -83,13 +83,13 @@ func (s StreamSpec) Macroblocks() int {
 // satisfies the spec's resolution, frame rate, and bitrate.
 func (s StreamSpec) MinimumH264Level() byte {
 	blocks := s.Macroblocks()
-	for _, level := range []byte{31, 32, 40, 41, 42} {
+	for _, level := range []byte{31, 32, 40, 41, 42, 50, 51, 52} {
 		limit := baselineLimits[level]
 		if blocks <= limit.fs && blocks*s.FPS <= limit.mbps && s.BitrateKbps <= limit.kbps {
 			return level
 		}
 	}
-	return 42
+	return 52
 }
 
 // WithBitrate returns a copy of the spec with an updated target bitrate while

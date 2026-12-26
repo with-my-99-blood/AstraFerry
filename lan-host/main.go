@@ -86,7 +86,8 @@ func run() error {
 	flag.StringVar(&cfg.tlsCert, "tls-cert", "", "HTTPS certificate PEM")
 	flag.StringVar(&cfg.tlsKey, "tls-key", "", "HTTPS private key PEM")
 	flag.StringVar(&cfg.capture.FFmpeg, "ffmpeg", "", "path to FFmpeg (default: next to host, then PATH)")
-	flag.StringVar(&cfg.videoProfile, "profile", "balanced", "video preset: balanced, quality, data-saver, compatible, custom")
+	flag.StringVar(&cfg.capture.NativeCapture, "capture", "", "path to native remote-input-capture.exe (default: next to host)")
+	flag.StringVar(&cfg.videoProfile, "profile", "balanced", "video preset: balanced, quality, ultra, data-saver, compatible, custom")
 	flag.StringVar(&cfg.capture.Encoder, "encoder", "auto", "video encoder: auto, software, vp8")
 	flag.IntVar(&cfg.capture.FPS, "fps", 60, "capture frame rate (overrides profile)")
 	flag.IntVar(&cfg.capture.Width, "width", 1280, "maximum capture width (overrides profile)")
@@ -149,11 +150,33 @@ func run() error {
 			return err
 		}
 	}
-	if (cfg.video || audioOn) && cfg.capture.FFmpeg == "" {
-		if companion, err := exec.LookPath(filepath.Join(hostDirectory, "ffmpeg.exe")); err == nil {
-			cfg.capture.FFmpeg = companion
-		} else if !cfg.systemDesktop {
-			if localAppData := os.Getenv("LOCALAPPDATA"); localAppData != "" {
+	if cfg.systemDesktop && !cfg.dryRun {
+		if explicit["ffmpeg"] || explicit["capture"] {
+			return errors.New("--ffmpeg and --capture cannot be overridden with --system-desktop")
+		}
+		cfg.capture.StrictPaths = true
+		if cfg.video {
+			nativePath := filepath.Join(hostDirectory, "remote-input-capture.exe")
+			if info, err := os.Lstat(nativePath); err == nil && info.Mode().IsRegular() {
+				cfg.capture.NativeCapture = nativePath
+			}
+		}
+		if cfg.video || audioOn {
+			ffPath := filepath.Join(hostDirectory, "ffmpeg.exe")
+			if info, err := os.Lstat(ffPath); err == nil && info.Mode().IsRegular() {
+				cfg.capture.FFmpeg = ffPath
+			}
+		}
+	} else {
+		if cfg.video && cfg.capture.NativeCapture == "" {
+			if companion, err := exec.LookPath(filepath.Join(hostDirectory, "remote-input-capture.exe")); err == nil {
+				cfg.capture.NativeCapture = companion
+			}
+		}
+		if (cfg.video || audioOn) && cfg.capture.FFmpeg == "" {
+			if companion, err := exec.LookPath(filepath.Join(hostDirectory, "ffmpeg.exe")); err == nil {
+				cfg.capture.FFmpeg = companion
+			} else if localAppData := os.Getenv("LOCALAPPDATA"); localAppData != "" {
 				for _, rel := range []string{
 					filepath.Join("RemoteInput", "components", "ffmpeg-9.0.2", "ffmpeg.exe"),
 					filepath.Join("RemoteInput", "components", "ffmpeg", "ffmpeg.exe"),
@@ -174,7 +197,8 @@ func run() error {
 	}
 	if audioOn && (!cfg.dryRun || cfg.capture.TestPattern) {
 		configuration, err := (audio.Config{
-			FFmpeg: cfg.capture.FFmpeg, DeviceID: audioDevice, TestPattern: cfg.capture.TestPattern,
+			FFmpeg: cfg.capture.FFmpeg, StrictPaths: cfg.capture.StrictPaths,
+			DeviceID: audioDevice, TestPattern: cfg.capture.TestPattern,
 			RequireIndependent: cfg.speakerMute,
 		}).Prepare()
 		if err != nil {

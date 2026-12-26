@@ -149,11 +149,79 @@ func TestH264LevelMatchesRequestedProfile(t *testing.T) {
 		level               byte
 	}{
 		{1280, 30, 3000, 31}, {1280, 60, 5000, 32}, {1920, 30, 8000, 40}, {1920, 60, 12000, 42},
+		{1920, 120, 25000, 51}, {2560, 60, 20000, 51}, {2560, 120, 30000, 52},
 	} {
 		c := Config{Width: test.width, FPS: test.fps, BitrateKbps: test.bitrate}
 		if c.minimumLevel() != test.level {
 			t.Fatalf("profile %dx%d fps has unsafe level %d", test.width, test.fps, c.minimumLevel())
 		}
+	}
+}
+
+func TestNativeCaptureArgsAndWinlogonGdiPreference(t *testing.T) {
+	c := Config{NativeCapture: "remote-input-capture.exe", Width: 1280, FPS: 60, BitrateKbps: 5000, actual: "native_mf_hw", level: 32}
+	if c.CodecName() != "H264" || !isNativeEncoder(c.actual) || !isHardwareEncoder(c.actual) {
+		t.Fatalf("native_mf_hw classification mismatch")
+	}
+	exe, defaultArgs := c.executableAndArgs(`WinSta0\Default`)
+	if exe != "remote-input-capture.exe" {
+		t.Fatalf("unexpected executable: %s", exe)
+	}
+	joinedDefault := fmt.Sprint(defaultArgs)
+	for _, need := range []string{"--width 1280", "--height 720", "--fps 60", "--bitrate 5000", "--level 32", "--mode hardware"} {
+		if !bytes.Contains([]byte(joinedDefault), []byte(need)) {
+			t.Fatalf("missing %q in native default args: %v", need, defaultArgs)
+		}
+	}
+	if bytes.Contains([]byte(joinedDefault), []byte("--prefer-gdi")) {
+		t.Fatalf("Default desktop should use DXGI, not --prefer-gdi: %v", defaultArgs)
+	}
+	_, winlogonArgs := c.executableAndArgs(`WinSta0\Winlogon`)
+	if !bytes.Contains([]byte(fmt.Sprint(winlogonArgs)), []byte("--prefer-gdi")) {
+		t.Fatalf("Winlogon desktop must pass --prefer-gdi: %v", winlogonArgs)
+	}
+}
+
+func TestNativeCaptureVerifiedSyntheticEncoders(t *testing.T) {
+	path := os.Getenv("REMOTE_TEST_NATIVE_CAPTURE")
+	if path == "" {
+		t.Skip("set REMOTE_TEST_NATIVE_CAPTURE to exercise native Rust Media Foundation capture")
+	}
+	for _, encoder := range []string{"native_mf_hw", "native_mf_sw"} {
+		t.Run(encoder, func(t *testing.T) {
+			c := Config{NativeCapture: path, TestPattern: true, Width: 1280, FPS: 60, BitrateKbps: 5000, actual: encoder}
+			c.level = c.minimumLevel()
+			if err := probeEncoder(c); err != nil {
+				if encoder == "native_mf_hw" {
+					t.Skipf("native hardware MFT unavailable: %v", err)
+				}
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+			defer cancel()
+			exe, runArgs := c.executableAndArgs("")
+			var first, last time.Time
+			frames := 0
+			err := streamH264(ctx, exe, runArgs, func(frame []byte, _ time.Duration) error {
+				frames++
+				if frames == 31 {
+					first = time.Now()
+				}
+				if frames == 1 && !validInitialH264(frame, c.level) {
+					t.Error("native capture keyframe is missing safe Constrained Baseline SPS/PPS/IDR")
+				}
+				last = time.Now()
+				if frames == 121 {
+					cancel()
+				}
+				return nil
+			})
+			elapsed := last.Sub(first)
+			t.Logf("%s 1280x720/60: %d frames, %.1f fps over %s", encoder, frames, 90/elapsed.Seconds(), elapsed)
+			if err != nil || frames != 121 || elapsed < 1200*time.Millisecond || elapsed > 2400*time.Millisecond {
+				t.Fatalf("native H.264 pacing failed: frames=%d elapsed=%s err=%v", frames, elapsed, err)
+			}
+		})
 	}
 }
 

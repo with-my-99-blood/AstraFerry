@@ -16,6 +16,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32.SafeHandles;
 
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+
 namespace RemoteInputService
 {
     internal static class Program
@@ -104,7 +106,7 @@ namespace RemoteInputService
             RequirePlainPath(manifest);
             string[] hashes = File.ReadAllLines(manifest);
             string[] names = { "remote-input-service.exe", "remote-input-host.exe",
-                "remote-input-bridge.exe", "remote-input-privacy.exe", "ffmpeg.exe" };
+                "remote-input-bridge.exe", "remote-input-privacy.exe", "remote-input-capture.exe", "ffmpeg.exe" };
             if (hashes.Length != names.Length || Directory.GetFileSystemEntries(directory).Length != names.Length + 1)
                 throw new InvalidDataException("Unexpected component set.");
             using (var sha = System.Security.Cryptography.SHA256.Create())
@@ -209,7 +211,7 @@ namespace RemoteInputService
 
         private static readonly HashSet<string> AllowedProfiles = new HashSet<string>(StringComparer.Ordinal)
         {
-            "balanced", "quality", "data-saver", "compatible", "custom",
+            "balanced", "quality", "ultra", "data-saver", "compatible", "custom",
         };
 
         private static readonly HashSet<string> AllowedEncoders = new HashSet<string>(StringComparer.Ordinal)

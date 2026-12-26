@@ -25,12 +25,17 @@ func (c Config) EncoderName() string {
 	return c.actual
 }
 
+func isNativeEncoder(name string) bool {
+	return name == "native_mf_hw" || name == "native_mf_sw"
+}
+
 func isH264Encoder(name string) bool {
-	return name == "h264_nvenc" || name == "h264_mf_hw" || name == "libx264" || name == "h264_mf_sw"
+	return name == "native_mf_hw" || name == "native_mf_sw" ||
+		name == "h264_nvenc" || name == "h264_mf_hw" || name == "libx264" || name == "h264_mf_sw"
 }
 
 func isHardwareEncoder(name string) bool {
-	return name == "h264_nvenc" || name == "h264_mf_hw"
+	return name == "native_mf_hw" || name == "h264_nvenc" || name == "h264_mf_hw"
 }
 
 func (c Config) CodecName() string {
@@ -88,10 +93,16 @@ func (c Config) prepareEncoders() (Config, error) {
 	probe := c
 	probe.TestPattern = true
 	if policy.Mode != EncoderVP8 {
-		// Probe software H.264 fallback first: prefer libx264 when bundled,
-		// otherwise fall back to Windows Media Foundation software H.264
-		// (allows pure-LGPL FFmpeg builds without GPL libx264).
-		for _, sw := range []string{"libx264", "h264_mf_sw"} {
+		// Probe software H.264 fallback first: prefer native Media Foundation
+		// software encoder (zero FFmpeg dependency), then FFmpeg libx264 / h264_mf_sw.
+		var swCandidates []string
+		if c.NativeCapture != "" {
+			swCandidates = append(swCandidates, "native_mf_sw")
+		}
+		if c.FFmpeg != "" {
+			swCandidates = append(swCandidates, "libx264", "h264_mf_sw")
+		}
+		for _, sw := range swCandidates {
 			probe.actual = sw
 			if probeEncoder(probe) == nil {
 				c.softwareEncoder = sw
@@ -99,7 +110,16 @@ func (c Config) prepareEncoders() (Config, error) {
 			}
 		}
 		if policy.Mode == EncoderAuto {
-			for _, hw := range []string{"h264_nvenc", "h264_mf_hw"} {
+			// Prefer native DXGI + D3D11 VideoProcessor + Media Foundation GPU
+			// zero-copy H.264 first, then FFmpeg NVENC / MF hardware fallbacks.
+			var hwCandidates []string
+			if c.NativeCapture != "" {
+				hwCandidates = append(hwCandidates, "native_mf_hw")
+			}
+			if c.FFmpeg != "" {
+				hwCandidates = append(hwCandidates, "h264_nvenc", "h264_mf_hw")
+			}
+			for _, hw := range hwCandidates {
 				probe.actual = hw
 				if err := probeEncoder(probe); err == nil {
 					c.actual = hw
@@ -113,13 +133,15 @@ func (c Config) prepareEncoders() (Config, error) {
 			c.actual = c.softwareEncoder
 		}
 	}
-	probe.actual = "libvpx"
-	c.vp8OK = probeEncoder(probe) == nil
-	if c.actual == "" && c.vp8OK {
-		c.actual = "libvpx"
+	if c.FFmpeg != "" {
+		probe.actual = "libvpx"
+		c.vp8OK = probeEncoder(probe) == nil
+		if c.actual == "" && c.vp8OK {
+			c.actual = "libvpx"
+		}
 	}
 	if c.actual == "" {
-		return Config{}, errors.New("FFmpeg could not encode a synthetic video with the requested encoder/profile")
+		return Config{}, errors.New("could not encode a synthetic video with any available native or FFmpeg encoder")
 	}
 	log.Printf("video encoder ready: %s, %dx%d at up to %d fps, %d kb/s", c.EncoderName(), spec.Width, spec.TargetHeight(), spec.FPS, spec.BitrateKbps)
 	return c, nil
@@ -247,14 +269,53 @@ func (c Config) h264Args(args []string) []string {
 	return append(args, "-fps_mode", "vfr", "-thread_queue_size", "1", "-flush_packets", "1", "-f", "h264", "pipe:1")
 }
 
+func (c Config) nativeArgs(desktop string) []string {
+	spec := c.StreamSpec()
+	level := c.level
+	if level == 0 {
+		level = c.minimumLevel()
+	}
+	mode := "software"
+	if c.actual == "native_mf_hw" {
+		mode = "hardware"
+	}
+	args := []string{
+		"--width", strconv.Itoa(spec.Width),
+		"--height", strconv.Itoa(spec.TargetHeight()),
+		"--fps", strconv.Itoa(spec.FPS),
+		"--bitrate", strconv.Itoa(spec.BitrateKbps),
+		"--level", strconv.Itoa(int(level)),
+		"--mode", mode,
+	}
+	if c.TestPattern {
+		args = append(args, "--test-pattern")
+	} else if desktop != "" && !strings.EqualFold(desktop, `WinSta0\Default`) {
+		// DXGI DuplicateOutput is unavailable on Winlogon secure desktop;
+		// start directly with GDI->D3D11 + GPU scaling + GPU MF encode.
+		args = append(args, "--prefer-gdi")
+	}
+	return args
+}
+
+func (c Config) executableAndArgs(desktop string) (string, []string) {
+	if isNativeEncoder(c.actual) {
+		return c.NativeCapture, c.nativeArgs(desktop)
+	}
+	return c.FFmpeg, c.args()
+}
+
 // Synthetic initialization verifies a usable encoder/driver, not only a name
 // in FFmpeg's compiled-in list. No screen or user input is touched.
 func probeEncoder(c Config) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()
-	args := c.args()
-	args = append(args[:len(args)-1], "-frames:v", "2", args[len(args)-1])
-	cmd := exec.CommandContext(ctx, c.FFmpeg, args...)
+	exe, args := c.executableAndArgs("")
+	if isNativeEncoder(c.actual) {
+		args = append(args, "--frames", "2")
+	} else {
+		args = append(args[:len(args)-1], "-frames:v", "2", args[len(args)-1])
+	}
+	cmd := exec.CommandContext(ctx, exe, args...)
 	hideConsole(cmd)
 	var output, diagnostics cappedOutput
 	cmd.Stdout, cmd.Stderr = &output, &diagnostics

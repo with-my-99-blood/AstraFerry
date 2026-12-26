@@ -65,14 +65,52 @@ Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
+function Test-PrivateOrSpecialIPv4([byte]$a, [byte]$b) {
+    if ($a -eq 10 -or $a -eq 127 -or $a -eq 0) { return $true }
+    if ($a -eq 169 -and $b -eq 254) { return $true }
+    if ($a -eq 192 -and $b -eq 168) { return $true }
+    if ($a -eq 172 -and $b -ge 16 -and $b -le 31) { return $true }
+    if ($a -eq 100 -and $b -ge 64 -and $b -le 127) { return $true }
+    return $false
+}
+
+function Test-DisallowedDownloadHost([string]$HostName) {
+    if ([string]::IsNullOrWhiteSpace($HostName)) { return $true }
+    if ($HostName.Equals('localhost', [StringComparison]::OrdinalIgnoreCase)) { return $true }
+    $ip = $null
+    if ([Net.IPAddress]::TryParse($HostName, [ref]$ip)) {
+        if ([Net.IPAddress]::IsLoopback($ip) -or [Net.IPAddress]::Any.Equals($ip) -or [Net.IPAddress]::IPv6Any.Equals($ip)) {
+            return $true
+        }
+        $bytes = $ip.GetAddressBytes()
+        if ($ip.AddressFamily -eq [Net.Sockets.AddressFamily]::InterNetwork -and $bytes.Length -eq 4) {
+            return (Test-PrivateOrSpecialIPv4 $bytes[0] $bytes[1])
+        }
+        if ($ip.AddressFamily -eq [Net.Sockets.AddressFamily]::InterNetworkV6 -and $bytes.Length -eq 16) {
+            if ($ip.IsIPv6LinkLocal -or $ip.IsIPv6SiteLocal -or (($bytes[0] -band 0xFE) -eq 0xFC)) {
+                return $true
+            }
+            $v4Mapped = $true
+            for ($i = 0; $i -lt 10; $i++) { if ($bytes[$i] -ne 0) { $v4Mapped = $false; break } }
+            if ($v4Mapped -and $bytes[10] -eq 0xFF -and $bytes[11] -eq 0xFF) {
+                return (Test-PrivateOrSpecialIPv4 $bytes[12] $bytes[13])
+            }
+        }
+    }
+    return $false
+}
+
 function Normalize-MirrorPrefix([string]$Raw) {
     $trimmed = ($Raw -as [string])
     if (-not $trimmed) { return '' }
     $trimmed = $trimmed.Trim()
     if (-not $trimmed) { return '' }
     $uri = $null
-    if (-not [Uri]::TryCreate($trimmed, [UriKind]::Absolute, [ref]$uri) -or $uri.Scheme -ne 'https') {
-        throw "MirrorPrefix must be an https:// URL: $Raw"
+    if (-not [Uri]::TryCreate($trimmed, [UriKind]::Absolute, [ref]$uri) -or
+        $uri.Scheme -ne 'https' -or
+        $uri.UserInfo.Length -ne 0 -or
+        (Test-DisallowedDownloadHost $uri.DnsSafeHost)) {
+        throw "MirrorPrefix must be a public https:// URL without embedded credentials: $Raw"
     }
     if (-not $trimmed.EndsWith('/')) { $trimmed += '/' }
     return $trimmed
@@ -91,24 +129,85 @@ function Test-PinnedFile([string]$Path, [string]$ExpectedSha256) {
 }
 
 function Invoke-VerifiedDownload([string[]]$Urls, [string]$DestZip, [string]$Prefix) {
+    $maxBytes = 256L * 1024L * 1024L
+    $maxRedirects = 8
     $lastErr = $null
     foreach ($u in $Urls) {
         $resolved = Apply-Mirror $u $Prefix
         Write-Host "Downloading: $resolved"
         try {
             if (Test-Path -LiteralPath $DestZip) { Remove-Item -LiteralPath $DestZip -Force }
-            $wc = New-Object System.Net.WebClient
+            $currentUri = $null
+            if (-not [Uri]::TryCreate($resolved, [UriKind]::Absolute, [ref]$currentUri) -or
+                $currentUri.Scheme -ne 'https' -or
+                $currentUri.UserInfo.Length -ne 0 -or
+                (Test-DisallowedDownloadHost $currentUri.DnsSafeHost)) {
+                throw "Disallowed download URL rejected: $resolved"
+            }
+
+            $response = $null
+            for ($hop = 0; $hop -le $maxRedirects; $hop++) {
+                $req = [Net.HttpWebRequest]::Create($currentUri)
+                $req.UserAgent = 'AstraFerry-FetchComponents/1.4'
+                $req.Timeout = 20000
+                $req.ReadWriteTimeout = 30000
+                $req.AllowAutoRedirect = $false
+                try {
+                    $resp = [Net.HttpWebResponse]$req.GetResponse()
+                } catch [Net.WebException] {
+                    if ($_.Exception.Response -is [Net.HttpWebResponse]) {
+                        $resp = [Net.HttpWebResponse]$_.Exception.Response
+                    } else {
+                        throw
+                    }
+                }
+                $code = [int]$resp.StatusCode
+                if ($code -in @(301, 302, 303, 307, 308)) {
+                    $loc = $resp.Headers['Location']
+                    $resp.Dispose()
+                    if ($hop -eq $maxRedirects -or [string]::IsNullOrWhiteSpace($loc)) {
+                        throw 'Too many redirects or missing Location header'
+                    }
+                    $nextUri = $null
+                    if (-not [Uri]::TryCreate($currentUri, $loc, [ref]$nextUri) -or
+                        $nextUri.Scheme -ne 'https' -or
+                        $nextUri.UserInfo.Length -ne 0 -or
+                        (Test-DisallowedDownloadHost $nextUri.DnsSafeHost)) {
+                        throw "Insecure or private redirect rejected: $loc"
+                    }
+                    $currentUri = $nextUri
+                    continue
+                }
+                $response = $resp
+                break
+            }
+            if (-not $response) { throw 'No HTTP response received' }
             try {
-                $wc.Headers.Add('User-Agent', 'AstraFerry-FetchComponents/1.3')
-                $wc.DownloadFile($resolved, $DestZip)
+                if ([int]$response.StatusCode -ne 200) { throw "HTTP $([int]$response.StatusCode)" }
+                if ($response.ContentLength -gt $maxBytes) { throw 'Content-Length exceeds safety limit' }
+                $inStream = $response.GetResponseStream()
+                $outStream = [IO.File]::Create($DestZip)
+                try {
+                    $buf = New-Object byte[] 65536
+                    [long]$received = 0
+                    while (($n = $inStream.Read($buf, 0, $buf.Length)) -gt 0) {
+                        $received += $n
+                        if ($received -gt $maxBytes) { throw 'Download exceeded safety limit' }
+                        $outStream.Write($buf, 0, $n)
+                    }
+                } finally {
+                    $outStream.Dispose()
+                    $inStream.Dispose()
+                }
             } finally {
-                $wc.Dispose()
+                $response.Dispose()
             }
             if ((Test-Path -LiteralPath $DestZip -PathType Leaf) -and (Get-Item -LiteralPath $DestZip).Length -gt 0) {
                 return
             }
         } catch {
             $lastErr = $_
+            Remove-Item -LiteralPath $DestZip -Force -ErrorAction SilentlyContinue
             Write-Warning "Download attempt failed ($resolved): $($_.Exception.Message)"
         }
     }
@@ -135,12 +234,26 @@ function Extract-VerifiedEntries([string]$ArchivePath, [string]$StageDir, [hasht
             }
             if (-not $matchedKey -or $found.ContainsKey($matchedKey)) { continue }
 
+            $maxEntryBytes = 200L * 1024L * 1024L
+            if ($entry.Length -le 0 -or $entry.Length -gt $maxEntryBytes) {
+                throw "Archive entry size out of bounds for $matchedKey : $($entry.Length)"
+            }
             $outName = [IO.Path]::GetFileName($matchedKey)
             $destFile = Join-Path $StageDir $outName
             $inStream = $entry.Open()
             try {
                 $outStream = [IO.File]::Create($destFile)
-                try { $inStream.CopyTo($outStream) } finally { $outStream.Dispose() }
+                try {
+                    $buf = New-Object byte[] 65536
+                    [long]$copied = 0
+                    while (($n = $inStream.Read($buf, 0, $buf.Length)) -gt 0) {
+                        $copied += $n
+                        if ($copied -gt $maxEntryBytes) {
+                            throw "Extracted size exceeded safety limit for $matchedKey"
+                        }
+                        $outStream.Write($buf, 0, $n)
+                    }
+                } finally { $outStream.Dispose() }
             } finally {
                 $inStream.Dispose()
             }
@@ -166,7 +279,7 @@ function Resolve-EasyTierAndroidApkUrls([string]$Prefix) {
     $urls = New-Object System.Collections.Generic.List[string]
     try {
         $apiUrl = 'https://api.github.com/repos/EasyTier/EasyTier/releases/tags/v' + $EasyTierVersion
-        $headers = @{ 'User-Agent' = 'AstraFerry-FetchComponents/1.3'; 'Accept' = 'application/vnd.github+json' }
+        $headers = @{ 'User-Agent' = 'AstraFerry-FetchComponents/1.4'; 'Accept' = 'application/vnd.github+json' }
         $release = Invoke-RestMethod -Uri $apiUrl -Headers $headers -TimeoutSec 20
         foreach ($asset in $release.assets) {
             if ($asset.name -match '\.apk$' -and ($asset.name -match 'arm64|universal|android')) {

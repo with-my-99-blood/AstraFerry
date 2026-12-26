@@ -2,6 +2,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 . "$root\setup\ServicePayload.ps1"
 $work = Join-Path $root ("target\diagnostics\" + [guid]::NewGuid().ToString('N'))
+try {
 $src = Join-Path $work 'source'
 $stage = Join-Path $work 'snapshot'
 New-Item -ItemType Directory -Path $src | Out-Null
@@ -43,7 +44,7 @@ Copy-VerifiedServicePayload $src $bad $hashes
 [IO.File]::WriteAllLines("$bad\service.sha256",[string[]]$hashes)
 [IO.File]::WriteAllText("$bad\unrelated.txt",'preserve')
 Check-Rejection { Remove-ServiceStage $work $bad } 'Unexpected staging entry'
-if ([IO.Directory]::GetFiles($bad).Length -ne 7) { throw 'Partial deletion' }
+if ([IO.Directory]::GetFiles($bad).Length -ne ($serviceFiles.Count + 2)) { throw 'Partial deletion' }
 [IO.File]::Move("$bad\unrelated.txt","$work\preserved.txt")
 Remove-ServiceStage $work $bad
 if (Test-Path -LiteralPath $bad) { throw 'Staging rollback failed' }
@@ -80,11 +81,11 @@ New-Item -ItemType Directory -Path $tree | Out-Null
 $runtime = Join-Path $tree 'Runtime'
 Copy-VerifiedServicePayload $src $runtime $hashes
 $plan = Get-ServiceRemovalPlan $tree
-if ($plan.Files.Count -ne 6 -or $plan.Directories.Count -ne 2) { throw 'Incorrect removal plan' }
+if ($plan.Files.Count -ne ($serviceFiles.Count + 1) -or $plan.Directories.Count -ne 2) { throw 'Incorrect removal plan' }
 Write-Output 'PASS complete removal inventory'
 [IO.File]::WriteAllText("$runtime\notes.txt",'keep')
 Check-Rejection { Get-ServiceRemovalPlan $tree } 'Unexpected service file'
-if (-not [IO.File]::Exists("$tree\configured") -or [IO.Directory]::GetFiles($runtime).Count -ne 6) { throw 'Preflight changed installation' }
+if (-not [IO.File]::Exists("$tree\configured") -or [IO.Directory]::GetFiles($runtime).Count -ne ($serviceFiles.Count + 1)) { throw 'Preflight changed installation' }
 Write-Output 'PASS rejected removal preserves installation'
 New-Item -ItemType Directory -Path "$runtime\nested" | Out-Null
 Check-Rejection { Get-ServiceRemovalPlan $tree } 'Unexpected service subdirectory'
@@ -103,3 +104,11 @@ try {
 } finally { $held.Dispose() }
 if (@(Get-ServicePayloadHashes $src) -join ',' -ne ($hashes -join ',')) { throw 'Source changed during rollback' }
 Write-Output 'PASS source intact after rollback'
+$global:LASTEXITCODE = 0
+} finally {
+    if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
+    $diagParent = Split-Path -Parent $work
+    if ((Test-Path -LiteralPath $diagParent) -and @(Get-ChildItem -LiteralPath $diagParent -Force).Count -eq 0) {
+        Remove-Item -LiteralPath $diagParent -Force -ErrorAction SilentlyContinue
+    }
+}

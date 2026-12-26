@@ -361,3 +361,20 @@ func TestAddTrackQueriesDesktopOnEveryAttempt(t *testing.T) {
 		t.Fatalf("expected final Winlogon attempt error to mention WinSta0\\Winlogon, got: %v", err)
 	}
 }
+
+func TestStrictPathsRejectsRelativeAndBareLookups(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		cfg  Config
+	}{
+		{"empty-both", Config{StrictPaths: true, TestPattern: true}},
+		{"relative-ffmpeg", Config{StrictPaths: true, TestPattern: true, FFmpeg: "ffmpeg.exe"}},
+		{"relative-native", Config{StrictPaths: true, TestPattern: true, NativeCapture: "remote-input-capture.exe"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := tc.cfg.Prepare(); err == nil {
+				t.Fatalf("StrictPaths accepted unsafe lookup: %+v", tc.cfg)
+			}
+		})
+	}
+}

@@ -36,7 +36,7 @@ namespace RemoteInput
         internal static string PayloadMismatch(string portable, string runtime)
         {
             string[] names = { "remote-input-host.exe", "remote-input-bridge.exe",
-                "remote-input-privacy.exe", "remote-input-service.exe", "ffmpeg.exe" };
+                "remote-input-privacy.exe", "remote-input-capture.exe", "remote-input-service.exe", "ffmpeg.exe" };
             foreach (string name in names)
             {
                 try {
@@ -620,9 +620,13 @@ namespace RemoteInput
             }
 
             bool useSystemService = UseSystemServiceMode();
+            var video = CurrentVideoSettings();
             string ffmpegSource;
             string resolvedFFmpeg = FindFFmpegExecutable(customFFmpegPath, out ffmpegSource);
-            if (!demo.Checked && !useSystemService && String.IsNullOrEmpty(resolvedFFmpeg))
+            bool hasNativeCapture = File.Exists(Path.Combine(directory, "remote-input-capture.exe"));
+            bool needsFFmpeg = !demo.Checked && !useSystemService &&
+                (audio.Checked || video.Encoder == "vp8" || !hasNativeCapture);
+            if (needsFFmpeg && String.IsNullOrEmpty(resolvedFFmpeg))
             {
                 ManageComponents("ffmpeg");
                 resolvedFFmpeg = FindFFmpegExecutable(customFFmpegPath, out ffmpegSource);
@@ -632,7 +636,6 @@ namespace RemoteInput
                     return;
                 }
             }
-            var video = CurrentVideoSettings();
             var argList = new List<string> { "--stop-on-stdin" };
             video.AppendHostArguments(argList);
             string arguments = "--stop-on-stdin" + video.FormatHostArguments();
@@ -714,7 +717,7 @@ namespace RemoteInput
             {
                 arguments += " --dry-run";
                 argList.Add("--dry-run");
-                if (!String.IsNullOrEmpty(resolvedFFmpeg))
+                if (!String.IsNullOrEmpty(resolvedFFmpeg) || hasNativeCapture)
                 {
                     arguments += " --test-pattern";
                     argList.Add("--test-pattern");
