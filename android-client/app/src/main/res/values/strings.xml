@@ -141,4 +141,5 @@
         <item>杭州阿里云节点（限速中转）</item>
         <item>日本风起社节点（可中转）</item>
     </string-array>
+    <string name="control_settings">操控与按键布局</string>
 </resources>

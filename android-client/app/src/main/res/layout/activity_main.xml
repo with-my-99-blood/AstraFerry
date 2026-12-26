@@ -71,6 +71,21 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/controlSettings"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/control_settings"
+                android:textAllCaps="false"
+                android:textColor="@color/text_primary" />
         <com.google.android.material.button.MaterialButton
             android:id="@+id/languageChoice"
             style="@style/Widget.MaterialComponents.Button.TextButton"
@@ -81,6 +96,8 @@
             android:text="@string/language_choice"
             android:textAllCaps="false"
             android:textColor="@color/text_primary" />
+
+        </LinearLayout>
 
         <!-- Paired Host Summary Card (visible when a PC is paired) -->
         <LinearLayout

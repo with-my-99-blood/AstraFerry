@@ -22,6 +22,15 @@
 </head>
 <body data-state="idle">
   <main id="console" class="console">
+    <section id="local-settings" class="panel" hidden>
+      <header>
+        <h2>操控与按键布局</h2>
+        <a class="quiet" href="remoteinput://settings/close">返回首页</a>
+      </header>
+      <p>无需连接电脑。布局点保存后生效，其他设置自动保存。</p>
+      <button type="button" id="local-edit" class="primary">管理按键布局</button>
+      <div id="local-preferences"></div>
+    </section>
     <header class="masthead">
       <div class="identity">
         <svg class="identity-mark" width="42" height="42" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 512 512">

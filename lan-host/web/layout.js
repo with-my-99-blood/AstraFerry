@@ -137,8 +137,13 @@
     switchTo(Math.min(editing.active, editing.items.length - 1));
   });
 
+  const localSettings = document.body.dataset.state === "settings";
+  if (localSettings) {
+    panel.querySelector(".layout-kicker").textContent = uiText("离线编辑 · 仅保存在此设备");
+  }
+
   function fullscreenConnected() {
-    return root.dataset.immersive === "true" && document.body.dataset.state === "connected";
+    return root.dataset.immersive === "true" && (localSettings || document.body.dataset.state === "connected");
   }
 
   function clamp(value) {
@@ -323,7 +328,7 @@
     editing = {active: library.active, items: library.items.slice()};
     gameToggle.disabled = true;
     delete panel.dataset.dragging;
-    foldTools(true);
+    foldTools(!localSettings);
     dockTools(false);
     panel.hidden = false;
     toggle.setAttribute("aria-expanded", "true");
@@ -354,7 +359,7 @@
     if (!commit && !gamesWereVisible && root.dataset.gameControls === "true") gameToggle.click();
     renderLayout();
     document.dispatchEvent(new CustomEvent("remote-layout-edit", {detail: {editing: false}}));
-    if (restoreFocus && fullscreenConnected()) toggle.focus({preventScroll: true});
+    if (restoreFocus && !localSettings && fullscreenConnected()) toggle.focus({preventScroll: true});
   }
 
   toggle.addEventListener("click", () => draft ? endEdit(false) : beginEdit());

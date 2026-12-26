@@ -39,6 +39,18 @@ function controller() {
   return {ctx, log, target};
 }
 
+test("wide landscape preserves aspect ratio and excludes both side bars", () => {
+  const {ctx} = controller();
+  Object.assign(ctx.video, {videoWidth:1600,videoHeight:1000,
+    getBoundingClientRect:()=>({width:2800,height:1272,top:0,left:0})});
+  assert.equal(ctx.screenPoint({clientX:50,clientY:636}),null);
+  assert.equal(ctx.screenPoint({clientX:2750,clientY:636}),null);
+  const center = ctx.screenPoint({clientX:1400,clientY:636});
+  assert.deepEqual([center.x,center.y],[32768,32768]);
+  assert.equal(ctx.screenPoint({clientX:50,clientY:636},true).x,0);
+  assert.equal(ctx.screenPoint({clientX:2750,clientY:636},true).x,65535);
+});
+
 test("two slightly displaced taps send exactly two clicks at one desktop pixel", () => {
   const {ctx, log} = controller();
   for (const x of [100, 111]) {

@@ -58,7 +58,7 @@ test("portable layout round-trip only includes button settings", () => {
 });
 
 // Execute both production scripts with lightweight event targets and a real storage boundary.
-function setup(initial = {}, locale = "en") {
+function setup(initial = {}, locale = "en", offline = false) {
   class Element {
     dataset = {};
     children = [];
@@ -67,11 +67,13 @@ function setup(initial = {}, locale = "en") {
     listeners = {};
     style = {setProperty(){}};
     classList = {toggle(){}, add(){}, remove(){}};
+    setPointerCapture(id) { this.captured = id; }
     setAttribute(name, value) { this[name] = value; }
     getAttribute(name) { return this[name]; }
     querySelectorAll() { return []; }
-    querySelector() { return null; }
-    append(el) { this.children.push(el); }
+    querySelector(selector) { return selector === ".layout-kicker" ? new Element() : null; }
+    closest() { return this; }
+    append(...els) { this.children.push(...els); }
     replaceChildren(...els) { this.children = els; }
     addEventListener(name, handler) { (this.listeners[name] ??= []).push(handler); }
     dispatchEvent(event) { for (const handler of this.listeners[event.type] ?? []) handler(event); }
@@ -89,8 +91,8 @@ function setup(initial = {}, locale = "en") {
   const $ = id => elements.get(id);
   const document = Object.assign(new Element(), {body:new Element(), documentElement:{},
     getElementById:$, createElement:() => new Element()});
-  document.body.dataset.state = "connected";
-  $("screen-input").dataset.enabled = "true";
+  document.body.dataset.state = offline ? "settings" : "connected";
+  $("screen-input").dataset.enabled = String(!offline);
   const events = [];
   document.addEventListener("remote-layout-edit", e => events.push(e.detail.editing));
   const ctx = vm.createContext({
@@ -100,11 +102,48 @@ function setup(initial = {}, locale = "en") {
     MutationObserver: class {observe(){}},
   });
   for (const file of ["locale.js","controls.js","layout.js"]) vm.runInContext(read(file),ctx);
+  if (offline) return {$,document,events,values,localStorage,ctx};
   document.fullscreenElement = $("console");
   document.dispatchEvent({type:"fullscreenchange"});
   $("fullscreen-layout-toggle").click();
   return {$,document,events,values,localStorage,ctx};
 }
+
+test("offline settings save a profile for a later paired session without a video stream", () => {
+  const {$,values,events} = setup({}, "zh-CN", true);
+  assert.equal($("local-settings").hidden,false);
+  assert.equal($("local-preferences").children.length,3);
+  $("local-edit").click();
+  assert.equal($("local-settings").hidden,true);
+  $("profile-code").value = guard.exportLayout([left],labels);
+  $("profile-import").click();
+  $("profile-name").value = "弓箭";
+  $("layout-save").click();
+  assert.deepEqual(events,[true,false]);
+  assert.equal($("local-settings").hidden,false);
+  const paired = setup(Object.fromEntries(values));
+  assert.equal(paired.$("profile-name").value,"弓箭");
+  paired.$("layout-save").click();
+  assert.equal(paired.$("fullscreen-layout-layer").children[0].dataset.button,"0");
+  $("local-edit").click();
+  $("profile-delete").click();
+  $("layout-cancel").click();
+  assert.equal(JSON.parse(values.get(key)).items.length,2);
+});
+
+test("dragging the closed dock does not expand it", () => {
+  const {$} = setup();
+  $("layout-cancel").click();
+  const root = $("console").dataset;
+  const dock = $("fullscreen-dock-toggle");
+  for (const type of ["pointerdown","pointermove","pointerup"]) {
+    dock.dispatchEvent({type,pointerId:1,clientX:type==="pointerdown"?850:30,clientY:type==="pointerdown"?20:410});
+  }
+  dock.click();
+  assert.equal(root.dockLeft,"true");
+  assert.equal(root.dockBottom,"true");
+  assert.equal(root.dockExpanded,"false");
+});
 
 test("landscape lock toggles, releases on exit and ignores late completion", async () => {
   const {$,document,ctx} = setup();

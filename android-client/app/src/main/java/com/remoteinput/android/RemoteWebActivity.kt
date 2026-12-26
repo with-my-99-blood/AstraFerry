@@ -53,6 +53,7 @@ class RemoteWebActivity : AppCompatActivity() {
     private lateinit var btnOverlayBack: MaterialButton
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var localSettings = false
     private var mobile: MobileLink? = null
     private var targetUrl: String = ""
     private var pairCode: String = ""
@@ -76,13 +77,18 @@ class RemoteWebActivity : AppCompatActivity() {
 
         targetUrl = ConfigUriParser.normalizeHostUrl(intent.getStringExtra(EXTRA_HOST_URL).orEmpty()).orEmpty()
         pairCode = intent.getStringExtra(EXTRA_PAIR_CODE).orEmpty().trim()
-        if (targetUrl.isEmpty()) {
+        localSettings = intent.getBooleanExtra(EXTRA_SETTINGS, false)
+        if (localSettings) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            pairCode = ""
+        }
+        if (!localSettings && targetUrl.isEmpty()) {
             Toast.makeText(this, getString(R.string.invalid_address), Toast.LENGTH_SHORT).show()
             finish()
             return
         }
 
-        if (intent.getBooleanExtra("linked", false)) {
+        if (!localSettings && intent.getBooleanExtra("linked", false)) {
             mobile = MobileLink(this, targetUrl)
             pairCode = ""
         }
@@ -108,7 +114,7 @@ class RemoteWebActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (mobile != null || intent.getBooleanExtra("linked", false)) {
+        if (localSettings || intent.getBooleanExtra(EXTRA_SETTINGS, false) || mobile != null || intent.getBooleanExtra("linked", false)) {
             recreate()
             return
         }
@@ -223,6 +229,7 @@ class RemoteWebActivity : AppCompatActivity() {
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): android.webkit.WebResourceResponse? {
+                if (localSettings) return controllerAsset(this@RemoteWebActivity, request.url)
                 if (request.url.scheme.equals("http", ignoreCase = true) &&
                     (mobile != null || !sameOrigin(request.url.toString()))) {
                     return android.webkit.WebResourceResponse("text/plain", "UTF-8", 403,
@@ -232,6 +239,10 @@ class RemoteWebActivity : AppCompatActivity() {
             }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                if (localSettings) {
+                    if (request.isForMainFrame && request.hasGesture() && request.url.toString() == "remoteinput://settings/close") finish()
+                    return true
+                }
                 if (mobile != null && request.isForMainFrame && view.url?.startsWith("https://controller.invalid/") == true) {
                     when (request.url.toString()) {
                         "remoteinput://rotation/landscape" -> {
@@ -266,7 +277,7 @@ class RemoteWebActivity : AppCompatActivity() {
                 autoRetryCount = 0
                 overlayContainer.visibility = View.GONE
                 hideSystemBars()
-                if (mobile == null && sameOrigin(url.orEmpty())) maybeInjectPairCode()
+                if (!localSettings && mobile == null && sameOrigin(url.orEmpty())) maybeInjectPairCode()
             }
 
             override fun onReceivedError(
@@ -294,11 +305,15 @@ class RemoteWebActivity : AppCompatActivity() {
             autoRetryCount = 0
         }
         showLoadingOverlay(
-            title = if (autoRetryCount == 0) getString(R.string.opening_host) else getString(R.string.host_handshake, autoRetryCount, MAX_AUTO_RETRIES),
+            title = if (localSettings) getString(R.string.control_settings) else if (autoRetryCount == 0) getString(R.string.opening_host) else getString(R.string.host_handshake, autoRetryCount, MAX_AUTO_RETRIES),
             message = targetUrl,
         )
         val language = if (resources.configuration.locales[0].language == "en") "en" else "zh"
-        webView.loadUrl(if (mobile != null) "https://controller.invalid/?lang=$language" else targetUrl)
+        webView.loadUrl(when {
+            localSettings -> "https://controller.invalid/?lang=$language&settings=1"
+            mobile != null -> "https://controller.invalid/?lang=$language"
+            else -> targetUrl
+        })
     }
 
     private fun handleMainFrameFailure(errorDesc: String) {
@@ -435,6 +450,7 @@ class RemoteWebActivity : AppCompatActivity() {
         private const val AUTO_RETRY_DELAY_MS = 1600L
         private const val DOUBLE_BACK_EXIT_MS = 2000L
 
+        const val EXTRA_SETTINGS = "local_settings"
         const val EXTRA_HOST_URL = "host_url"
         const val EXTRA_PAIR_CODE = "pair_code"
 

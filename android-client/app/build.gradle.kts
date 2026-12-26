@@ -65,7 +65,6 @@ android {
         }
         debug {
             applicationIdSuffix = ".preview"
-            resValue("string", "app_name", "星渡预览")
             isMinifyEnabled = false
         }
     }

@@ -258,7 +258,35 @@
     gameToggle.setAttribute("aria-pressed", String(visible));
     syncPaging();
   });
-  dockToggle.addEventListener("click", () => setDockExpanded(!dockExpanded));
+  // Snap the closed toolbar to a corner so rotation cannot strand it off screen.
+  let dockDrag, movedDock = false;
+  dockToggle.addEventListener("pointerdown", e => {
+    if (e.isPrimary === false) return;
+    movedDock = false;
+    if (dockExpanded || !immersive) return;
+    dockDrag = {id:e.pointerId, x:e.clientX, y:e.clientY};
+    dockToggle.setPointerCapture(e.pointerId);
+  });
+  dockToggle.addEventListener("pointermove", e => {
+    if (dockDrag?.id !== e.pointerId) return;
+    if (!movedDock && Math.hypot(e.clientX - dockDrag.x, e.clientY - dockDrag.y) < 8) return;
+    movedDock = true;
+    const rect = consoleRoot.getBoundingClientRect();
+    consoleRoot.dataset.dockLeft = String(e.clientX < rect.left + rect.width / 2);
+    consoleRoot.dataset.dockBottom = String(e.clientY > rect.top + rect.height / 2);
+  });
+  for (const type of ["pointerup","pointercancel","lostpointercapture"]) {
+    dockToggle.addEventListener(type, e => {
+      if (dockDrag?.id === e.pointerId) dockDrag = null;
+    });
+  }
+  dockToggle.addEventListener("click", e => {
+    if (!movedDock || e.detail === 0) setDockExpanded(!dockExpanded);
+    movedDock = false;
+  });
+  document.addEventListener("remote-layout-edit", e => {
+    if (e.detail?.editing) setDockExpanded(false);
+  });
   moveModeKeys.addEventListener("click", () => setMoveMode("keys"));
   moveModeWheel.addEventListener("click", () => setMoveMode("wheel"));
   fullscreenMoveMode.addEventListener("click", () => setMoveMode(moveMode === "wheel" ? "keys" : "wheel"));
@@ -296,6 +324,20 @@
   viewport?.addEventListener("resize", syncViewport);
   viewport?.addEventListener("scroll", syncViewport);
   window.addEventListener("resize", syncViewport);
+
+  if (document.body.dataset.state === "settings") {
+    // Use the same controls and storage as the paired controller, without a peer.
+    setImmersive(true);
+    const preferences = byId("local-preferences");
+    preferences.append(byId("menu-sensitivity").closest(".session-sensitivity"),
+      fullscreenMoveMode, byId("reticle-toggle"));
+    byId("local-settings").hidden = false;
+    byId("local-edit").addEventListener("click", () => byId("fullscreen-layout-toggle").click());
+    document.addEventListener("remote-layout-edit", event => {
+      byId("local-settings").hidden = event.detail.editing;
+      if (!event.detail.editing) byId("local-edit").focus();
+    });
+  }
 
   const observer = new MutationObserver(() => {
     syncButtons();

@@ -102,6 +102,9 @@ class MainActivity : AppCompatActivity() {
 
         configRepo = ConfigRepository(this)
         bindViews()
+        findViewById<View>(R.id.controlSettings).setOnClickListener {
+            startActivity(Intent(this, RemoteWebActivity::class.java).putExtra(RemoteWebActivity.EXTRA_SETTINGS, true))
+        }
         findViewById<View>(R.id.languageChoice).setOnClickListener {
             val locales = AppCompatDelegate.getApplicationLocales()
             val selected = when (if (locales.isEmpty) null else locales[0]?.language) {

@@ -1,12 +1,38 @@
+body[data-state="settings"] :is(.screen-bar, .video-empty, .frame-marks, .look-zone) { display: none !important; }
+body[data-state="settings"] .viewport {
+  background: radial-gradient(ellipse at center, #172a43, #080e20);
+}
+#local-settings {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  overflow: auto;
+  border: none;
+  border-radius: 0;
+  padding: max(16px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right), (100% - 660px) / 2)
+    max(20px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left), (100% - 660px) / 2);
+  background: #090e20;
+}
+#local-settings header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#local-settings h2 { font-size: 20px; margin: 0; }
+#local-settings a { color: var(--accent-high); padding: 10px; }
+#local-settings p { color: var(--muted); font-size: 13px; margin: 6px 0 14px; }
+#local-edit { width: 100%; min-height: 44px; }
+#local-preferences {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+#local-preferences .session-sensitivity { grid-column: 1 / -1; }
+#local-preferences button { justify-content: center; min-height: 44px; }
+
 .layout-layer {
   --layout-key-width: clamp(32px, calc(10.65vw - 4px), 50px);
   --layout-key-height: 43px;
   position: absolute;
   z-index: 4;
-  inset: calc(var(--view-top, 0px) + max(56px, calc(env(safe-area-inset-top) + 48px)))
-    max(8px, env(safe-area-inset-right))
-    calc(var(--view-bottom, 0px) + max(8px, env(safe-area-inset-bottom)))
-    max(8px, env(safe-area-inset-left));
+  inset: var(--view-top, 0px) 0 var(--view-bottom, 0px);
   pointer-events: none;
 }
 

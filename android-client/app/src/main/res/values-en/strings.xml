@@ -140,4 +140,5 @@
         <item>Hangzhou Alibaba Cloud relay (rate limited)</item>
         <item>Japan relay</item>
     </string-array>
+    <string name="control_settings">Controls and layouts</string>
 </resources>

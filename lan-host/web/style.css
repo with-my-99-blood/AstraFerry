@@ -1099,6 +1099,17 @@ html:lang(en) .session-status { white-space: normal; }
 
 .immersive-view { overflow: hidden; }
 
+#console[data-immersive="true"][data-layout-editing="true"] .screen-bar { display: none; }
+#console[data-immersive="true"][data-dock-expanded="false"] .dock-toggle { touch-action: none; }
+#console[data-immersive="true"][data-dock-expanded="false"][data-dock-left="true"] .screen-bar {
+  left: max(8px, env(safe-area-inset-left));
+  right: auto;
+}
+#console[data-immersive="true"][data-dock-expanded="false"][data-dock-bottom="true"] .screen-bar {
+  bottom: max(6px, env(safe-area-inset-bottom));
+  top: auto;
+}
+
 #console[data-immersive="true"] {
   position: fixed;
   inset: 0;
@@ -1132,6 +1143,8 @@ html:lang(en) .session-status { white-space: normal; }
 }
 
 #console[data-immersive="true"] .viewport {
+  /* Let the session menu stack above edge-to-edge game keys. */
+  isolation: auto;
   height: 100%;
   min-height: 0;
   max-height: none;

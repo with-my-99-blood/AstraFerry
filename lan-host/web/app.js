@@ -141,7 +141,9 @@ window.addEventListener("pagehide", () => {
   if (session) closeSession(session, uiText("已离开控制页面。"));
 });
 setStatus("idle", uiText("等待配对"));
-if (linkedApp) {
+if (linkedApp && new URLSearchParams(location.search).get("settings") === "1") {
+  document.body.dataset.state = "settings";
+} else if (linkedApp) {
   $("pair-help").textContent = uiText("使用这台手机已保存的授权");
   pairCode.required = false;
   pairCode.disabled = true;

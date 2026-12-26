@@ -201,20 +201,7 @@ internal class MobileLink(private val context: Context, host: String) {
                 "/api/info" -> info(uri.getQueryParameter("retry") == "1")
                 "/api/local-offer" -> offer(requireNotNull(uri.getQueryParameter("sdp")))
                 else -> {
-                    val name = if (path == "/") "index.html" else path.removePrefix("/")
-                    val mime = when (name) {
-                        "index.html" -> "text/html"
-                        "locale.js", "app-protocol.js", "app-session.js", "app-keyboard.js", "app-pointer.js",
-                        "app.js", "controls.js", "layout.js", "video-offer.js", "input-guard.js" -> "application/javascript"
-                        "layout.css", "style.css" -> "text/css"
-                        else -> return WebResourceResponse("text/plain", "utf-8", 404, "Missing", emptyMap(), null)
-                    }
-                    return WebResourceResponse(mime, "utf-8", 200, "OK",
-                        mapOf(
-                            "Cache-Control" to "no-store",
-                            "Content-Security-Policy" to "default-src 'self'; media-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
-                        ),
-                        context.assets.open(name))
+                    return controllerAsset(context, uri)
                 }
             }
         }.getOrElse { Result(502, "{}") }
@@ -222,4 +209,25 @@ internal class MobileLink(private val context: Context, host: String) {
             mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(result.body.toByteArray()))
     }
     fun close() { workers.shutdownNow() }
+}
+
+internal fun controllerAsset(context: Context, uri: Uri): WebResourceResponse {
+    if (uri.scheme != "https" || uri.authority != "controller.invalid") {
+        return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), null)
+    }
+    val path = uri.path.orEmpty()
+    val name = if (path == "/") "index.html" else path.removePrefix("/")
+    val mime = when (name) {
+        "index.html" -> "text/html"
+        "locale.js", "app-protocol.js", "app-session.js", "app-keyboard.js", "app-pointer.js",
+        "app.js", "controls.js", "layout.js", "video-offer.js", "input-guard.js" -> "application/javascript"
+        "layout.css", "style.css" -> "text/css"
+        else -> return WebResourceResponse("text/plain", "utf-8", 404, "Missing", emptyMap(), null)
+    }
+    return WebResourceResponse(mime, "utf-8", 200, "OK",
+        mapOf(
+            "Cache-Control" to "no-store",
+            "Content-Security-Policy" to "default-src 'self'; media-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
+        ),
+        context.assets.open(name))
 }

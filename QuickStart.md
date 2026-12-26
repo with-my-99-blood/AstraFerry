@@ -16,7 +16,8 @@
 ## 1.4.1 预览版操作
 
 - **语言**　在 Windows「高级设置」里选「语言 / Language」，正常关闭并重启启动器后生效。Android 在首页点「简体中文 / English」，内置操控台随应用切换。用浏览器连接时，可在配对前选择语言。
-- **横屏**　全屏后点「⋯ → 锁定横屏」。点「跟随系统方向」或退出全屏可解除锁定。浏览器不支持时请手动开启自动旋转。
+- **离线配置**　Android 首页点「操控与按键布局 → 管理按键布局」，无需配对即可编辑、导入和保存。灵敏度、准星与方向控制会自动保存。连接时打开游戏键即可使用所选方案。独立浏览器和其他应用版本有各自的存储，可用布局代码转移。
+- **横屏**　全屏后点「⋯ → 锁定横屏」。点「跟随系统方向」或退出全屏可解除锁定。浏览器不支持时请手动开启自动旋转。横屏保留原始画面比例。游戏按键可放到屏幕边缘，收起的工具栏可拖至四角。
 - **游戏布局**　进入全屏，打开「⋯ → 自定义游戏按键布局 → 布局工具」。可新建、复制、重命名或删除本机方案，最多 20 套，每套最多 18 个控件。开始编辑时会释放已按住的键。点「保存」应用当前选择，点「取消」放弃本次修改。
 - **跨设备复用**　在「导入与导出」里生成布局代码，复制到另一端并导入为新方案。预览后保存。代码只含格式版本与按键设置，不含方案名称、主机地址和配对信息。
 - **性能**　连接后点「⋯ → 性能悬浮窗」。按浏览器提供的数据展示分辨率、解码帧率、接收码率、网络往返时间、平均每帧解码耗时和丢包率。网络往返时间无法代表从触屏到看见反馈的总延迟。
@@ -24,6 +25,7 @@
 ## Preview controls in 1.4.1
 
 - Choose **语言 / Language** under **高级设置 / Advanced** and restart the Windows launcher. On Android, tap **简体中文 / English** on the home screen. In a browser, choose a language before pairing.
+- On the Android home screen, choose **Controls and layouts → Manage layouts** to edit and save before pairing. The paired controller uses these profiles. Transfer layouts to a separate browser with a layout code.
 - Select **⋯ → Lock landscape** in full screen. Choose **Use system orientation** or exit full screen to release the lock.
 - In full screen, open **⋯ → Edit game layouts → Tools**. Editing releases held keys. Keep up to 20 local profiles with up to 18 controls each. **Import and export** lets you copy a layout code between devices. Preview it and tap **Save** to apply it. **Cancel** discards the edits.
 - Open **⋯ → Performance overlay** for live video and network statistics. Available metrics depend on the browser. Round-trip time measures the network portion of input latency.

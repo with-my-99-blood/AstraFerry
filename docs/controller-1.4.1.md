@@ -1,6 +1,6 @@
 # 1.4.1 控制端技术说明
 
-适用于横屏预览版。参阅[构建记录](archive/preview-1.4.1.md)、[真机验收](preview-1.4.1.md)和[输入协议](input-protocol-v1.md)。
+适用于支持离线配置的 1.4.1 预览版。参阅[构建记录](archive/preview-1.4.1.md)、[真机验收](preview-1.4.1.md)和[输入协议](input-protocol-v1.md)。
 
 ## 先确认页面来自哪一端
 
@@ -17,6 +17,12 @@
 - Android 通过 AppCompat 选择应用语言。内置页面由应用传入 `lang`。普通浏览器按 `remote-input.ui-language.v1` 或系统语言选择。[locale.js](../lan-host/web/locale.js) 负责界面文字，用户输入与方案名保持原样。部分底层日志仍为中文。
 - [controls.js](../lan-host/web/controls.js) 只在全屏菜单提供横屏开关。浏览器调用 Screen Orientation API，失败时提示手动旋转。退出时取消锁定，并忽略晚到的锁定结果。
 - [RemoteWebActivity.kt](../android-client/app/src/main/java/com/remoteinput/android/RemoteWebActivity.kt) 在配对模式下处理内置页的主框架导航。用户手势触发 `remoteinput://rotation/landscape`，请求传感器横屏。解除时通过 `remoteinput://rotation/system` 恢复系统决定方向。多窗口与厂商限制需实机确认。
+
+## 离线配置与画面坐标
+
+Android 首页的「操控与按键布局」通过 `EXTRA_SETTINGS` 打开本地页面。该模式只提供打包资源，不创建 MobileLink 会话。它与已配对操控台使用同一个 WebView 来源，共用布局、灵敏度、准星与方向控制偏好。独立浏览器需通过布局代码交换方案。
+
+视频按原始比例居中显示。触屏坐标由画面实际边界换算，左右或上下留白不接受桌面点击。自定义按键按整个可视区定位，可以使用留白区域。编辑时隐藏控制栏，收起后可将其拖到任一角落。
 
 ## 布局数据与兼容性
 
