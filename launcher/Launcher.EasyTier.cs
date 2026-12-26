@@ -254,7 +254,7 @@ namespace RemoteInput
             if (meshPeers.Text.Trim().Length == 0)
                 meshPeers.Text = DefaultEasyTierPeer;
             SaveMeshConfig();
-            note.Text = "已随机生成 EasyTier 网络名和密钥，点击「复制手机组网参数」可发给手机端填写。";
+            note.Text = Ui("已随机生成 EasyTier 网络名和密钥，点击「复制手机组网参数」可发给手机端填写。", "Generated EasyTier settings.");
             UpdateButtons();
         }
 
@@ -264,8 +264,8 @@ namespace RemoteInput
                 return;
             using (var dialog = new OpenFileDialog
             {
-                Title = "选择 easytier-core.exe",
-                Filter = "EasyTier 核心程序 (easytier-core.exe)|easytier-core.exe|Windows 程序 (*.exe)|*.exe",
+                Title = Ui("选择 easytier-core.exe", "Select easytier-core.exe"),
+                Filter = Ui("EasyTier 核心程序 (easytier-core.exe)|easytier-core.exe|Windows 程序 (*.exe)|*.exe", "EasyTier core (easytier-core.exe)|easytier-core.exe|Windows programs (*.exe)|*.exe"),
                 CheckFileExists = true,
             })
             {
@@ -276,7 +276,7 @@ namespace RemoteInput
                     SaveMeshConfig();
                     UpdateMeshStatus();
                     UpdateButtons();
-                    note.Text = "已选定 easytier-core.exe，可以点击「启动内置 EasyTier」。";
+                    note.Text = Ui("已选定 easytier-core.exe，可以点击「启动内置 EasyTier」。", "EasyTier selected.");
                 }
             }
         }
@@ -362,7 +362,7 @@ namespace RemoteInput
             {
                 hostUrl = "http://" + FormatHostPort(selected.IP, activePort);
                 if (selected.Provider != "EasyTier")
-                    hostNote = "当前未检测到 EasyTier 虚拟 IP，地址暂用 " + selected.Name + "（" + selected.IP + "）。";
+                    hostNote = Ui("当前未检测到 EasyTier 虚拟 IP，地址暂用 ", "No EasyTier IP yet. Temporary address: ") + selected.Name + "（" + selected.IP + "）。";
             }
 
             var uri = new StringBuilder("remoteinput://mesh?");
@@ -387,11 +387,11 @@ namespace RemoteInput
             string payload = BuildMeshImportUri(out hostNote);
             if (String.IsNullOrEmpty(payload))
             {
-                note.Text = "请先填写 EasyTier 网络名和网络密钥（或点「随机生成」）。";
+                note.Text = Ui("请先填写 EasyTier 网络名和网络密钥（或点「随机生成」）。", "Enter the EasyTier network and secret first.");
                 return;
             }
             SaveMeshConfig();
-            string msg = "已复制一键配置链接（remoteinput://mesh?...），在手机端 App 点「粘贴一键配置」即可。";
+            string msg = Ui("已复制一键配置链接（remoteinput://mesh?...），在手机端 App 点「粘贴一键配置」即可。", "Configuration link copied. Choose Paste settings in the phone app.");
             if (!String.IsNullOrEmpty(hostNote))
                 msg += " " + hostNote;
             Copy(payload, msg);
@@ -416,13 +416,13 @@ namespace RemoteInput
                         WorkingDirectory = Path.GetDirectoryName(detectedEasyTierGuiPath),
                         UseShellExecute = true,
                     });
-                    note.Text = "已打开本机 EasyTier GUI。加入网络后回到本窗口点「刷新」即可自动识别虚拟 IP。";
-                    meshStatus.Text = "● 已打开外部 EasyTier GUI，入网后请点上方「刷新」。";
+                    note.Text = Ui("已打开本机 EasyTier GUI。加入网络后回到本窗口点「刷新」即可自动识别虚拟 IP。", "Opened the EasyTier GUI. Join a network, then refresh.");
+                    meshStatus.Text = Ui("● 已打开外部 EasyTier GUI，入网后请点上方「刷新」。", "● Join in EasyTier GUI, then refresh.");
                     meshStatus.ForeColor = Amber;
                 }
                 catch (System.ComponentModel.Win32Exception)
                 {
-                    note.Text = "无法打开 EasyTier GUI（" + detectedEasyTierGuiPath + "），请手动启动或点「选择程序」指定 easytier-core.exe。";
+                    note.Text = Ui("无法打开 EasyTier GUI（", "Cannot open EasyTier GUI (") + detectedEasyTierGuiPath + Ui("），请手动启动或点「选择程序」指定 easytier-core.exe。", "). Start it manually or select easytier-core.exe.");
                 }
                 return;
             }
@@ -464,13 +464,13 @@ namespace RemoteInput
                 if (String.IsNullOrEmpty(detectedEasyTierPath))
                 {
                     quickMesh = false;
-                    ShowMeshError("未找到 easytier-core.exe：可点「高级设置 → 组件管理」一键下载校验版，或手动选择程序。局域网模式无需此组件。");
+                    ShowMeshError(Ui("未找到 easytier-core.exe：可点「高级设置 → 组件管理」一键下载校验版，或手动选择程序。局域网模式无需此组件。", "Missing easytier-core.exe. Download via Advanced → Components or browse for it. LAN access needs no VPN."));
                     return;
                 }
                 if (MissingPacketLibrary(detectedEasyTierPath))
                 {
                     quickMesh = false;
-                    ShowMeshError("EasyTier 缺少 Packet.dll：请点「高级设置 → 组件管理 → 一键下载官方包」自动补齐，或选择官方完整目录。局域网模式无需此组件。");
+                    ShowMeshError(Ui("EasyTier 缺少 Packet.dll：请点「高级设置 → 组件管理 → 一键下载官方包」自动补齐，或选择官方完整目录。局域网模式无需此组件。", "Missing Packet.dll. Use Advanced → Components → Download official package or select a complete EasyTier directory. LAN access needs no VPN."));
                     return;
                 }
             }
@@ -478,19 +478,19 @@ namespace RemoteInput
             string secret = meshSecret.Text.Trim();
             if (name.Length == 0 || secret.Length == 0)
             {
-                ShowMeshError("请先填写 EasyTier 网络名和网络密钥（或点「随机生成」一键生成）。");
+                ShowMeshError(Ui("请先填写 EasyTier 网络名和网络密钥（或点「随机生成」一键生成）。", "Enter the EasyTier network and secret."));
                 return;
             }
             if (!Regex.IsMatch(name, @"\A[A-Za-z0-9._-]{1,64}\z") ||
                 !Regex.IsMatch(secret, @"\A[A-Za-z0-9._-]{1,64}\z"))
             {
-                ShowMeshError("网络名和网络密钥仅支持字母、数字、点、下划线和短横线（1-64位）。");
+                ShowMeshError(Ui("网络名和网络密钥仅支持字母、数字、点、下划线和短横线（1-64位）。", "Use 1–64 letters, digits, dots, underscores or hyphens for the name and secret."));
                 return;
             }
             List<string> peers;
             if (!ParseEasyTierPeers(meshPeers.Text.Trim(), out peers))
             {
-                ShowMeshError("公共节点格式无效，例如 " + DefaultEasyTierPeer + "（多个节点用逗号分隔）。");
+                ShowMeshError(Ui("公共节点格式无效，例如 ", "Invalid peer. Example: ") + DefaultEasyTierPeer + Ui("（多个节点用逗号分隔）。", " (separate multiple peers with commas)."));
                 return;
             }
             SaveMeshConfig();
@@ -499,22 +499,22 @@ namespace RemoteInput
             {
                 if (IsHostRunning)
                 {
-                    ShowMeshError("内置 EasyTier 需要管理员权限创建虚拟网卡。请先停止主机，再点「启动内置 EasyTier」。");
+                    ShowMeshError(Ui("内置 EasyTier 需要管理员权限创建虚拟网卡。请先停止主机，再点「启动内置 EasyTier」。", "EasyTier needs administrator access for a virtual adapter. Stop the host and click Start EasyTier."));
                     return;
                 }
-                note.Text = "内置 EasyTier 需要管理员权限创建虚拟网卡，正在以管理员身份重开并自动启动…";
+                note.Text = Ui("内置 EasyTier 需要管理员权限创建虚拟网卡，正在以管理员身份重开并自动启动…", "EasyTier needs administrator access to create a virtual adapter. Restarting automatically…");
                 RestartElevated(true);
                 return;
             }
 
             if (MessageBox.Show(this,
-                "启动 EasyTier 将创建虚拟网卡并使用当前组网配置。节点运营者可能看到 IP 地址、连接时间和流量大小。\r\n\r\n" +
-                "可取消并在高级设置改用自己的节点，或使用局域网直连。详情见发行包 PRIVACY.md。是否继续？",
-                "星渡 · 异地组网", MessageBoxButtons.YesNo, MessageBoxIcon.Information,
+                Ui("启动 EasyTier 将创建虚拟网卡并使用当前组网配置。节点运营者可能看到 IP 地址、连接时间和流量大小。\r\n\r\n", "EasyTier will create a virtual adapter using these network settings. Peer operators may see IP addresses, times and traffic volume.\r\n\r\n") +
+                Ui("可取消并在高级设置改用自己的节点，或使用局域网直连。详情见发行包 PRIVACY.md。是否继续？", "Cancel to use your own peers under Advanced or connect over LAN. See PRIVACY.md. Continue?"),
+                Ui("星渡 · 异地组网", "AstraFerry · Mesh VPN"), MessageBoxButtons.YesNo, MessageBoxIcon.Information,
                 MessageBoxDefaultButton.Button2) != DialogResult.Yes)
             {
                 quickMesh = false;
-                note.Text = "已取消组网。";
+                note.Text = Ui("已取消组网。", "VPN cancelled.");
                 return;
             }
 
@@ -523,7 +523,7 @@ namespace RemoteInput
             {
                 if (NetworkInterface.GetAllNetworkInterfaces().Any(n => n.OperationalStatus == OperationalStatus.Up &&
                     n.GetIPProperties().UnicastAddresses.Any(a => IsEasyTierDefaultV4(a.Address)))) {
-                    ShowMeshError("专用组网地址 10.126.126.0/24 与活动网卡冲突，未启动远程登录。");
+                    ShowMeshError(Ui("专用组网地址 10.126.126.0/24 与活动网卡冲突，未启动远程登录。", "Network conflict with 10.126.126.0/24. Remote sign-in was not started."));
                     return;
                 }
                 args.Append("--dev-name RemoteInput-EasyTier --ipv4 10.126.126.1/24 --disable-upnp true ");
@@ -561,7 +561,7 @@ namespace RemoteInput
             catch (Exception ex)
             {
                 proc.Dispose();
-                ShowMeshError("无法启动 easytier-core.exe：" + ex.Message);
+                ShowMeshError(Ui("无法启动 easytier-core.exe：", "Could not start easytier-core.exe.") + ex.Message);
                 return;
             }
 
@@ -571,9 +571,9 @@ namespace RemoteInput
             proc.BeginOutputReadLine();
             proc.BeginErrorReadLine();
             WatchEasyTier(proc);
-            meshStatus.Text = "● 正在启动内置 EasyTier 并等待分配虚拟 IP…";
+            meshStatus.Text = Ui("● 正在启动内置 EasyTier 并等待分配虚拟 IP…", "● Starting EasyTier");
             meshStatus.ForeColor = Amber;
-            note.Text = "已启动内置 EasyTier（网络：" + name + "），正在等待虚拟网卡就绪…";
+            note.Text = Ui("已启动内置 EasyTier（网络：", "Starting EasyTier (network: ") + name + Ui("），正在等待虚拟网卡就绪…", "). Waiting for the virtual adapter…");
             UpdateButtons();
             PollEasyTierAddress(proc);
         }
@@ -601,7 +601,7 @@ namespace RemoteInput
                     }
                     if (MeshLoginConfigured())
                     {
-                        note.Text = "正在核对专用 Windows 登录网卡和防火墙…";
+                        note.Text = Ui("正在核对专用 Windows 登录网卡和防火墙…", "Checking the sign-in adapter and firewall…");
                         int result;
                         try { result = await Task.Run(() => RunSystemSetup("refresh")); }
                         catch (Exception) { result = -1; }
@@ -612,13 +612,13 @@ namespace RemoteInput
                         {
                             quickMesh = false;
                             UpdateButtons();
-                            ShowMeshError("专用登录检查失败。可再次点启动主机仅使用串流，请检查系统配置日志。");
+                            ShowMeshError(Ui("专用登录检查失败。可再次点启动主机仅使用串流，请检查系统配置日志。", "Sign-in check failed. Start again for streaming only. Check the setup log."));
                             return;
                         }
                     }
-                    meshStatus.Text = "● 内置 EasyTier 已就绪 · " + et.IP;
+                    meshStatus.Text = Ui("● 内置 EasyTier 已就绪 · ", "● EasyTier ready · ") + et.IP;
                     meshStatus.ForeColor = Green;
-                    note.Text = "EasyTier 已就绪 · " + et.IP;
+                    note.Text = Ui("EasyTier 已就绪 · ", "EasyTier ready · ") + et.IP;
                     if (quickMesh && meshMode.Checked && !IsHostRunning) { quickMesh = false; StartHost(); }
                     UpdateButtons();
                     UpdateQrCode();
@@ -630,8 +630,8 @@ namespace RemoteInput
                 loginBindingPending = false;
                 UpdateButtons();
                 quickMesh = false;
-                note.Text = "组网地址尚未就绪，请打开高级设置检查节点并刷新。";
-                meshStatus.Text = "● 内置 EasyTier 运行中，暂未检测到 EasyTier 虚拟 IP（请检查公共节点是否可达后点「刷新」）。";
+                note.Text = Ui("组网地址尚未就绪，请打开高级设置检查节点并刷新。", "No VPN address. Check peers under Advanced and refresh.");
+                meshStatus.Text = Ui("● 内置 EasyTier 运行中，暂未检测到 EasyTier 虚拟 IP（请检查公共节点是否可达后点「刷新」）。", "● EasyTier running. No virtual IP. Check peers and refresh.");
                 meshStatus.ForeColor = Amber;
             }
         }
@@ -664,10 +664,10 @@ namespace RemoteInput
                 if (code != 0)
                 {
                     string detail = code == unchecked((int)0xC0000135)
-                        ? "Windows 无法加载 EasyTier 的依赖 DLL（0xC0000135）。请检查 Packet.dll 和安全软件记录，或选择完整安装目录。"
+                        ? Ui("Windows 无法加载 EasyTier 的依赖 DLL（0xC0000135）。请检查 Packet.dll 和安全软件记录，或选择完整安装目录。", "EasyTier dependency missing (0xC0000135). Check Packet.dll and security logs or select the complete install directory.")
                         : String.IsNullOrEmpty(lastEasyTierError)
-                        ? ("内置 EasyTier 异常退出（退出码 " + code + "），请确认 wintun.dll 与参数正确。")
-                        : ("内置 EasyTier 退出：" + lastEasyTierError);
+                        ? (Ui("内置 EasyTier 异常退出（退出码 ", "EasyTier exited (code ") + code + Ui("），请确认 wintun.dll 与参数正确。", "). Check wintun.dll and settings."))
+                        : (Ui("内置 EasyTier 退出：", "EasyTier exited: ") + lastEasyTierError);
                     ShowMeshError(detail);
                 }
                 else
@@ -709,7 +709,7 @@ namespace RemoteInput
                 UpdateMeshStatus();
                 UpdateButtons();
                 UpdateQrCode();
-                note.Text = "已停止内置 EasyTier。";
+                note.Text = Ui("已停止内置 EasyTier。", "Built-in EasyTier stopped.");
             }
         }
 
@@ -720,12 +720,12 @@ namespace RemoteInput
                 var et = FindActiveEasyTierChoice();
                 if (et != null)
                 {
-                    meshStatus.Text = "● 内置 EasyTier 运行中 · " + et.IP;
+                    meshStatus.Text = Ui("● 内置 EasyTier 运行中 · ", "● EasyTier running · ") + et.IP;
                     meshStatus.ForeColor = Green;
                 }
                 else
                 {
-                    meshStatus.Text = "● 内置 EasyTier 正在连接并等待分配虚拟 IP…";
+                    meshStatus.Text = Ui("● 内置 EasyTier 正在连接并等待分配虚拟 IP…", "● Waiting for EasyTier IP…");
                     meshStatus.ForeColor = Amber;
                 }
                 return;
@@ -733,7 +733,7 @@ namespace RemoteInput
             var activeEasyTier = FindActiveEasyTierChoice();
             if (activeEasyTier != null)
             {
-                meshStatus.Text = "● 检测到外部 EasyTier 已运行（" + activeEasyTier.IP + "），可直接启动主机；若改用内置 EasyTier 请先关闭外部 GUI。";
+                meshStatus.Text = Ui("● 检测到外部 EasyTier 已运行（", "● External EasyTier detected (") + activeEasyTier.IP + Ui("），可直接启动主机；若改用内置 EasyTier 请先关闭外部 GUI。", "). Ready to start. Close the external GUI before using built-in EasyTier.");
                 meshStatus.ForeColor = Green;
                 return;
             }
@@ -743,23 +743,23 @@ namespace RemoteInput
             {
                 if (MissingPacketLibrary(detectedEasyTierPath))
                 {
-                    meshStatus.Text = "● 检测到 easytier-core.exe，但缺少 Packet.dll：点「一键获取」自动下载校验官方完整包。";
+                    meshStatus.Text = Ui("● 检测到 easytier-core.exe，但缺少 Packet.dll：点「一键获取」自动下载校验官方完整包。", "● Packet.dll missing. Download the verified package.");
                     meshStatus.ForeColor = Amber;
                 }
                 else
                 {
-                    meshStatus.Text = "已找到完整的 easytier-core.exe，填写网络名/密钥后点「启动内置 EasyTier」即可一键组网。";
+                    meshStatus.Text = Ui("已找到完整的 easytier-core.exe，填写网络名/密钥后点「启动内置 EasyTier」即可一键组网。", "EasyTier found. Enter the network and secret, then click Start EasyTier.");
                     meshStatus.ForeColor = Muted;
                 }
             }
             else if (!String.IsNullOrEmpty(detectedEasyTierGuiPath))
             {
-                meshStatus.Text = "本机安装的是 EasyTier GUI（不含独立 easytier-core.exe）。请点「打开 EasyTier GUI」入网后点刷新，或点「一键获取」下载核心。";
+                meshStatus.Text = Ui("本机安装的是 EasyTier GUI（不含独立 easytier-core.exe）。请点「打开 EasyTier GUI」入网后点刷新，或点「一键获取」下载核心。", "Open EasyTier GUI, join the network and refresh, or download the standalone core.");
                 meshStatus.ForeColor = Amber;
             }
             else
             {
-                meshStatus.Text = "未找到 easytier-core.exe：可点「一键获取」自动下载官方校验版，或点「选择程序」指定路径。";
+                meshStatus.Text = Ui("未找到 easytier-core.exe：可点「一键获取」自动下载官方校验版，或点「选择程序」指定路径。", "Download the verified EasyTier package or browse for easytier-core.exe.");
                 meshStatus.ForeColor = Muted;
             }
         }

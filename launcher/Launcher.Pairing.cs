@@ -15,13 +15,13 @@ namespace RemoteInput
         private void UpdateQrCode()
         {
             string payload = "";
-            string caption = "将页面地址和配对码交给你允许控制这台电脑的人。";
+            string caption = Ui("将页面地址和配对码交给你允许控制这台电脑的人。", "Only share the URL and code with someone authorized to control this PC.");
             if (remoteMode.Checked)
             {
                 if (pageUrl.TextLength > 0)
                 {
                     payload = pageUrl.Text.Trim();
-                    caption = "手机扫描右侧二维码打开跨网配对页面（点击二维码可放大）。";
+                    caption = Ui("手机扫描右侧二维码打开跨网配对页面（点击二维码可放大）。", "Scan on your phone to open the pairing page. Click the QR code to enlarge.");
                 }
             }
             else if (meshMode.Checked)
@@ -31,18 +31,18 @@ namespace RemoteInput
                 if (!String.IsNullOrEmpty(meshUri))
                 {
                     payload = meshUri;
-                    caption = "用手机「星渡」App 点「扫码导入」扫右侧二维码即可一键配置（点击放大）。";
+                    caption = Ui("用手机「星渡」App 点「扫码导入」扫右侧二维码即可一键配置（点击放大）。", "Choose Scan QR in AstraFerry on your phone to import settings.");
                     if (!String.IsNullOrEmpty(hostNote))
-                        caption = hostNote + "（点击二维码可放大）";
+                        caption = hostNote + Ui("（点击二维码可放大）", " (click to enlarge)");
                 }
                 else if (pageUrl.TextLength > 0)
                 {
                     payload = pageUrl.Text.Trim();
-                    caption = "填写上方 EasyTier 网络名/密钥后，右侧二维码将升级为一键组网导入码（点击放大）。";
+                    caption = Ui("填写上方 EasyTier 网络名/密钥后，右侧二维码将升级为一键组网导入码（点击放大）。", "Enter the EasyTier name and secret to generate a VPN setup code.");
                 }
                 else
                 {
-                    caption = "填写上方网络名与密钥（或点「随机生成」）后，右侧将自动生成手机 App 扫码导入二维码。";
+                    caption = Ui("填写上方网络名与密钥（或点「随机生成」）后，右侧将自动生成手机 App 扫码导入二维码。", "Enter a network name and secret or choose Generate. Then scan with the phone app.");
                 }
             }
             else
@@ -57,7 +57,7 @@ namespace RemoteInput
                 if (url.Length > 0)
                 {
                     payload = url;
-                    caption = "手机浏览器或「星渡」App 扫右侧二维码即可打开控制页（点击二维码可放大）。";
+                    caption = Ui("手机浏览器或「星渡」App 扫右侧二维码即可打开控制页（点击二维码可放大）。", "Scan with a phone browser or AstraFerry. Click the QR code to enlarge.");
                 }
             }
 
@@ -89,7 +89,7 @@ namespace RemoteInput
             {
                 RefreshAddresses();
                 var selected = addresses.SelectedItem as AddressChoice;
-                if (selected == null || selected.IP == null) { ShowError("主机网卡已变化，请检查组网状态。"); return; }
+                if (selected == null || selected.IP == null) { ShowError(Ui("主机网卡已变化，请检查组网状态。", "Network adapter changed. Check your VPN and restart the host.")); return; }
                 var mesh = meshMode.Checked ? FindActiveEasyTierChoice() : null;
                 var lan = lanChoices.OrderBy(c => c.Rank).FirstOrDefault(c => c.IP != null && c.IP.AddressFamily == AddressFamily.InterNetwork && !c.Virtual && !IPAddress.IsLoopback(c.IP));
                 var target = (mesh == null ? selected : mesh).IP;
@@ -106,11 +106,11 @@ namespace RemoteInput
                     if (meshPeers.Text.Trim() != DefaultEasyTierPeer) payload += "&peer=" + Uri.EscapeDataString(meshPeers.Text.Trim());
                     if (lan != null && !lan.IP.Equals(mesh.IP)) payload += "&lan=" + lan.IP;
                 }
-                File.WriteAllText(path, "安卓手机 · " + DateTime.Now.ToString("MM-dd HH:mm:ss"));
+                File.WriteAllText(path, Ui("安卓手机 · ", "Android · ") + DateTime.Now.ToString("MM-dd HH:mm:ss"));
                 try { ShowEnlargedQr(payload, path); }
                 finally { File.Delete(path); }
             }
-            catch (Exception e) { ShowError("无法添加手机：" + e.Message); }
+            catch (Exception e) { ShowError(Ui("无法添加手机：", "Cannot add phone: ") + e.Message); }
         }
 
         private void ManageDevices()
@@ -120,7 +120,7 @@ namespace RemoteInput
                 Directory.CreateDirectory(Devices);
                 using (var dialog = new Form
                 {
-                    Text = "已配对设备 · 星渡",
+                    Text = Ui("已配对设备 · 星渡", "Paired devices · AstraFerry"),
                     ClientSize = new Size(440, 300),
                     StartPosition = FormStartPosition.CenterParent,
                     FormBorderStyle = FormBorderStyle.FixedDialog,
@@ -148,20 +148,20 @@ namespace RemoteInput
                     layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
                     layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-                    var title = SectionTitle("已授权的移动设备");
+                    var title = SectionTitle(Ui("已授权的移动设备", "Authorized devices"));
                     title.Margin = new Padding(0, 0, 0, 8);
                     list.Margin = new Padding(0, 0, 0, 10);
 
-                    var revoke = ActionButton("撤销所选手机的控制权限", false);
+                    var revoke = ActionButton(Ui("撤销所选手机的控制权限", "Revoke selected device"), false);
                     revoke.Dock = DockStyle.Fill;
                     revoke.MinimumSize = new Size(0, 42);
                     revoke.ForeColor = Red;
 
                     var files = Directory.GetFiles(Devices, "*.device");
                     foreach (var file in files) list.Items.Add(File.ReadAllText(file) + "  ·  " + Path.GetFileName(file).Substring(0, 6));
-                    if (files.Length == 0) { list.Items.Add("暂无设备。启动主机后点「添加手机」扫码授权。"); revoke.Enabled = false; }
+                    if (files.Length == 0) { list.Items.Add(Ui("暂无设备。启动主机后点「添加手机」扫码授权。", "No devices. Start the host and choose Add phone.")); revoke.Enabled = false; }
                     revoke.Click += delegate {
-                        if (list.SelectedIndex < 0 || MessageBox.Show(dialog, "撤销后需要重新扫码。继续吗？", "撤销授权", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+                        if (list.SelectedIndex < 0 || MessageBox.Show(dialog, Ui("撤销后需要重新扫码。继续吗？", "This device will have to pair again. Continue?"), Ui("撤销授权", "Revoke access"), MessageBoxButtons.YesNo) != DialogResult.Yes) return;
                         try { File.Delete(files[list.SelectedIndex]); dialog.Close(); }
                         catch (Exception e) { MessageBox.Show(dialog, e.Message); }
                     };
@@ -189,13 +189,13 @@ namespace RemoteInput
             }
             catch
             {
-                ShowError("二维码内容过长，请缩短自定义节点列表。");
+                ShowError(Ui("二维码内容过长，请缩短自定义节点列表。", "QR data too long. Shorten the custom address."));
                 return;
             }
             using (large)
             using (var dialog = new Form
             {
-                Text = "扫码连接 · 星渡",
+                Text = Ui("扫码连接 · 星渡", "Pair · AstraFerry"),
                 StartPosition = FormStartPosition.CenterParent,
                 FormBorderStyle = FormBorderStyle.FixedDialog,
                 MaximizeBox = false,
@@ -216,9 +216,9 @@ namespace RemoteInput
                 };
                 var tip = new Label
                 {
-                    Text = pending != null ? "用安卓 App 扫码并连接，授权长期控制。两分钟内有效，请勿分享。" : meshMode.Checked
-                        ? "请用手机「星渡」App 点「扫码导入」扫描此二维码。"
-                        : "请用手机浏览器或「星渡」App 扫描此二维码。",
+                    Text = pending != null ? Ui("用安卓 App 扫码并连接，授权长期控制。两分钟内有效，请勿分享。", "Scan in the Android app for lasting access. Expires in two minutes. Keep private.") : meshMode.Checked
+                        ? Ui("请用手机「星渡」App 点「扫码导入」扫描此二维码。", "Choose Scan QR in AstraFerry on your phone.")
+                        : Ui("请用手机浏览器或「星渡」App 扫描此二维码。", "Scan with your browser or AstraFerry app."),
                     ForeColor = Muted,
                     Location = new Point(20, 386),
                     Size = new Size(360, 48),

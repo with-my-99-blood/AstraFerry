@@ -3,6 +3,7 @@
 function closeSession(s, message, state = "idle") {
   if (session !== s) return;
   session = undefined;
+  performanceHud.hidden = true;
   clearTimeout(s.connectTimer);
   clearTimeout(s.videoTimer);
   clearInterval(s.heartbeat);
@@ -20,7 +21,7 @@ function closeSession(s, message, state = "idle") {
   remoteAudio.muted = true;
   $("connection-diagnostics").hidden = true;
   showSessionMenu(false);
-  showVideoPlaceholder(hostInfo.video === false ? "主机已关闭视频，键鼠仍可用" : "等待主机画面");
+  showVideoPlaceholder(hostInfo.video === false ? uiText("主机已关闭视频，键鼠仍可用") : uiText("等待主机画面"));
   updateVideoMode(hostInfo);
   setStatus(state, message);
 }
@@ -29,21 +30,21 @@ function loseConnection(s, message, retryable = true) {
   if (session !== s) return;
   reconnectOnReturn = linkedApp && document.hidden && retryable && s.everReady;
   const retry = !s.rendezvous && retryable && (linkedApp || s.everReady || s.attempt > 0) && s.attempt < 3 && !document.hidden;
-  if (s.rendezvous && s.everReady) message = "连接已断开，请用主机上的新配对码连接。";
+  if (s.rendezvous && s.everReady) message = uiText("连接已断开，请用主机上的新配对码连接。");
   closeSession(s, message, "error");
   if (!retry) return;
   const attempt = s.attempt + 1;
-  setStatus("connecting", "连接中断 · 正在重连 " + attempt + "/3");
+  setStatus("connecting", uiText("连接中断 · 正在重连 ") + attempt + "/3");
   reconnectTimer = setTimeout(() => {
     reconnectTimer = undefined;
-    connect(s.token, attempt).catch(() => setStatus("error", "无法重新建立连接。"));
+    connect(s.token, attempt).catch(() => setStatus("error", uiText("无法重新建立连接。")));
   }, attempt * 1500);
 }
 
 function showVideoPlaceholder(message, canPlay = false) {
   if (session?.desktopState === "protected") {
-    message = session.windowsLocked ? "电脑已锁定，请在电脑上解锁。此处无法输入 Windows PIN。" :
-      "Windows 正在保护登录或确认界面。返回普通桌面后自动恢复。";
+    message = session.windowsLocked ? uiText("电脑已锁定，请在电脑上解锁。此处无法输入 Windows PIN。") :
+      uiText("Windows 正在保护登录或确认界面。返回普通桌面后自动恢复。");
     canPlay = false;
   }
   videoStatus.textContent = message;
@@ -68,13 +69,13 @@ function showRecoveredVideo(s) {
 
 function waitForDesktopFrame(s) {
   if (s.hostInfo.video === false) {
-    showVideoPlaceholder("主机已关闭视频");
+    showVideoPlaceholder(uiText("主机已关闭视频"));
     return;
   }
   cancelDesktopFrame(s);
   s.awaitingDesktopFrame = true;
   s.desktopResumeTime = video.currentTime;
-  showVideoPlaceholder("正在恢复桌面画面…", Boolean(video.srcObject && video.paused));
+  showVideoPlaceholder(uiText("正在恢复桌面画面…"), Boolean(video.srcObject && video.paused));
   if (video.requestVideoFrameCallback) {
     s.desktopFrameCallback = video.requestVideoFrameCallback(() => {
       s.desktopFrameCallback = undefined;
@@ -110,7 +111,7 @@ function updateDesktopState(s, state, resume, windowsLocked = false) {
       s.desktopResume = resume;
       s.lastDesktopResume = resume;
     }
-    setStatus("connected", "正在恢复控制…");
+    setStatus("connected", uiText("正在恢复控制…"));
     resetInput(s, true);
     return;
   }
@@ -124,8 +125,8 @@ function updateDesktopState(s, state, resume, windowsLocked = false) {
 }
 
 function updateVideoMode(info) {
-  $("video-mode-status").textContent = info.video === false ? "无画面" :
-    info.testPattern ? "彩色测试图" : info.video ? "实时桌面" : "等待画面";
+  $("video-mode-status").textContent = info.video === false ? uiText("无画面") :
+    info.testPattern ? uiText("彩色测试图") : info.video ? uiText("实时桌面") : uiText("等待画面");
   if (info?.version) {
     const buildEl = $("client-build");
     if (buildEl) buildEl.textContent = info.version;
@@ -138,7 +139,7 @@ function playVideo(s) {
   video.play().catch(() => {
     if (session !== s) return;
     if (s.hostInfo.video !== false) {
-      showVideoPlaceholder("浏览器暂停了自动播放", true);
+      showVideoPlaceholder(uiText("浏览器暂停了自动播放"), true);
     }
   });
 }
@@ -152,7 +153,7 @@ function playAudio(s) {
     s.audioEnabled = false;
     remoteAudio.muted = true;
     remoteAudio.pause();
-    featureStatus("点「开启手机声音」播放声音，画面可继续操作。");
+    featureStatus(uiText("点「开启手机声音」播放声音，画面可继续操作。"));
     updateSessionTools();
   });
 }
@@ -195,35 +196,35 @@ function updateSessionTools() {
   target.hidden = !info?.videoWidth || !info?.video;
   if (!target.hidden) {
     const height = Math.floor(info.videoWidth * 9 / 32) * 2;
-    const encoding = s.videoEncoder === "native_mf_hw" ? "零拷贝显卡编码" :
-      s.videoEncoder === "h264_nvenc" || s.videoEncoder === "h264_mf_hw" ? "显卡编码" :
-      s.videoEncoder === "native_mf_sw" ? "原生软件编码" :
-      s.videoEncoder === "libx264" || s.videoEncoder === "h264_mf_sw" ? "软件编码" :
-      s.videoEncoder === "libvpx" ? "VP8 兼容" : "准备编码";
-    target.textContent = "目标 " + height + "p / " + info.videoFPS + "帧 · " + encoding;
+    const encoding = s.videoEncoder === "native_mf_hw" ? uiText("零拷贝显卡编码") :
+      s.videoEncoder === "h264_nvenc" || s.videoEncoder === "h264_mf_hw" ? uiText("显卡编码") :
+      s.videoEncoder === "native_mf_sw" ? uiText("原生软件编码") :
+      s.videoEncoder === "libx264" || s.videoEncoder === "h264_mf_sw" ? uiText("软件编码") :
+      s.videoEncoder === "libvpx" ? uiText("VP8 兼容") : uiText("准备编码");
+    target.textContent = uiText("目标 ") + height + "p / " + info.videoFPS + uiText("帧 · ") + encoding;
   }
   const audio = $("audio-toggle");
   audio.hidden = !info?.audio;
   audio.disabled = !s?.audioTrack || s.audioUnavailable === true;
-  audio.textContent = s?.audioEnabled ? "关闭手机声音" : "开启手机声音";
+  audio.textContent = s?.audioEnabled ? uiText("关闭手机声音") : uiText("开启手机声音");
   audio.setAttribute("aria-pressed", String(Boolean(s?.audioEnabled)));
   const speakers = $("speaker-mute-toggle");
   speakers.hidden = !info?.speakerMute;
   speakers.disabled = Boolean(s?.speakerMutePending) || s?.control?.readyState !== "open";
-  speakers.textContent = s?.speakerMutePending ? "正在切换电脑声音…" :
-    s?.speakerMuted ? "恢复电脑原来声音" : "静音电脑扬声器";
+  speakers.textContent = s?.speakerMutePending ? uiText("正在切换电脑声音…") :
+    s?.speakerMuted ? uiText("恢复电脑原来声音") : uiText("静音电脑扬声器");
   speakers.setAttribute("aria-pressed", String(Boolean(s?.speakerMuted)));
   const privacy = $("privacy-toggle");
   privacy.hidden = !info?.privacy;
   privacy.disabled = Boolean(s?.privacyPending) || (!s?.privacyOn && (!active() || !videoAvailable()));
-  privacy.textContent = s?.privacyPending ? "正在切换隐私屏…" :
-    s?.privacyOn ? "关闭电脑隐私屏" :
-    s?.confirming === "privacy" ? "确认开启" : info?.virtualScreen ? "仅使用虚拟显示器" : "开启电脑黑屏";
+  privacy.textContent = s?.privacyPending ? uiText("正在切换隐私屏…") :
+    s?.privacyOn ? uiText("关闭电脑隐私屏") :
+    s?.confirming === "privacy" ? uiText("确认开启") : info?.virtualScreen ? uiText("仅使用虚拟显示器") : uiText("开启电脑黑屏");
   privacy.setAttribute("aria-pressed", String(Boolean(s?.privacyOn)));
   const game = $("launch-game");
   game.hidden = !info?.game;
   game.disabled = !active() || Boolean(s?.gamePending);
-  game.textContent = s?.confirming === "game" ? "确认启动游戏" : "启动已授权游戏";
+  game.textContent = s?.confirming === "game" ? uiText("确认启动游戏") : uiText("启动已授权游戏");
 }
 
 $("session-tools").addEventListener("click", () => showSessionMenu($("session-menu").hidden));
@@ -260,16 +261,16 @@ $("copy-diagnostics").addEventListener("click", async () => {
     draft.value = diagnostic;
     try {
       await navigator.clipboard.writeText(diagnostic);
-      if (session === s) featureStatus("诊断已复制，可直接粘贴分享。");
+      if (session === s) featureStatus(uiText("诊断已复制，可直接粘贴分享。"));
     } catch {
       if (session !== s) return;
       draft.hidden = false;
       draft.focus();
       draft.select();
-      featureStatus("请长按下方诊断信息复制。");
+      featureStatus(uiText("请长按下方诊断信息复制。"));
     }
   } catch {
-    if (session === s) featureStatus("连接诊断暂不可用，请稍后重试。");
+    if (session === s) featureStatus(uiText("连接诊断暂不可用，请稍后重试。"));
   }
 });
 $("audio-toggle").addEventListener("click", () => {
@@ -277,7 +278,7 @@ $("audio-toggle").addEventListener("click", () => {
   if (!s?.audioTrack || s.audioUnavailable) return;
   s.audioEnabled = !s.audioEnabled;
   remoteAudio.muted = !s.audioEnabled;
-  featureStatus(s.audioEnabled ? "正在播放主机声音。" : "手机声音已关闭。");
+  featureStatus(s.audioEnabled ? uiText("正在播放主机声音。") : uiText("手机声音已关闭。"));
   updateSessionTools();
   if (s.audioEnabled) playAudio(s);
   else {
@@ -302,10 +303,10 @@ $("privacy-toggle").addEventListener("click", () => {
   if (!s.privacyOn && s.confirming !== "privacy") {
     s.confirming = "privacy";
     featureStatus(s.hostInfo.virtualScreen
-      ? "停用实体屏，可能影响多屏窗口布局或独占全屏游戏。锁屏时可在手机点「恢复实体屏」，断线后自动恢复。"
+      ? uiText("停用实体屏，可能影响多屏窗口布局或独占全屏游戏。锁屏时可在手机点「恢复实体屏」，断线后自动恢复。")
       : s.hostInfo.systemDesktop
-        ? "覆盖全部电脑屏幕并隐藏本地鼠标，不改变分辨率与多屏布局，锁屏与 UAC 期间保持黑屏。电脑按 Esc 可退出。"
-        : "覆盖全部电脑屏幕并隐藏本地鼠标，不改变分辨率与多屏布局。电脑按 Esc 可退出。");
+        ? uiText("覆盖全部电脑屏幕并隐藏本地鼠标，不改变分辨率与多屏布局，锁屏与 UAC 期间保持黑屏。电脑按 Esc 可退出。")
+        : uiText("覆盖全部电脑屏幕并隐藏本地鼠标，不改变分辨率与多屏布局。电脑按 Esc 可退出。"));
     updateSessionTools();
     return;
   }
@@ -320,14 +321,14 @@ $("launch-game").addEventListener("click", () => {
   if (!s?.hostInfo?.game || !active() || s.gamePending) return;
   if (s.confirming !== "game") {
     s.confirming = "game";
-    featureStatus("只会启动你在电脑上选定的游戏。");
+    featureStatus(uiText("只会启动你在电脑上选定的游戏。"));
     updateSessionTools();
     return;
   }
   s.confirming = undefined;
   if (sendControl(s, "launch-game")) {
     s.gamePending = true;
-    featureStatus("正在向主机发送启动请求…");
+    featureStatus(uiText("正在向主机发送启动请求…"));
     updateSessionTools();
   }
 });
@@ -353,11 +354,11 @@ document.addEventListener("remote-move-mode-change", () => {
 function waitForCandidates(pc, signal, timeout) {
   if (pc.iceGatheringState === "complete") return Promise.resolve();
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => finish(new Error("收集连接地址超时。")), timeout);
+    const timer = setTimeout(() => finish(new Error(uiText("收集连接地址超时。"))), timeout);
     const check = () => {
       if (pc.iceGatheringState === "complete") finish();
     };
-    const abort = () => finish(new Error("连接已取消。"));
+    const abort = () => finish(new Error(uiText("连接已取消。")));
     function finish(error) {
       clearTimeout(timer);
       pc.removeEventListener("icegatheringstatechange", check);
@@ -380,11 +381,11 @@ async function claimInvite(s) {
     cache: "no-store",
     signal: s.abort.signal,
   });
-  if (response.status === 429) throw new Error("配对尝试过于频繁，请稍后再试。");
+  if (response.status === 429) throw new Error(uiText("配对尝试过于频繁，请稍后再试。"));
   if ([400, 401, 404, 409, 410].includes(response.status)) {
-    throw new Error("配对码无效、已使用或过期，请查看主机上的新码。");
+    throw new Error(uiText("配对码无效、已使用或过期，请查看主机上的新码。"));
   }
-  if (!response.ok) throw new Error("配对服务暂不可用。");
+  if (!response.ok) throw new Error(uiText("配对服务暂不可用。"));
   return response.json();
 }
 
@@ -392,7 +393,7 @@ async function connect(token, attempt = 0) {
   if (session) return;
   reconnectOnReturn = false;
   if (!window.RTCPeerConnection) {
-    setStatus("error", "当前浏览器不支持 WebRTC。");
+    setStatus("error", uiText("当前浏览器不支持 WebRTC。"));
     return;
   }
   const rendezvous = hostInfo.rendezvous === true;
@@ -403,25 +404,25 @@ async function connect(token, attempt = 0) {
     pongAt: performance.now(), tickAt: 0, resetAt: 0, resetSentAt: 0,
   };
   session = s;
-  setStatus("connecting", attempt ? "正在重连 " + attempt + "/3" : "正在与 Windows 主机建立连接…");
+  setStatus("connecting", attempt ? uiText("正在重连 ") + attempt + "/3" : uiText("正在与 Windows 主机建立连接…"));
   s.connectTimer = setTimeout(() => loseConnection(s, rendezvous ?
-    "连接超时，请检查主机和配对服务。" : "连接超时，请确认两台设备在同一网络。"), rendezvous ? 48000 : linkedApp ? 24000 : 15000);
+    uiText("连接超时，请检查主机和配对服务。") : uiText("连接超时，请确认两台设备在同一网络。")), rendezvous ? 48000 : linkedApp ? 24000 : 15000);
 
   try {
     if (linkedApp) {
       const probe = await fetch("/api/info?retry=" + Number(attempt > 0), {cache: "no-store", signal: s.abort.signal});
       s.offerStatus = probe.status;
       if (session !== s) return;
-      if (probe.status === 401) throw new Error("配对邀请已失效，请在电脑上重新添加手机。");
+      if (probe.status === 401) throw new Error(uiText("配对邀请已失效，请在电脑上重新添加手机。"));
       if (!probe.ok) {
         const reasons = {
-          403: "电脑拒绝了当前网络的访问，请确认手机和电脑已加入同一局域网或组网。",
-          495: "电脑身份或安全连接验证失败，请确认电脑正确，再用「添加手机」重新扫码。",
-          504: "手机连接电脑超时。请检查两端组网状态和 Windows 防火墙，手机服务使用主机端口加 1。",
-          521: "无法连到手机配对服务，请确认电脑显示「等待连接」，并检查主机端口加 1 是否可达。",
-          507: "手机未能保存授权。请解锁手机并在电脑端重新添加手机。",
+          403: uiText("电脑拒绝了当前网络的访问，请确认手机和电脑已加入同一局域网或组网。"),
+          495: uiText("电脑身份或安全连接验证失败，请确认电脑正确，再用「添加手机」重新扫码。"),
+          504: uiText("手机连接电脑超时。请检查两端组网状态和 Windows 防火墙，手机服务使用主机端口加 1。"),
+          521: uiText("无法连到手机配对服务，请确认电脑显示「等待连接」，并检查主机端口加 1 是否可达。"),
+          507: uiText("手机未能保存授权。请解锁手机并在电脑端重新添加手机。"),
         };
-        throw new Error(reasons[probe.status] || "手机与电脑通信失败，请检查网络，配对时保持二维码窗口打开。");
+        throw new Error(reasons[probe.status] || uiText("手机与电脑通信失败，请检查网络，配对时保持二维码窗口打开。"));
       }
       const verified = await probe.json();
       if (session !== s) return;
@@ -437,7 +438,7 @@ async function connect(token, attempt = 0) {
       s.token = "";
     }
     updateVideoMode(s.hostInfo);
-    if (s.hostInfo.video === false) showVideoPlaceholder("主机已关闭视频，键鼠仍可用");
+    if (s.hostInfo.video === false) showVideoPlaceholder(uiText("主机已关闭视频，键鼠仍可用"));
     const pc = s.pc = new RTCPeerConnection({iceServers: claim?.iceServers || []});
     s.control = pc.createDataChannel(controlLabel, {ordered: true});
     s.motion = pc.createDataChannel(motionLabel, {ordered: false, maxRetransmits: 0});
@@ -465,17 +466,17 @@ async function connect(token, attempt = 0) {
     });
     s.offerStatus = response.status;
     if (rendezvous && [401, 404, 409, 410].includes(response.status)) {
-      throw new Error("这次配对已失效，请使用主机上的新码。");
+      throw new Error(uiText("这次配对已失效，请使用主机上的新码。"));
     }
-    if (linkedApp && response.status === 401) throw new Error("这台手机的授权已失效，请重新扫码添加。");
-    if (response.status === 401 || response.status === 403) throw new Error("配对被拒绝。请检查主机地址和配对码。");
-    if (response.status === 409) throw new Error("主机正被另一个会话控制。");
-    if (response.status === 503) throw new Error("主机暂不可用，请查看主机窗口。");
-    if (!response.ok) throw new Error("主机未能建立会话（" + response.status + "）。");
+    if (linkedApp && response.status === 401) throw new Error(uiText("这台手机的授权已失效，请重新扫码添加。"));
+    if (response.status === 401 || response.status === 403) throw new Error(uiText("配对被拒绝。请检查主机地址和配对码。"));
+    if (response.status === 409) throw new Error(uiText("主机正被另一个会话控制。"));
+    if (response.status === 503) throw new Error(uiText("主机暂不可用，请查看主机窗口。"));
+    if (!response.ok) throw new Error(uiText("主机未能建立会话（") + response.status + uiText("）。"));
     await pc.setRemoteDescription(await response.json());
     for (const receiver of pc.getReceivers()) preferLowLatency(receiver);
   } catch (error) {
-    loseConnection(s, error.message || "连接失败。", ![401, 403, 495, 503, 507].includes(s.offerStatus));
+    loseConnection(s, error.message || uiText("连接失败。"), ![401, 403, 495, 503, 507].includes(s.offerStatus));
   }
 }
 
@@ -490,59 +491,106 @@ function preferLowLatency(receiver) {
   }
 }
 
+const performanceHud = $("performance-hud");
+const performanceToggle = $("performance-toggle");
+performanceToggle.addEventListener("click", () => {
+  const enabled = performanceToggle.getAttribute("aria-pressed") !== "true";
+  performanceToggle.setAttribute("aria-pressed", String(enabled));
+  performanceHud.hidden = true;
+  showSessionMenu(false);
+  if (enabled && session) updateStreamQuality(session);
+});
+
+function resetVideoStats(s) {
+  // A sample requested before suspension can finish after the tab is visible again.
+  s.statsGeneration = (s.statsGeneration ?? 0) + 1;
+  s.videoStats = undefined;
+  s.badSamples = s.goodSamples = 0;
+  s.lastDecodedAt = performance.now();
+  performanceHud.hidden = $("stream-quality").hidden = true;
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (session) resetVideoStats(session);
+});
+
 async function updateStreamQuality(s) {
-  if (session !== s || !s.pc || s.statsPending) return;
+  if (session !== s || !s.pc || s.statsPending || document.hidden) return;
   s.statsPending = true;
+  const generation = s.statsGeneration;
   try {
     const report = await s.pc.getStats();
-    if (session !== s) return;
+    if (session !== s || s.statsGeneration !== generation || document.hidden) return;
     const streams = Array.from(report.values());
     const incoming = streams.find(item => item.type === "inbound-rtp" && item.kind === "video");
     const display = $("stream-quality");
     if (!incoming || !incoming.framesDecoded) {
-      display.hidden = true;
+      display.hidden = performanceHud.hidden = true;
       return;
     }
-    const previous = s.videoStats;
+    const previous = s.videoStats; // never compare counters across inbound streams
     if (linkedApp && s.ready && s.desktopState === "available" && !s.videoUnavailable && !document.hidden) {
       if (!previous || previous.framesDecoded !== incoming.framesDecoded) {
         s.lastDecodedAt = performance.now();
         s.attempt = 0;
       } else if (performance.now() - s.lastDecodedAt > 10000) {
-        loseConnection(s, "画面中断，重新检测线路。");
+        loseConnection(s, uiText("画面中断，重新检测线路。"));
         return;
       }
     } else s.lastDecodedAt = performance.now();
-    const elapsed = previous?.id === incoming.id ? incoming.timestamp - previous.timestamp : 0;
-    if (!previous || previous.id !== incoming.id || elapsed >= 750) s.videoStats = incoming;
+    const sameStream = previous && previous.id === incoming.id &&
+      previous.ssrc === incoming.ssrc && incoming.timestamp >= previous.timestamp &&
+      incoming.framesDecoded >= previous.framesDecoded;
+    const interval = sameStream ? incoming.timestamp - previous.timestamp : 0;
+    const elapsed = interval < 3000 ? interval : 0;
+    if (!sameStream || interval >= 750) s.videoStats = incoming;
+    if (!sameStream || interval >= 3000) {
+      performanceHud.hidden = true;
+      s.badSamples = s.goodSamples = 0;
+    }
     const parts = [];
     if (incoming.frameWidth && incoming.frameHeight) parts.push(incoming.frameWidth + "×" + incoming.frameHeight);
     // A first packet burst makes some browsers report hundreds of FPS.
     // Measure over a real interval instead of displaying that startup estimate.
     const fps = elapsed >= 750 ? 1000 * (incoming.framesDecoded - previous.framesDecoded) / elapsed : undefined;
-    if (Number.isFinite(fps) && fps >= 0) parts.push("画面 " + Math.round(fps) + " 帧/秒");
+    if (Number.isFinite(fps) && fps >= 0) parts.push(uiText("画面 ") + Math.round(fps) + uiText(" 帧/秒"));
     if (elapsed >= 750) {
-      const rate = (incoming.bytesReceived - previous.bytesReceived) * 8 / (incoming.timestamp - previous.timestamp) / 1000;
+      const rate = (incoming.bytesReceived - previous.bytesReceived) * 8 / elapsed / 1000;
       if (Number.isFinite(rate) && rate >= 0) parts.push(rate.toFixed(1) + " Mb/s");
     }
     const transport = streams.find(item => item.type === "transport" && item.selectedCandidatePairId);
     const pair = report.get(transport?.selectedCandidatePairId) ||
       streams.find(item => item.type === "candidate-pair" && item.nominated && item.state === "succeeded");
-    if (Number.isFinite(pair?.currentRoundTripTime)) parts.push("网络往返 " + Math.round(pair.currentRoundTripTime * 1000) + " 毫秒");
+    if (Number.isFinite(pair?.currentRoundTripTime)) parts.push(uiText("网络往返 ") + Math.round(pair.currentRoundTripTime * 1000) + uiText(" 毫秒"));
+    // Snapshot only public metrics before diagnostics append addresses or route details.
+    const hudMetrics = parts.slice();
+    if (elapsed >= 750 && incoming.framesDecoded > previous.framesDecoded) {
+      const decodeMs = 1000 * (incoming.totalDecodeTime - previous.totalDecodeTime) /
+        (incoming.framesDecoded - previous.framesDecoded);
+      if (Number.isFinite(decodeMs) && decodeMs >= 0) {
+        const metric = uiText("解码 ") + decodeMs.toFixed(1) + " ms";
+        hudMetrics.push(metric);
+        parts.push(metric);
+      }
+    }
     const candidate = report.get(pair?.remoteCandidateId);
     if (s.hostInfo.route && candidate?.address) {
-      parts.push("主机 " + candidate.address);
+      parts.push(uiText("主机 ") + candidate.address);
     }
     const codec = report.get(incoming.codecId)?.mimeType?.split("/")[1];
     if (codec) parts.push(codec);
-    if (candidate?.candidateType === "relay") parts.push("TURN 中继");
-    else if (s.route) parts.push(s.route + " 连接");
-    if (s.targetKbps) parts.push("目标 " + (s.targetKbps / 1000).toFixed(1) + " Mb/s");
+    if (candidate?.candidateType === "relay") parts.push(uiText("TURN 中继"));
+    else if (s.route) parts.push(s.route + uiText(" 连接"));
+    if (s.targetKbps) parts.push(uiText("目标 ") + (s.targetKbps / 1000).toFixed(1) + " Mb/s");
     if (elapsed >= 750) {
       const lost = Math.max(0, incoming.packetsLost - previous.packetsLost);
       const received = incoming.packetsReceived - previous.packetsReceived;
-      const loss = lost / (received + lost);
-      if (Number.isFinite(loss)) parts.push("丢包 " + (loss * 100).toFixed(1) + "%");
+      const loss = received >= 0 ? lost / (received + lost) : NaN;
+      if (Number.isFinite(loss) && loss >= 0 && loss <= 1) {
+        const metric = uiText("丢包 ") + (loss * 100).toFixed(1) + "%";
+        parts.push(metric);
+        hudMetrics.push(metric);
+      }
       if (s.hostInfo.adaptive && s.ready && !document.hidden && !s.transportInterrupted) {
         const direction = RemoteInputGuard.sampleNetwork(s, loss, received + lost, elapsed, pair?.currentRoundTripTime);
         if (direction) sendControl(s, "quality-" + direction);
@@ -550,11 +598,17 @@ async function updateStreamQuality(s) {
     }
     const emitted = incoming.jitterBufferEmittedCount - (previous?.id === incoming.id ? previous.jitterBufferEmittedCount : 0);
     const delay = incoming.jitterBufferDelay - (previous?.id === incoming.id ? previous.jitterBufferDelay : 0);
-    if (emitted > 0 && Number.isFinite(delay) && delay >= 0) parts.push("接收缓冲 " + Math.round(delay * 1000 / emitted) + " 毫秒");
+    if (emitted > 0 && Number.isFinite(delay) && delay >= 0) parts.push(uiText("接收缓冲 ") + Math.round(delay * 1000 / emitted) + uiText(" 毫秒"));
+    if (performanceToggle.getAttribute("aria-pressed") === "true" && elapsed >= 750 && elapsed < 3000) {
+      performanceHud.textContent = hudMetrics.join(" · ");
+      performanceHud.hidden = hudMetrics.length === 0;
+    }
     display.textContent = parts.join(" · ");
-    display.title = "接收缓冲仅是手机端等待时间，不包含电脑采集、编码和屏幕显示时间。";
+    display.title = uiText("接收缓冲仅是手机端等待时间，不包含电脑采集、编码和屏幕显示时间。");
     display.hidden = parts.length === 0;
-  } catch { /* Connection may have ended, or stats are unavailable. */ }
+  } catch {
+    if (session === s) performanceHud.hidden = true;
+  }
   finally { s.statsPending = false; }
 }
 
@@ -576,7 +630,7 @@ function listenForPeer(s) {
         remoteAudio.muted = true;
         s.audioPlayAttempt = (s.audioPlayAttempt || 0) + 1;
         s.audioTrack = null;
-        featureStatus("主机声音已结束。");
+        featureStatus(uiText("主机声音已结束。"));
         updateSessionTools();
       });
       return;
@@ -584,21 +638,21 @@ function listenForPeer(s) {
     s.videoTrack = track;
     s.videoMedia = new MediaStream([track]);
     video.srcObject = s.videoMedia;
-    showVideoPlaceholder("正在接收主机画面…", true);
+    showVideoPlaceholder(uiText("正在接收主机画面…"), true);
     playVideo(s);
     track.addEventListener("ended", () => {
       if (session !== s) return;
       if (screenContact || lookContact?.surface === screenInput || document.pointerLockElement === screenInput) resetInput(s);
       s.videoMedia.removeTrack(track);
       s.videoTrack = null;
-      showVideoPlaceholder("主机画面已结束");
+      showVideoPlaceholder(uiText("主机画面已结束"));
       updateScreen();
     });
   });
   pc.addEventListener("connectionstatechange", () => {
     if (session !== s) return;
     if (["failed", "closed"].includes(pc.connectionState)) {
-      loseConnection(s, "与主机的连接已断开。");
+      loseConnection(s, uiText("与主机的连接已断开。"));
     } else if (pc.connectionState === "disconnected" && s.everReady) {
       s.transportInterrupted = true;
       resetInput(s);
@@ -620,8 +674,8 @@ function listenForPeer(s) {
   };
   for (const channel of [s.control, s.motion]) {
     channel.addEventListener("open", opened);
-    channel.addEventListener("close", () => loseConnection(s, "输入通道已关闭。"));
-    channel.addEventListener("error", () => loseConnection(s, "输入通道出错，请重新配对。"));
+    channel.addEventListener("close", () => loseConnection(s, uiText("输入通道已关闭。")));
+    channel.addEventListener("error", () => loseConnection(s, uiText("输入通道出错，请重新配对。")));
   }
   s.control.addEventListener("message", ({data}) => {
     if (session !== s || typeof data !== "string" || data.length > 128) return;
@@ -646,7 +700,7 @@ function listenForPeer(s) {
         s.videoUnavailable = true;
         clearTimeout(s.videoTimer);
         cancelDesktopFrame(s);
-        showVideoPlaceholder("主机画面暂不可用，请检查电脑上的主机");
+        showVideoPlaceholder(uiText("主机画面暂不可用，请检查电脑上的主机"));
         updateScreen();
       } else if (response.state === "available") {
         s.videoUnavailable = false;
@@ -656,32 +710,32 @@ function listenForPeer(s) {
     }
     if (response?.type === "audio") {
       s.audioUnavailable = response.state === "unavailable";
-      featureStatus(s.audioUnavailable ? "主机声音暂不可用。" : "主机声音正在恢复。");
+      featureStatus(s.audioUnavailable ? uiText("主机声音暂不可用。") : uiText("主机声音正在恢复。"));
       updateSessionTools();
       return;
     }
     if (response?.type === "privacy") {
       s.privacyPending = false;
       s.privacyOn = response.state === "on";
-      featureStatus(s.privacyOn ? "电脑隐私屏已开启。在电脑按 Esc 也可退出。" :
+      featureStatus(s.privacyOn ? uiText("电脑隐私屏已开启。在电脑按 Esc 也可退出。") :
         response.state === "unavailable" ? (s.hostInfo.virtualScreen ?
-          "虚拟屏未能切换到兼容模式或恢复显示，请检查电脑显示设置。" : "此电脑暂无法开启隐私屏。") : "电脑隐私屏已关闭。");
+          uiText("虚拟屏未能切换到兼容模式或恢复显示，请检查电脑显示设置。") : uiText("此电脑暂无法开启隐私屏。")) : uiText("电脑隐私屏已关闭。"));
       updateSessionTools();
       return;
     }
     if (response?.type === "speaker-mute") {
       s.speakerMutePending = false;
       s.speakerMuted = response.muted === true;
-      featureStatus(response.reason === "audio-not-ready" ? "声音同传尚未就绪，电脑保持原状。请稍后重试。" : response.state === "unavailable" ?
-        (s.speakerMuted ? "恢复电脑声音失败，请在电脑检查播放设备。" : "无法静音，请在电脑检查播放设备。") :
-        s.speakerMuted ? "电脑扬声器已静音，手机声音独立控制。断线后恢复原状。" : "电脑声音已恢复原状。");
+      featureStatus(response.reason === "audio-not-ready" ? uiText("声音同传尚未就绪，电脑保持原状。请稍后重试。") : response.state === "unavailable" ?
+        (s.speakerMuted ? uiText("恢复电脑声音失败，请在电脑检查播放设备。") : uiText("无法静音，请在电脑检查播放设备。")) :
+        s.speakerMuted ? uiText("电脑扬声器已静音，手机声音独立控制。断线后恢复原状。") : uiText("电脑声音已恢复原状。"));
       updateSessionTools();
       return;
     }
     if (response?.type === "game") {
       s.gamePending = false;
-      featureStatus(response.state === "started" ? "游戏已启动。" :
-        response.state === "running" ? "游戏已经在运行。" : "无法启动，请在电脑上检查已授权的游戏。");
+      featureStatus(response.state === "started" ? uiText("游戏已启动。") :
+        response.state === "running" ? uiText("游戏已经在运行。") : uiText("无法启动，请在电脑上检查已授权的游戏。"));
       updateSessionTools();
       return;
     }
@@ -699,10 +753,10 @@ function listenForPeer(s) {
         s.videoTimer = setTimeout(() => {
           if (session === s && !videoAvailable()) {
             if (linkedApp && s.attempt < 3 && !s.videoUnavailable && s.desktopState === "available") {
-              loseConnection(s, "未收到视频，正在切换线路。");
+              loseConnection(s, uiText("未收到视频，正在切换线路。"));
               return;
             }
-            showVideoPlaceholder("还未收到画面，可在主机终端检查采集状态", Boolean(video.srcObject));
+            showVideoPlaceholder(uiText("还未收到画面，可在主机终端检查采集状态"), Boolean(video.srcObject));
           }
         }, 6000);
       }
@@ -753,6 +807,7 @@ function heartbeat(s) {
     // A suspended or stalled browser deserves a fresh round trip, and any held
     // buttons or touches from before the stall must be released.
     s.pongAt = now;
+    resetVideoStats(s);
     if (!s.ready) s.resetAt = now;
     if (s.ready && (owners.size || lookContact || screenContact || wheelContact || locked)) {
       resetInput(s);
@@ -763,7 +818,7 @@ function heartbeat(s) {
   if (session !== s) return;
   const resetPending = !s.ready && s.desktopState === "available" && s.epoch !== 0;
   if (now - s.pongAt > 9000 || (resetPending && now - s.resetAt > 8000)) {
-    loseConnection(s, "主机未响应，请重新配对。");
+    loseConnection(s, uiText("主机未响应，请重新配对。"));
     return;
   }
   if (!sendControl(s, "ping")) return;
@@ -776,8 +831,8 @@ function heartbeat(s) {
 
 function readyStatus(s) {
   if (s.desktopState !== "available") setStatus("connected", desktopStatus[s.desktopState]);
-  else if (s.transportInterrupted) setStatus("connected", "网络波动 · 等待恢复控制");
-  else if (!s.ready) setStatus("connected", "正在恢复控制…");
-  else if (s.awaitingDesktopFrame) setStatus("connected", "键鼠已恢复 · 等待画面");
-  else setStatus("connected", s.hostInfo.dryRun ? "已连接 · 演练模式" : "已连接 · 键鼠可用");
+  else if (s.transportInterrupted) setStatus("connected", uiText("网络波动 · 等待恢复控制"));
+  else if (!s.ready) setStatus("connected", uiText("正在恢复控制…"));
+  else if (s.awaitingDesktopFrame) setStatus("connected", uiText("键鼠已恢复 · 等待画面"));
+  else setStatus("connected", s.hostInfo.dryRun ? uiText("已连接 · 演练模式") : uiText("已连接 · 键鼠可用"));
 }

@@ -119,7 +119,7 @@ namespace RemoteInput
             if (Directory.Exists(path) || File.Exists(path))
             {
                 if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
-                    throw new IOException("拒绝写入符号链接或重定向目录：" + path);
+                    throw new IOException(Ui("拒绝写入符号链接或重定向目录：", "Refusing a link or redirected directory: ") + path);
             }
         }
 
@@ -129,12 +129,12 @@ namespace RemoteInput
             string bundled = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ffmpeg.exe");
             if (IsSafeExecutablePath(bundled))
             {
-                sourceLabel = "随包内置";
+                sourceLabel = Ui("随包内置", "Bundled");
                 return Path.GetFullPath(bundled);
             }
             if (IsSafeExecutablePath(customPath))
             {
-                sourceLabel = "手动指定";
+                sourceLabel = Ui("手动指定", "Manual");
                 return Path.GetFullPath(customPath.Trim());
             }
             string[] managedCandidates =
@@ -146,7 +146,7 @@ namespace RemoteInput
             {
                 if (IsSafeExecutablePath(managedCandidates[i]))
                 {
-                    sourceLabel = "用户组件目录";
+                    sourceLabel = Ui("用户组件目录", "User components");
                     return Path.GetFullPath(managedCandidates[i]);
                 }
             }
@@ -159,7 +159,7 @@ namespace RemoteInput
                 string candidate = Path.Combine(trimmed, "ffmpeg.exe");
                 if (IsSafeExecutablePath(candidate))
                 {
-                    sourceLabel = "系统 PATH";
+                    sourceLabel = Ui("系统 PATH", "System PATH");
                     return Path.GetFullPath(candidate);
                 }
             }
@@ -211,7 +211,7 @@ namespace RemoteInput
                 currentUri.Scheme != Uri.UriSchemeHttps ||
                 currentUri.UserInfo.Length != 0 ||
                 IsDisallowedDownloadHost(currentUri.DnsSafeHost))
-                throw new IOException("仅允许通过公网 HTTPS 下载组件。");
+                throw new IOException(Ui("仅允许通过公网 HTTPS 下载组件。", "Use a public HTTPS source."));
 
             const int maxRedirects = 8;
             HttpWebResponse response = null;
@@ -245,13 +245,13 @@ namespace RemoteInput
                         string loc = resp.Headers["Location"];
                         resp.Dispose();
                         if (hop == maxRedirects || String.IsNullOrWhiteSpace(loc))
-                            throw new IOException("重定向次数过多或缺少跳转目标。");
+                            throw new IOException(Ui("重定向次数过多或缺少跳转目标。", "Too many redirects or missing destination."));
                         Uri nextUri;
                         if (!Uri.TryCreate(currentUri, loc, out nextUri) ||
                             nextUri.Scheme != Uri.UriSchemeHttps ||
                             nextUri.UserInfo.Length != 0 ||
                             IsDisallowedDownloadHost(nextUri.DnsSafeHost))
-                            throw new IOException("拒绝不安全的非 HTTPS 或内网重定向目标。");
+                            throw new IOException(Ui("拒绝不安全的非 HTTPS 或内网重定向目标。", "Insecure redirect refused."));
                         currentUri = nextUri;
                         continue;
                     }
@@ -261,7 +261,7 @@ namespace RemoteInput
             }
 
             if (response == null)
-                throw new IOException("未能获取有效下载响应。");
+                throw new IOException(Ui("未能获取有效下载响应。", "Invalid download response."));
 
             using (response)
             {
@@ -269,7 +269,7 @@ namespace RemoteInput
                     throw new IOException("HTTP " + (int)response.StatusCode);
                 long total = response.ContentLength;
                 if (total > MaxComponentDownloadBytes)
-                    throw new IOException("下载文件超过安全上限。");
+                    throw new IOException(Ui("下载文件超过安全上限。", "Download exceeds size limit."));
 
                 using (var input = response.GetResponseStream())
                 using (var output = new FileStream(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, true))
@@ -285,7 +285,7 @@ namespace RemoteInput
                             break;
                         received += read;
                         if (received > MaxComponentDownloadBytes)
-                            throw new IOException("下载数据超过安全上限，已中止。");
+                            throw new IOException(Ui("下载数据超过安全上限，已中止。", "Download stopped at size limit."));
                         await output.WriteAsync(buffer, 0, read, token).ConfigureAwait(false);
 
                         int now = Environment.TickCount;
@@ -297,11 +297,11 @@ namespace RemoteInput
                             {
                                 double totalMb = total / (1024.0 * 1024.0);
                                 int pct = (int)Math.Min(100, (received * 100L) / total);
-                                progress.Report(String.Format("正在下载… {0:0.1} / {1:0.1} MB ({2}%)", mb, totalMb, pct));
+                                progress.Report(String.Format(Ui("正在下载… {0:0.1} / {1:0.1} MB ({2}%)", "Downloading… {0:0.1} / {1:0.1} MB ({2}%)"), mb, totalMb, pct));
                             }
                             else
                             {
-                                progress.Report(String.Format("正在下载… {0:0.1} MB", mb));
+                                progress.Report(String.Format(Ui("正在下载… {0:0.1} MB", "Downloading… {0:0.1} MB"), mb));
                             }
                         }
                     }
@@ -333,7 +333,7 @@ namespace RemoteInput
                         if (found.Contains(entry.Name))
                             continue;
                         if (entry.Length <= 0 || entry.Length > MaxExtractedEntryBytes)
-                            throw new IOException("压缩包内文件体积异常：" + entry.Name);
+                            throw new IOException(Ui("压缩包内文件体积异常：", "Invalid archive entry size: ") + entry.Name);
 
                         string destFile = Path.Combine(stageDir, entry.Name);
                         using (var inStream = entry.Open())
@@ -347,7 +347,7 @@ namespace RemoteInput
                                 token.ThrowIfCancellationRequested();
                                 copied += n;
                                 if (copied > MaxExtractedEntryBytes)
-                                    throw new IOException("解压文件超出体积限制：" + entry.Name);
+                                    throw new IOException(Ui("解压文件超出体积限制：", "Extracted file too large: ") + entry.Name);
                                 outStream.Write(buf, 0, n);
                             }
                         }
@@ -356,7 +356,7 @@ namespace RemoteInput
                         if (!String.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
                         {
                             throw new InvalidDataException(
-                                "SHA-256 校验失败：" + entry.Name + "（已拒绝安装并清理临时文件）。");
+                                Ui("SHA-256 校验失败：", "SHA-256 mismatch: ") + entry.Name + Ui("（已拒绝安装并清理临时文件）。", " (installation rejected and temporary files cleared)"));
                         }
                         found.Add(entry.Name);
                     }
@@ -365,7 +365,7 @@ namespace RemoteInput
                 foreach (string required in expectedHashes.Keys)
                 {
                     if (!found.Contains(required))
-                        throw new InvalidDataException("压缩包缺少必需文件：" + required);
+                        throw new InvalidDataException(Ui("压缩包缺少必需文件：", "Required file missing: ") + required);
                 }
 
                 AssertPlainLocalPath(ComponentsRoot());
@@ -417,7 +417,7 @@ namespace RemoteInput
                     token.ThrowIfCancellationRequested();
                     string url = ApplyMirrorPrefix(candidateUrls[i], mirrorPrefix);
                     if (progress != null)
-                        progress.Report("正在连接下载源 (" + (i + 1) + "/" + candidateUrls.Length + ")…");
+                        progress.Report(Ui("正在连接下载源 (", "Connecting (") + (i + 1) + "/" + candidateUrls.Length + ")…");
                     try
                     {
                         await DownloadFileWithProgressAsync(url, tempZip, progress, token).ConfigureAwait(false);
@@ -435,10 +435,10 @@ namespace RemoteInput
                     }
                 }
                 if (!downloaded)
-                    throw lastError ?? new IOException("所有下载源均不可达。");
+                    throw lastError ?? new IOException(Ui("所有下载源均不可达。", "All download sources failed."));
 
                 if (progress != null)
-                    progress.Report("正在解压并核对 SHA-256 指纹…");
+                    progress.Report(Ui("正在解压并核对 SHA-256 指纹…", "Extracting and verifying SHA-256…"));
                 await Task.Run(delegate
                 {
                     ExtractAndVerifyZipFiles(tempZip, targetDir, expectedHashes, token);
@@ -454,15 +454,15 @@ namespace RemoteInput
         {
             if (IsHostRunning || easyTierProcess != null || loginBindingPending)
             {
-                MessageBox.Show(this, "请先停止主机和内置 EasyTier 后再管理组件。",
-                    "星渡 · 组件管理", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, Ui("请先停止主机和内置 EasyTier 后再管理组件。", "Stop the host and built-in EasyTier first."),
+                    Ui("星渡 · 组件管理", "AstraFerry · Components"), MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return false;
             }
 
             bool componentUpdated = false;
             using (var dialog = new Form
             {
-                Text = "组件管理 · 校验下载与路径",
+                Text = Ui("组件管理 · 校验下载与路径", "Components · downloads and paths"),
                 Font = Font,
                 BackColor = Background,
                 ForeColor = Ink,
@@ -476,21 +476,22 @@ namespace RemoteInput
             {
                 var content = StackPanel(Background, new Padding(18, 16, 18, 16));
                 content.Dock = DockStyle.Fill;
+                content.AutoScroll = true;
                 dialog.Controls.Add(content);
 
-                var intro = Caption("所有下载组件均强制校验固定 SHA-256 指纹后才会写入本地目录，不会执行未经校验的文件。");
+                var intro = Caption(Ui("所有下载组件均强制校验固定 SHA-256 指纹后才会写入本地目录，不会执行未经校验的文件。", "Files must match the pinned SHA-256 before installation. Unverified files will not run."));
                 intro.MaximumSize = new Size(516, 0);
                 AddRow(content, intro, 10);
 
                 // EasyTier card
                 var etCard = StackPanel(Panel, new Padding(14, 10, 14, 12));
                 var etTitle = SectionTitle(highlightComponent == "easytier"
-                    ? "异地组网组件  ·  EasyTier " + EasyTierVersion + "（需要补全）"
-                    : "异地组网组件  ·  EasyTier " + EasyTierVersion);
+                    ? Ui("异地组网组件  ·  EasyTier ", "Mesh VPN · EasyTier ") + EasyTierVersion + Ui("（需要补全）", " (incomplete)")
+                    : Ui("异地组网组件  ·  EasyTier ", "Mesh VPN · EasyTier ") + EasyTierVersion);
                 var etStatus = Caption("");
                 etStatus.MaximumSize = new Size(486, 0);
-                var etDownload = ActionButton("一键下载官方包", highlightComponent == "easytier");
-                var etBrowse = ActionButton("手动选择程序", false);
+                var etDownload = ActionButton(Ui("一键下载官方包", "Download official package"), highlightComponent == "easytier");
+                var etBrowse = ActionButton(Ui("手动选择程序", "Choose program"), false);
                 var etRow = Grid(2, Panel);
                 etRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
                 etRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
@@ -507,12 +508,12 @@ namespace RemoteInput
                 // FFmpeg card
                 var ffCard = StackPanel(Panel, new Padding(14, 10, 14, 12));
                 var ffTitle = SectionTitle(highlightComponent == "ffmpeg"
-                    ? "视频与声音编码器  ·  FFmpeg " + FFmpegVersion + "（需要准备）"
-                    : "视频与声音编码器  ·  FFmpeg " + FFmpegVersion);
+                    ? Ui("视频与声音编码器  ·  FFmpeg ", "Video and audio · FFmpeg ") + FFmpegVersion + Ui("（需要准备）", " (missing)")
+                    : Ui("视频与声音编码器  ·  FFmpeg ", "Video and audio · FFmpeg ") + FFmpegVersion);
                 var ffStatus = Caption("");
                 ffStatus.MaximumSize = new Size(486, 0);
-                var ffDownload = ActionButton("一键下载校验版", highlightComponent == "ffmpeg");
-                var ffBrowse = ActionButton("手动选择 ffmpeg.exe", false);
+                var ffDownload = ActionButton(Ui("一键下载校验版", "Download verified build"), highlightComponent == "ffmpeg");
+                var ffBrowse = ActionButton(Ui("手动选择 ffmpeg.exe", "Choose ffmpeg.exe"), false);
                 var ffRow = Grid(2, Panel);
                 ffRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
                 ffRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
@@ -528,11 +529,11 @@ namespace RemoteInput
 
                 // Mirror card
                 var mirrorCard = StackPanel(Panel, new Padding(14, 10, 14, 12));
-                var mirrorTitle = SectionTitle("可选 GitHub 加速前缀（仅用于下载，仍强校验官方 SHA-256）");
+                var mirrorTitle = SectionTitle(Ui("可选 GitHub 加速前缀（仅用于下载，仍强校验官方 SHA-256）", "Optional GitHub mirror · SHA-256 still required"));
                 var mirrorBox = TextField();
                 mirrorBox.Text = downloadMirrorPrefix;
-                mirrorBox.AccessibleName = "GitHub 下载加速前缀";
-                var mirrorTip = Caption("留空则直连 GitHub 官方源；如需加速可填 https:// 开头的镜像前缀（例如 https://ghfast.top/）。");
+                mirrorBox.AccessibleName = Ui("GitHub 下载加速前缀", "GitHub mirror prefix");
+                var mirrorTip = Caption(Ui("留空则直连 GitHub 官方源；如需加速可填 https:// 开头的镜像前缀（例如 https://ghfast.top/）。", "Leave blank for GitHub or enter an HTTPS mirror prefix."));
                 mirrorTip.MaximumSize = new Size(486, 0);
                 AddRow(mirrorCard, mirrorTitle, 4);
                 AddRow(mirrorCard, mirrorBox, 4);
@@ -540,14 +541,14 @@ namespace RemoteInput
                 AddRow(content, mirrorCard, 10);
 
                 // Progress & action bar
-                var statusLabel = Caption("就绪。仅在异地组网或缺少 FFmpeg 时才需要下载。");
+                var statusLabel = Caption(Ui("就绪。仅在异地组网或缺少 FFmpeg 时才需要下载。", "Ready. Download only if required for mesh VPN or FFmpeg."));
                 statusLabel.MaximumSize = new Size(516, 0);
                 var progressBar = new ProgressBar { Dock = DockStyle.Fill, Height = 10, Style = ProgressBarStyle.Marquee, Visible = false };
                 var footer = Grid(2, Background);
                 footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
                 footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-                var cancelBtn = ActionButton("取消下载", false);
-                var closeBtn = ActionButton("完成", false);
+                var cancelBtn = ActionButton(Ui("取消下载", "Cancel download"), false);
+                var closeBtn = ActionButton(Ui("完成", "Done"), false);
                 cancelBtn.Dock = closeBtn.Dock = DockStyle.Fill;
                 cancelBtn.Margin = new Padding(0, 0, 8, 0);
                 closeBtn.Margin = Padding.Empty;
@@ -563,17 +564,17 @@ namespace RemoteInput
                     detectedEasyTierPath = FindEasyTierCore(customEasyTierPath);
                     if (String.IsNullOrEmpty(detectedEasyTierPath))
                     {
-                        etStatus.Text = "● 未检测到 easytier-core.exe（局域网直连无需此组件）";
+                        etStatus.Text = Ui("● 未检测到 easytier-core.exe（局域网直连无需此组件）", "● EasyTier not found. LAN does not require it.");
                         etStatus.ForeColor = Amber;
                     }
                     else if (MissingPacketLibrary(detectedEasyTierPath))
                     {
-                        etStatus.Text = "● 检测到 easytier-core.exe，但缺少 Packet.dll（点「一键下载官方包」自动补齐）";
+                        etStatus.Text = Ui("● 检测到 easytier-core.exe，但缺少 Packet.dll（点「一键下载官方包」自动补齐）", "● Packet.dll missing. Download the official package.");
                         etStatus.ForeColor = Amber;
                     }
                     else
                     {
-                        etStatus.Text = "● 已就绪：" + detectedEasyTierPath;
+                        etStatus.Text = Ui("● 已就绪：", "● Ready: ") + detectedEasyTierPath;
                         etStatus.ForeColor = Green;
                     }
 
@@ -581,12 +582,12 @@ namespace RemoteInput
                     string ffFound = FindFFmpegExecutable(customFFmpegPath, out ffSrc);
                     if (String.IsNullOrEmpty(ffFound))
                     {
-                        ffStatus.Text = "● 未找到 ffmpeg.exe（画面与声音传输需要此组件）";
+                        ffStatus.Text = Ui("● 未找到 ffmpeg.exe（画面与声音传输需要此组件）", "● FFmpeg missing (audio and fallback video)");
                         ffStatus.ForeColor = Red;
                     }
                     else
                     {
-                        ffStatus.Text = "● 已就绪（" + ffSrc + "）：" + ffFound;
+                        ffStatus.Text = Ui("● 已就绪（", "● Ready (") + ffSrc + "）：" + ffFound;
                         ffStatus.ForeColor = Green;
                     }
                 };
@@ -611,7 +612,7 @@ namespace RemoteInput
                     {
                         e.Cancel = true;
                         if (cts != null) cts.Cancel();
-                        statusLabel.Text = "正在取消下载…";
+                        statusLabel.Text = Ui("正在取消下载…", "Cancelling…");
                         statusLabel.ForeColor = Amber;
                     }
                 };
@@ -621,7 +622,7 @@ namespace RemoteInput
                     if (cts != null)
                     {
                         cts.Cancel();
-                        statusLabel.Text = "正在取消下载…";
+                        statusLabel.Text = Ui("正在取消下载…", "Cancelling…");
                         statusLabel.ForeColor = Amber;
                     }
                 };
@@ -645,7 +646,7 @@ namespace RemoteInput
                     if (!String.IsNullOrEmpty(detectedEasyTierPath) && !MissingPacketLibrary(detectedEasyTierPath))
                     {
                         componentUpdated = true;
-                        statusLabel.Text = "已选定完整的 EasyTier 目录。";
+                        statusLabel.Text = Ui("已选定完整的 EasyTier 目录。", "EasyTier directory selected.");
                         statusLabel.ForeColor = Green;
                     }
                 };
@@ -654,8 +655,8 @@ namespace RemoteInput
                 {
                     using (var fileDialog = new OpenFileDialog
                     {
-                        Title = "选择 ffmpeg.exe",
-                        Filter = "FFmpeg 程序 (ffmpeg.exe)|ffmpeg.exe|Windows 程序 (*.exe)|*.exe",
+                        Title = Ui("选择 ffmpeg.exe", "Select ffmpeg.exe"),
+                        Filter = Ui("FFmpeg 程序 (ffmpeg.exe)|ffmpeg.exe|Windows 程序 (*.exe)|*.exe", "FFmpeg (ffmpeg.exe)|ffmpeg.exe|Windows programs (*.exe)|*.exe"),
                         CheckFileExists = true,
                     })
                     {
@@ -665,7 +666,7 @@ namespace RemoteInput
                             SaveLauncherPrefs();
                             componentUpdated = true;
                             refreshStatus();
-                            statusLabel.Text = "已保存 ffmpeg.exe 路径。";
+                            statusLabel.Text = Ui("已保存 ffmpeg.exe 路径。", "FFmpeg path saved.");
                             statusLabel.ForeColor = Green;
                         }
                     }
@@ -677,15 +678,15 @@ namespace RemoteInput
                         string normalizedMirror;
                         if (!TryNormalizeMirrorPrefix(mirrorBox.Text, out normalizedMirror))
                         {
-                            statusLabel.Text = "加速前缀无效：仅允许留空或填写 https:// 开头的地址。";
+                            statusLabel.Text = Ui("加速前缀无效：仅允许留空或填写 https:// 开头的地址。", "Enter an HTTPS prefix or leave it blank.");
                             statusLabel.ForeColor = Red;
                             return;
                         }
                         if (MessageBox.Show(dialog,
-                            "将通过 HTTPS 从 GitHub 或组件官方网站下载 " + label +
-                            "，校验后写入或更新本地组件。下载源及所选镜像可见 IP 和请求路径。\r\n\r\n" +
-                            "可取消并手动选择已有程序。详情见 PRIVACY.md。是否继续？",
-                            "星渡 · 下载组件", MessageBoxButtons.YesNo, MessageBoxIcon.Information,
+                            Ui("将通过 HTTPS 从 GitHub 或组件官方网站下载 ", "Download via HTTPS from GitHub or the upstream site: ") + label +
+                            Ui("，校验后写入或更新本地组件。下载源及所选镜像可见 IP 和请求路径。\r\n\r\n", ". Install or update after verification. The provider and mirror can see your IP address and request path.\r\n\r\n") +
+                            Ui("可取消并手动选择已有程序。详情见 PRIVACY.md。是否继续？", "Cancel to select existing files. See PRIVACY.md. Continue?"),
+                            Ui("星渡 · 下载组件", "AstraFerry · Download"), MessageBoxButtons.YesNo, MessageBoxIcon.Information,
                             MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
                         downloadMirrorPrefix = normalizedMirror;
                         SaveLauncherPrefs();
@@ -693,7 +694,7 @@ namespace RemoteInput
                         cts = new CancellationTokenSource();
                         setBusy(true);
                         statusLabel.ForeColor = Accent;
-                        statusLabel.Text = "正在准备下载 " + label + "…";
+                        statusLabel.Text = Ui("正在准备下载 ", "Preparing ") + label + "…";
                         var reporter = new Progress<string>(msg =>
                         {
                             if (!dialog.IsDisposed) statusLabel.Text = label + "：" + msg;
@@ -707,19 +708,19 @@ namespace RemoteInput
                             refreshStatus();
                             if (!String.IsNullOrEmpty(highlightComponent))
                             {
-                                closeBtn.Text = "完成并继续";
+                                closeBtn.Text = Ui("完成并继续", "Done and continue");
                                 closeBtn.BackColor = Accent;
                                 closeBtn.ForeColor = Background;
                                 closeBtn.FlatAppearance.BorderColor = Accent;
                             }
-                            statusLabel.Text = label + " 已下载并通过 SHA-256 校验，随时可用。";
+                            statusLabel.Text = label + Ui(" 已下载并通过 SHA-256 校验，随时可用。", " downloaded and verified with SHA-256.");
                             statusLabel.ForeColor = Green;
                         }
                         catch (OperationCanceledException)
                         {
                             if (!dialog.IsDisposed)
                             {
-                                statusLabel.Text = "已取消下载。";
+                                statusLabel.Text = Ui("已取消下载。", "Download cancelled.");
                                 statusLabel.ForeColor = Amber;
                             }
                         }
@@ -727,7 +728,7 @@ namespace RemoteInput
                         {
                             if (!dialog.IsDisposed)
                             {
-                                statusLabel.Text = label + " 获取失败：" + ex.Message + "（可检查网络/填写镜像前缀，或手动选择程序）";
+                                statusLabel.Text = label + Ui(" 获取失败：", " failed: ") + ex.Message + Ui("（可检查网络/填写镜像前缀，或手动选择程序）", " (check your network, use a mirror or choose a local file)");
                                 statusLabel.ForeColor = Red;
                             }
                         }
@@ -782,7 +783,8 @@ namespace RemoteInput
                 };
 
                 content.PerformLayout();
-                dialog.ClientSize = new Size(560, Math.Max(460, content.PreferredSize.Height + 16));
+                dialog.ClientSize = new Size(560, Math.Min(Screen.FromControl(this).WorkingArea.Height - 72,
+                    Math.Max(460, content.PreferredSize.Height + 16)));
                 dialog.ShowDialog(this);
             }
 

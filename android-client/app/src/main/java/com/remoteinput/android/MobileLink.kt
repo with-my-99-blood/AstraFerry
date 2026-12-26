@@ -180,7 +180,7 @@ internal class MobileLink(private val context: Context, host: String) {
                     return Result(507, "{}")
                 }
             }
-            val label = if (route == routes.first() && routes.size > 1) "局域网" else if (routes.size > 1) "EasyTier" else "指定地址"
+            val label = if (route == routes.first() && routes.size > 1) context.getString(R.string.host_lan) else if (routes.size > 1) "EasyTier" else context.getString(R.string.host_custom)
             return Result(200, JSONObject(probe.body).put("route", label).toString())
         } finally { futures.forEach { it.cancel(true) } }
     }
@@ -204,7 +204,7 @@ internal class MobileLink(private val context: Context, host: String) {
                     val name = if (path == "/") "index.html" else path.removePrefix("/")
                     val mime = when (name) {
                         "index.html" -> "text/html"
-                        "app-protocol.js", "app-session.js", "app-keyboard.js", "app-pointer.js",
+                        "locale.js", "app-protocol.js", "app-session.js", "app-keyboard.js", "app-pointer.js",
                         "app.js", "controls.js", "layout.js", "video-offer.js", "input-guard.js" -> "application/javascript"
                         "layout.css", "style.css" -> "text/css"
                         else -> return WebResourceResponse("text/plain", "utf-8", 404, "Missing", emptyMap(), null)

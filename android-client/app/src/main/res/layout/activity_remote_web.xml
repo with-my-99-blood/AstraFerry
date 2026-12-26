@@ -44,7 +44,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:gravity="center"
-            android:text="正在连接电脑控屏页面…"
+            android:text="@string/opening_host"
             android:textColor="@color/text_primary"
             android:textSize="17sp"
             android:textStyle="bold" />
@@ -71,7 +71,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="44dp"
                 android:layout_marginEnd="10dp"
-                android:text="立即重试"
+                android:text="@string/retry_now"
                 android:textColor="@color/on_accent"
                 app:backgroundTint="@color/accent_green"
                 app:cornerRadius="12dp" />
@@ -81,7 +81,7 @@
                 style="@style/Widget.Material3.Button.OutlinedButton"
                 android:layout_width="wrap_content"
                 android:layout_height="44dp"
-                android:text="返回配置"
+                android:text="@string/back_config"
                 android:textColor="@color/text_primary"
                 app:cornerRadius="12dp"
                 app:strokeColor="@color/border_subtle" />

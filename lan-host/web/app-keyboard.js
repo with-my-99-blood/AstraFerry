@@ -5,7 +5,7 @@ function createKeyButton(code) {
   button.type = "button";
   button.className = "key";
   button.dataset.key = code;
-  button.textContent = keyNames[code] ?? code.replace(/^(Key|Digit)/, "").replace(/^Numpad/, "小键 ");
+  button.textContent = keyNames[code] ?? code.replace(/^(Key|Digit)/, "").replace(/^Numpad/, uiText("小键 "));
   if (/^(Shift|Control|Alt|Meta)(Left|Right)$/.test(code)) {
     button.classList.add("modifier");
     button.dataset.modifierKey = "true";
@@ -99,16 +99,16 @@ function renderMobileKeyboard(layer = "abc") {
       {cls: "mobile-row", keys: [
         {code: "ShiftLeft", label: "⇧", cls: "mkey-fn", flex: 1.45, modifier: true, noHint: true, aria: "Shift"},
         ..."ZXCVBNM".split("").map((ch) => ({code: "Key" + ch, label: ch})),
-        {code: "Backspace", label: "⌫", cls: "mkey-fn", flex: 1.45, noHint: true, aria: "退格"},
+        {code: "Backspace", label: "⌫", cls: "mkey-fn", flex: 1.45, noHint: true, aria: uiText("退格")},
       ]},
       {cls: "mobile-row", keys: [
-        {layer: "sym", label: "符", cls: "mkey-fn", flex: 1.25, aria: "切换到符号键盘"},
-        {layer: "num", label: "123", cls: "mkey-fn", flex: 1.35, aria: "切换到数字与功能键"},
-        {code: "Comma", label: ",", flex: 1, aria: "逗号，长按感叹号"},
-        {code: "Space", label: "空格", cls: "mkey-space", flex: 2.7, noHint: true, aria: "空格"},
-        {code: "Period", label: ".", flex: 1, aria: "句号，长按问号"},
-        {action: "ime", cls: "mkey-fn mkey-ime", flex: 1.35, aria: "中英切换（Shift）"},
-        {code: "Enter", label: "↵", cls: "mkey-fn mkey-enter", flex: 1.45, noHint: true, aria: "回车"},
+        {layer: "sym", label: uiText("符"), cls: "mkey-fn", flex: 1.25, aria: uiText("切换到符号键盘")},
+        {layer: "num", label: "123", cls: "mkey-fn", flex: 1.35, aria: uiText("切换到数字与功能键")},
+        {code: "Comma", label: ",", flex: 1, aria: uiText("逗号，长按感叹号")},
+        {code: "Space", label: uiText("空格"), cls: "mkey-space", flex: 2.7, noHint: true, aria: uiText("空格")},
+        {code: "Period", label: ".", flex: 1, aria: uiText("句号，长按问号")},
+        {action: "ime", cls: "mkey-fn mkey-ime", flex: 1.35, aria: uiText("中英切换（Shift）")},
+        {code: "Enter", label: "↵", cls: "mkey-fn mkey-enter", flex: 1.45, noHint: true, aria: uiText("回车")},
       ]},
     ];
   } else if (mobileLayer === "num") {
@@ -122,38 +122,38 @@ function renderMobileKeyboard(layer = "abc") {
         {code: "End", label: "End", cls: "mkey-small", noHint: true},
         {code: "PageUp", label: "PgUp", cls: "mkey-small", noHint: true},
         {code: "PageDown", label: "PgDn", cls: "mkey-small", noHint: true},
-        {code: "ArrowUp", label: "↑", cls: "mkey-fn", noHint: true, aria: "方向上"},
+        {code: "ArrowUp", label: "↑", cls: "mkey-fn", noHint: true, aria: uiText("方向上")},
         {code: "CapsLock", label: "Caps", cls: "mkey-small mkey-fn", noHint: true},
-        {code: "Backspace", label: "⌫", cls: "mkey-fn", flex: 1.35, noHint: true, aria: "退格"},
+        {code: "Backspace", label: "⌫", cls: "mkey-fn", flex: 1.35, noHint: true, aria: uiText("退格")},
       ]},
       {cls: "mobile-row", keys: [
-        {layer: "sym", label: "符", cls: "mkey-fn", flex: 1.25, aria: "切换到符号键盘"},
-        {layer: "abc", label: "ABC", cls: "mkey-fn", flex: 1.35, aria: "返回字母键盘"},
-        {code: "ArrowLeft", label: "←", cls: "mkey-fn", flex: 1, noHint: true, aria: "方向左"},
-        {code: "ArrowDown", label: "↓", cls: "mkey-fn", flex: 1, noHint: true, aria: "方向下"},
-        {code: "ArrowRight", label: "→", cls: "mkey-fn", flex: 1, noHint: true, aria: "方向右"},
-        {code: "Space", label: "空格", cls: "mkey-space", flex: 2.05, noHint: true, aria: "空格"},
-        {code: "Enter", label: "↵", cls: "mkey-fn mkey-enter", flex: 1.45, noHint: true, aria: "回车"},
+        {layer: "sym", label: uiText("符"), cls: "mkey-fn", flex: 1.25, aria: uiText("切换到符号键盘")},
+        {layer: "abc", label: "ABC", cls: "mkey-fn", flex: 1.35, aria: uiText("返回字母键盘")},
+        {code: "ArrowLeft", label: "←", cls: "mkey-fn", flex: 1, noHint: true, aria: uiText("方向左")},
+        {code: "ArrowDown", label: "↓", cls: "mkey-fn", flex: 1, noHint: true, aria: uiText("方向下")},
+        {code: "ArrowRight", label: "→", cls: "mkey-fn", flex: 1, noHint: true, aria: uiText("方向右")},
+        {code: "Space", label: uiText("空格"), cls: "mkey-space", flex: 2.05, noHint: true, aria: uiText("空格")},
+        {code: "Enter", label: "↵", cls: "mkey-fn mkey-enter", flex: 1.45, noHint: true, aria: uiText("回车")},
       ]},
     ];
   } else {
-    const symKey = (ch) => ({label: ch, tapCodes: mobileSymMap[ch], aria: "符号 " + ch});
+    const symKey = (ch) => ({label: ch, tapCodes: mobileSymMap[ch], aria: uiText("符号 ") + ch});
     rows = [
       {cls: "mobile-row", keys: ["!", "@", "#", "$", "%", "^", "&", "*", "(", ")"].map(symKey)},
       {cls: "mobile-row", keys: ["-", "_", "=", "+", "[", "]", "{", "}", "\\", "|"].map(symKey)},
       {cls: "mobile-row", keys: [
         ...["~", "`", ";", ":", "'", "\"", "<", ">"].map(symKey),
-        {code: "Backspace", label: "⌫", cls: "mkey-fn", flex: 1.45, noHint: true, aria: "退格"},
+        {code: "Backspace", label: "⌫", cls: "mkey-fn", flex: 1.45, noHint: true, aria: uiText("退格")},
       ]},
       {cls: "mobile-row", keys: [
-        {layer: "abc", label: "ABC", cls: "mkey-fn", flex: 1.35, aria: "返回字母键盘"},
-        {layer: "num", label: "123", cls: "mkey-fn", flex: 1.25, aria: "切换到数字键盘"},
+        {layer: "abc", label: "ABC", cls: "mkey-fn", flex: 1.35, aria: uiText("返回字母键盘")},
+        {layer: "num", label: "123", cls: "mkey-fn", flex: 1.25, aria: uiText("切换到数字键盘")},
         symKey(","),
-        {code: "Space", label: "空格", cls: "mkey-space", flex: 2.2, noHint: true, aria: "空格"},
+        {code: "Space", label: uiText("空格"), cls: "mkey-space", flex: 2.2, noHint: true, aria: uiText("空格")},
         symKey("."),
         symKey("/"),
         symKey("?"),
-        {code: "Enter", label: "↵", cls: "mkey-fn mkey-enter", flex: 1.45, noHint: true, aria: "回车"},
+        {code: "Enter", label: "↵", cls: "mkey-fn mkey-enter", flex: 1.45, noHint: true, aria: uiText("回车")},
       ]},
     ];
   }
@@ -206,7 +206,7 @@ function openImeBar() {
     if (toggle) toggle.setAttribute("aria-expanded", "true");
   }
   imeComposing = false;
-  if (imeStatus) imeStatus.textContent = "中文选词后自动发送，退格与回车实时同步。";
+  if (imeStatus) imeStatus.textContent = uiText("中文选词后自动发送，退格与回车实时同步。");
   resetImeBuffer();
   imeInput.focus();
   try { imeInput.setSelectionRange(1, 1); } catch {}
@@ -238,7 +238,7 @@ function sendImeText(text) {
   }
   if (imeStatus) {
     const preview = text.length > 18 ? text.slice(0, 18) + "…" : text;
-    imeStatus.textContent = "已发送：" + preview;
+    imeStatus.textContent = uiText("已发送：") + preview;
   }
 }
 
@@ -317,7 +317,7 @@ function hideTextEntry(discard = false) {
 }
 
 function encodeDraft(value) {
-  if (value.length > 160) throw new Error("内容较长，请分段发送。");
+  if (value.length > 160) throw new Error(uiText("内容较长，请分段发送。"));
   const packets = [];
   let text = [];
   function flush() {
@@ -335,7 +335,7 @@ function encodeDraft(value) {
     } else {
       const codepoint = character.codePointAt(0);
       if (codepoint < 32 || (codepoint >= 127 && codepoint <= 159)) {
-        throw new Error("文字中有无法发送的控制字符。");
+        throw new Error(uiText("文字中有无法发送的控制字符。"));
       }
       const bytes = encoder.encode(character);
       if (text.length + bytes.length > 16) flush();
@@ -343,7 +343,7 @@ function encodeDraft(value) {
     }
   }
   flush();
-  if (packets.length > 32) throw new Error("内容较长，请分段发送。");
+  if (packets.length > 32) throw new Error(uiText("内容较长，请分段发送。"));
   return packets;
 }
 
@@ -371,12 +371,12 @@ textForm.addEventListener("submit", (event) => {
   event.preventDefault();
   if (!active()) return;
   if (composingText) {
-    textStatus.textContent = "请先选定输入法里的文字。";
+    textStatus.textContent = uiText("请先选定输入法里的文字。");
     return;
   }
   if (owners.size) {
     resetInput(session);
-    textStatus.textContent = "已请求释放按键，请再点一次发送。";
+    textStatus.textContent = uiText("已请求释放按键，请再点一次发送。");
     return;
   }
   let packets;
@@ -389,5 +389,5 @@ textForm.addEventListener("submit", (event) => {
   const s = session;
   for (const packet of packets) if (!sendControl(s, packet)) return;
   textDraft.value = "";
-  textStatus.textContent = "已发送";
+  textStatus.textContent = uiText("已发送");
 });

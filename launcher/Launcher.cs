@@ -13,6 +13,38 @@ namespace RemoteInput
 {
     internal sealed partial class Launcher : Form
     {
+        // Read the saved choice once, before any static preset labels or instance controls are built.
+        // Do not change the process culture used by the host protocol or number parsing.
+        private static class DisplayLanguage
+        {
+            internal static readonly string Choice = ReadChoice();
+            internal static readonly bool English = Choice == "en" ||
+                (Choice == "auto" && System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en");
+
+            private static string ReadChoice()
+            {
+                try
+                {
+                    foreach (string line in File.ReadLines(LauncherPrefsPath(), System.Text.Encoding.UTF8))
+                    {
+                        if (line == "ui_language=en") return "en";
+                        if (line == "ui_language=zh") return "zh";
+                        if (line == "ui_language=auto") return "auto";
+                    }
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+                return "auto";
+            }
+        }
+
+        private readonly ComboBox languageChoice = new ComboBox();
+
+        private static string Ui(string chinese, string english)
+        {
+            return DisplayLanguage.English ? english : chinese;
+        }
+
         private static readonly Color Background = Color.FromArgb(9, 14, 32);
         private static readonly Color Panel = Color.FromArgb(18, 27, 50);
         private static readonly Color Field = Color.FromArgb(32, 45, 77);
@@ -34,9 +66,9 @@ namespace RemoteInput
         private const string InvitePrefix = "跨网配对码  ";
         private const string RestorePrefix = "--restore-settings=";
 
-        private readonly RadioButton lanMode = ModeButton("局域网");
-        private readonly RadioButton meshMode = ModeButton("异地组网 · 自动选路");
-        private readonly RadioButton remoteMode = ModeButton("自建跨网");
+        private readonly RadioButton lanMode = ModeButton(Ui("局域网", "LAN"));
+        private readonly RadioButton meshMode = ModeButton(Ui("异地组网 · 自动选路", "Mesh VPN · Auto"));
+        private readonly RadioButton remoteMode = ModeButton(Ui("自建跨网", "Self-hosted"));
         private readonly ComboBox addresses = new ComboBox();
         private readonly NumericUpDown port = new NumericUpDown();
         private readonly TextBox relay = TextField();
@@ -52,37 +84,37 @@ namespace RemoteInput
         private readonly ComboBox videoEncoder = new ComboBox();
         private readonly Label videoTip = Caption("");
         private readonly TextBox game = TextField();
-        private readonly Button chooseGame = ActionButton("选择游戏", false);
-        private readonly Button clearGame = ActionButton("清除", false);
+        private readonly Button chooseGame = ActionButton(Ui("选择游戏", "Choose game"), false);
+        private readonly Button clearGame = ActionButton(Ui("清除", "Clear"), false);
         private readonly Label modeTip = Caption("");
         private readonly Label state = Caption("");
         private readonly Label permissions = Caption("");
         private readonly Label note = Caption("");
         private readonly TextBox pairCode = TextField();
         private readonly TextBox pageUrl = TextField();
-        private readonly Button refresh = ActionButton("刷新", false);
-        private readonly Button start = ActionButton("启动主机", true);
-        private readonly Button stop = ActionButton("停止主机", false);
-        private readonly Button allowFirewall = ActionButton("放行防火墙", false);
-        private readonly Button openHotspot = ActionButton("开启热点", false);
-        private readonly Button meshGuide = ActionButton("组网教程", false);
-        private readonly Button elevate = ActionButton("以管理员身份重开", false);
-        private readonly Button copyCode = ActionButton("复制配对码", false);
-        private readonly Button copyUrl = ActionButton("复制地址", false);
-        private readonly Button open = ActionButton("打开页面", false);
+        private readonly Button refresh = ActionButton(Ui("刷新", "Refresh"), false);
+        private readonly Button start = ActionButton(Ui("启动主机", "Start host"), true);
+        private readonly Button stop = ActionButton(Ui("停止主机", "Stop host"), false);
+        private readonly Button allowFirewall = ActionButton(Ui("放行防火墙", "Allow firewall"), false);
+        private readonly Button openHotspot = ActionButton(Ui("开启热点", "Hotspot"), false);
+        private readonly Button meshGuide = ActionButton(Ui("组网教程", "VPN guide"), false);
+        private readonly Button elevate = ActionButton(Ui("以管理员身份重开", "Run as admin"), false);
+        private readonly Button copyCode = ActionButton(Ui("复制配对码", "Copy code"), false);
+        private readonly Button copyUrl = ActionButton(Ui("复制地址", "Copy URL"), false);
+        private readonly Button open = ActionButton(Ui("打开页面", "Open page"), false);
         private readonly TableLayoutPanel lanFields;
         private readonly TableLayoutPanel meshFields;
         private readonly TableLayoutPanel remoteFields;
         private readonly TextBox meshName = TextField();
         private readonly TextBox meshSecret = TextField();
         private readonly TextBox meshPeers = TextField();
-        private readonly Button randomMesh = ActionButton("随机生成", false);
-        private readonly Button showMeshSecret = ActionButton("显示", false);
-        private readonly Button toggleEasyTier = ActionButton("启动内置 EasyTier", false);
-        private readonly Button fetchEasyTier = ActionButton("一键获取", false);
-        private readonly Button copyMeshParams = ActionButton("复制手机组网参数", false);
-        private readonly Button chooseEasyTier = ActionButton("选择程序", false);
-        private readonly Button componentManager = ActionButton("组件管理", false);
+        private readonly Button randomMesh = ActionButton(Ui("随机生成", "Generate"), false);
+        private readonly Button showMeshSecret = ActionButton(Ui("显示", "Show"), false);
+        private readonly Button toggleEasyTier = ActionButton(Ui("启动内置 EasyTier", "Start EasyTier"), false);
+        private readonly Button fetchEasyTier = ActionButton(Ui("一键获取", "Download"), false);
+        private readonly Button copyMeshParams = ActionButton(Ui("复制手机组网参数", "Copy phone settings"), false);
+        private readonly Button chooseEasyTier = ActionButton(Ui("选择程序", "Browse"), false);
+        private readonly Button componentManager = ActionButton(Ui("组件管理", "Components"), false);
         private readonly Label meshStatus = Caption("");
         private readonly PictureBox qrBox = new PictureBox();
         private readonly Label qrCaption = Caption("");
@@ -109,11 +141,11 @@ namespace RemoteInput
         private string lastHostError;
         private bool updatingVideo;
         private bool updatingAddresses;
-        private readonly Button addPhone = ActionButton("添加手机", false);
-        private readonly Button manage = ActionButton("已配对设备", false);
-        private readonly CheckBox virtualScreen = new CheckBox { AutoSize = true, Text = "停用实体屏 · 仅保留虚拟显示器（可选）" };
+        private readonly Button addPhone = ActionButton(Ui("添加手机", "Add phone"), false);
+        private readonly Button manage = ActionButton(Ui("已配对设备", "Paired devices"), false);
+        private readonly CheckBox virtualScreen = new CheckBox { AutoSize = true, Text = Ui("停用实体屏 · 仅保留虚拟显示器（可选）", "Disable physical displays · virtual only") };
         private readonly LinkLabel installServiceHint = new LinkLabel { AutoSize = true, Visible = false };
-        private readonly CheckBox systemDesktopMode = new CheckBox { AutoSize = true, Text = "支持锁屏输 PIN 与 UAC（系统服务）" };
+        private readonly CheckBox systemDesktopMode = new CheckBox { AutoSize = true, Text = Ui("支持锁屏输 PIN 与 UAC（系统服务）", "Lock screen PIN and UAC (system service)") };
         private readonly TableLayoutPanel body;
         private bool loginBindingPending;
         private bool loginVerified;
@@ -138,7 +170,7 @@ namespace RemoteInput
         internal Launcher(string[] args)
         {
             Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-            Text = "星渡 AstraFerry " + Application.ProductVersion + " · Windows 主机";
+            Text = Ui("星渡 AstraFerry ", "AstraFerry ") + Application.ProductVersion + Ui(" · Windows 主机", " · Windows host");
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(694, 520);
             MinimumSize = new Size(642, 420);
@@ -160,7 +192,7 @@ namespace RemoteInput
             kicker.ForeColor = Accent;
             kicker.Font = new Font("Consolas", 9, FontStyle.Bold);
             AddRow(brand, kicker, 1);
-            var title = Caption("星渡");
+            var title = Caption(Ui("星渡", "AstraFerry"));
             title.ForeColor = Ink;
             title.Font = new Font(Font.FontFamily, 24, FontStyle.Bold);
             AddRow(brand, title, 0);
@@ -184,7 +216,7 @@ namespace RemoteInput
             AddRow(body, header, 14);
 
             var setup = StackPanel(Panel, new Padding(14, 12, 14, 12));
-            AddRow(setup, SectionTitle("连接与画质"), 7);
+            AddRow(setup, SectionTitle(Ui("连接与画质", "Connection and video")), 7);
             lanMode.Checked = true;
             var modes = Row(lanMode, meshMode, remoteMode);
 
@@ -196,7 +228,7 @@ namespace RemoteInput
             addresses.DrawMode = DrawMode.OwnerDrawFixed;
             addresses.DrawItem += DrawAddress;
             addresses.Dock = DockStyle.Fill;
-            addresses.AccessibleName = "主机网络地址";
+            addresses.AccessibleName = Ui("主机网络地址", "Host address");
             port.Minimum = 1;
             port.Maximum = 65535;
             port.Value = 8766;
@@ -204,25 +236,25 @@ namespace RemoteInput
             port.BackColor = Field;
             port.ForeColor = Ink;
             port.BorderStyle = BorderStyle.FixedSingle;
-            port.AccessibleName = "局域网端口";
+            port.AccessibleName = Ui("局域网端口", "LAN port");
             lanFields = Grid(4, Panel);
             lanFields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             for (int i = 0; i < 3; i++)
                 lanFields.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             lanFields.Controls.Add(addresses, 0, 0);
             lanFields.Controls.Add(refresh, 1, 0);
-            var portLabel = Caption("端口");
+            var portLabel = Caption(Ui("端口", "Port"));
             portLabel.Anchor = AnchorStyles.Left;
             lanFields.Controls.Add(portLabel, 2, 0);
             lanFields.Controls.Add(port, 3, 0);
             AddRow(setup, lanFields, 5);
 
-            meshName.AccessibleName = "EasyTier 网络名称";
+            meshName.AccessibleName = Ui("EasyTier 网络名称", "EasyTier network");
             meshName.MaxLength = 64;
-            meshSecret.AccessibleName = "EasyTier 网络密钥";
+            meshSecret.AccessibleName = Ui("EasyTier 网络密钥", "EasyTier secret");
             meshSecret.UseSystemPasswordChar = true;
             meshSecret.MaxLength = 64;
-            meshPeers.AccessibleName = "EasyTier 公共节点";
+            meshPeers.AccessibleName = Ui("EasyTier 公共节点", "EasyTier peers");
             meshPeers.MaxLength = 512;
             meshPeers.Text = DefaultEasyTierPeer;
             meshStatus.MaximumSize = new Size(560, 0);
@@ -231,9 +263,9 @@ namespace RemoteInput
             meshInputs.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             meshInputs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             meshInputs.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            var meshNameLabel = Caption("网络名");
-            var meshSecretLabel = Caption("网络密钥");
-            var meshPeersLabel = Caption("公共节点");
+            var meshNameLabel = Caption(Ui("网络名", "Network"));
+            var meshSecretLabel = Caption(Ui("网络密钥", "Secret"));
+            var meshPeersLabel = Caption(Ui("公共节点", "Peers"));
             meshNameLabel.Anchor = meshSecretLabel.Anchor = meshPeersLabel.Anchor = AnchorStyles.Left;
             meshInputs.Controls.Add(meshNameLabel, 0, 0);
             meshInputs.Controls.Add(meshName, 1, 0);
@@ -249,16 +281,16 @@ namespace RemoteInput
             AddRow(meshFields, meshStatus, 2);
             AddRow(setup, meshFields, 5);
 
-            relay.AccessibleName = "配对服务地址";
+            relay.AccessibleName = Ui("配对服务地址", "Pairing URL");
             relay.MaxLength = 512;
-            enrollment.AccessibleName = "主机登记密钥";
+            enrollment.AccessibleName = Ui("主机登记密钥", "Enrollment key");
             enrollment.UseSystemPasswordChar = true;
             enrollment.MaxLength = 512;
             remoteFields = Grid(2, Panel);
             remoteFields.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             remoteFields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            var serviceLabel = Caption("配对服务");
-            var keyLabel = Caption("主机登记密钥");
+            var serviceLabel = Caption(Ui("配对服务", "Pairing service"));
+            var keyLabel = Caption(Ui("主机登记密钥", "Enrollment key"));
             serviceLabel.Anchor = AnchorStyles.Left;
             keyLabel.Anchor = AnchorStyles.Left;
             remoteFields.Controls.Add(serviceLabel, 0, 0);
@@ -275,10 +307,10 @@ namespace RemoteInput
             videoGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
             videoGrid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             videoGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-            var resLabel = Caption("分辨率");
-            var fpsLabel = Caption("帧率");
-            var bitrateLabel = Caption("码率");
-            var encoderLabel = Caption("编码");
+            var resLabel = Caption(Ui("分辨率", "Resolution"));
+            var fpsLabel = Caption(Ui("帧率", "FPS"));
+            var bitrateLabel = Caption(Ui("码率", "Bitrate"));
+            var encoderLabel = Caption(Ui("编码", "Encoder"));
             resLabel.Anchor = fpsLabel.Anchor = bitrateLabel.Anchor = encoderLabel.Anchor = AnchorStyles.Left;
             fpsLabel.Margin = new Padding(10, 2, 5, 2);
             encoderLabel.Margin = new Padding(10, 2, 5, 2);
@@ -294,18 +326,18 @@ namespace RemoteInput
             videoGrid.Controls.Add(videoBitrate, 1, 1);
             videoGrid.Controls.Add(encoderLabel, 2, 1);
             videoGrid.Controls.Add(videoEncoder, 3, 1);
-            var quality = VideoRow("画面", videoProfile);
+            var quality = VideoRow(Ui("画面", "Video"), videoProfile);
             AddRow(setup, videoGrid, 5);
             videoTip.MaximumSize = new Size(550, 0);
             AddRow(setup, videoTip, 8);
 
-            demo.Text = "演练模式";
+            demo.Text = Ui("演练模式", "Simulation");
             demo.AutoSize = true;
             demo.ForeColor = Ink;
-            AddRow(setup, Row(demo, Caption("使用模拟键鼠，装有 FFmpeg 时显示测试画面。")), 0);
-            audio.Text = "同传电脑声音";
-            privacy.Text = "允许开启隐私屏";
-            speakerMute.Text = "允许手机静音电脑扬声器";
+            AddRow(setup, Row(demo, Caption(Ui("使用模拟键鼠，装有 FFmpeg 时显示测试画面。", "Simulate input and show a test pattern with FFmpeg."))), 0);
+            audio.Text = Ui("同传电脑声音", "Stream PC audio");
+            privacy.Text = Ui("允许开启隐私屏", "Allow privacy screen");
+            speakerMute.Text = Ui("允许手机静音电脑扬声器", "Allow remote speaker mute");
             audio.AutoSize = privacy.AutoSize = true;
             audio.ForeColor = privacy.ForeColor = Ink;
 
@@ -313,32 +345,36 @@ namespace RemoteInput
             speakerMute.ForeColor = Ink;
 
             var permissionTip = Caption(administrator
-                ? "管理员模式可控制管理员游戏。新的 Windows 权限确认仍需在电脑上完成。"
-                : "普通模式可控制普通桌面；切到管理员游戏时，键鼠会暂停。\r\n准备玩游戏时，请先用下方按钮以管理员身份重开，再启动主机。");
+                ? Ui("管理员模式可控制管理员游戏。新的 Windows 权限确认仍需在电脑上完成。", "Admin mode can control elevated games. Approve new Windows prompts locally.")
+                : Ui("普通模式可控制普通桌面；切到管理员游戏时，键鼠会暂停。\r\n准备玩游戏时，请先用下方按钮以管理员身份重开，再启动主机。", "Input pauses in elevated games.\r\nTo control them, reopen as administrator before starting the host."));
             permissionTip.MaximumSize = new Size(550, 0);
             permissionTip.ForeColor = administrator ? Muted : Amber;
             AddRow(setup, permissionTip, 5);
             if (administrator)
             {
                 game.ReadOnly = true;
-                game.AccessibleName = "本机已授权的游戏程序";
+                game.AccessibleName = Ui("本机已授权的游戏程序", "Approved game");
                 AddRow(setup, FieldRow(game, chooseGame, clearGame), 4);
-                AddRow(setup, Caption("选定游戏后，已配对的手机可以确认启动这个程序。"), 0);
+                AddRow(setup, Caption(Ui("选定游戏后，已配对的手机可以确认启动这个程序。", "A paired phone can launch the selected program after confirmation.")), 0);
             }
-            var advanced = ActionButton("高级设置", false);
-            var temporary = ActionButton("临时连接", false);
-            var systemSettings = ActionButton("显示与登录", false);
+            var advanced = ActionButton(Ui("高级设置", "Advanced"), false);
+            var temporary = ActionButton(Ui("临时连接", "Temporary connection"), false);
+            var systemSettings = ActionButton(Ui("显示与登录", "Display and sign-in"), false);
             systemSettings.Click += delegate { ManageSystemFeatures(); };
             componentManager.Click += delegate { ManageComponents(null); };
             var tools = WrappingRow(allowFirewall, openHotspot, meshGuide, elevate, componentManager, systemSettings);
             AddRow(setup, tools, 5);
+            ConfigureVideoChoice(languageChoice, "语言 / Language",
+                new[] { "跟随系统 / System", "简体中文", "English" });
+            languageChoice.SelectedIndex = DisplayLanguage.Choice == "zh" ? 1 : DisplayLanguage.Choice == "en" ? 2 : 0;
+            AddRow(setup, VideoRow("语言 / Language · 重启生效 / Restart required", languageChoice), 4);
             var summary = StackPanel(Panel, new Padding(14,12,14,12));
-            AddRow(summary, SectionTitle("连接方式"), 6);
+            AddRow(summary, SectionTitle(Ui("连接方式", "Connection")), 6);
             AddRow(summary, modes, 14);
             AddRow(summary, quality, 10);
-            AddRow(summary, Row(audio, privacy, speakerMute), 6);
+            AddRow(summary, WrappingRow(audio, privacy, speakerMute), 6);
             AddRow(summary, virtualScreen, 4);
-            installServiceHint.Text = "提示：安装后台系统服务后，黑屏遮罩可同步覆盖开始菜单、锁屏与 UAC（点此配置）";
+            installServiceHint.Text = Ui("提示：安装后台系统服务后，黑屏遮罩可同步覆盖开始菜单、锁屏与 UAC（点此配置）", "Configure the service to cover Start, lock screen and UAC during blackout.");
             installServiceHint.LinkColor = Accent;
             installServiceHint.ActiveLinkColor = Ink;
             installServiceHint.VisitedLinkColor = Accent;
@@ -360,24 +396,24 @@ namespace RemoteInput
                 if (privacy.Checked && !virtualScreen.Checked)
                 {
                     note.Text = SystemServiceConfigured()
-                        ? "已选择黑屏遮罩（不改分辨率与多屏布局，隐藏本地鼠标；启用系统服务可同步覆盖开始菜单、UAC 与锁屏）。"
-                        : "已选择黑屏遮罩（不改分辨率与多屏布局，隐藏本地鼠标；在「显示与登录」安装后台服务可覆盖开始菜单、UAC 与锁屏）。";
+                        ? Ui("已选择黑屏遮罩（不改分辨率与多屏布局，隐藏本地鼠标；启用系统服务可同步覆盖开始菜单、UAC 与锁屏）。", "Blackout keeps your display settings and hides the local pointer. Enable the service to cover Start, UAC and lock screens.")
+                        : Ui("已选择黑屏遮罩（不改分辨率与多屏布局，隐藏本地鼠标；在「显示与登录」安装后台服务可覆盖开始菜单、UAC 与锁屏）。", "Blackout keeps your display settings and hides the pointer. Install the service under Display and sign-in for Start, UAC and lock screens.");
                 }
                 UpdateButtons();
                 FitClientHeight();
             };
             virtualScreen.Click += delegate {
                 note.Text = virtualScreen.Checked
-                    ? "已选择虚拟显示器模式：将停用实体屏输出，可能影响多屏窗口布局或独占全屏游戏。"
+                    ? Ui("已选择虚拟显示器模式：将停用实体屏输出，可能影响多屏窗口布局或独占全屏游戏。", "Virtual display mode turns off physical outputs. This can move windows or affect exclusive full-screen games.")
                     : (SystemServiceConfigured()
-                        ? "已选择黑屏遮罩（不改分辨率与多屏布局，隐藏本地鼠标；启用系统服务可同步覆盖开始菜单、UAC 与锁屏）。"
-                        : "已选择黑屏遮罩（不改分辨率与多屏布局，隐藏本地鼠标；在「显示与登录」安装后台服务可覆盖开始菜单、UAC 与锁屏）。");
+                        ? Ui("已选择黑屏遮罩（不改分辨率与多屏布局，隐藏本地鼠标；启用系统服务可同步覆盖开始菜单、UAC 与锁屏）。", "Blackout keeps your display settings and hides the local pointer. Enable the service to cover Start, UAC and lock screens.")
+                        : Ui("已选择黑屏遮罩（不改分辨率与多屏布局，隐藏本地鼠标；在「显示与登录」安装后台服务可覆盖开始菜单、UAC 与锁屏）。", "Blackout keeps your display settings and hides the pointer. Install the service under Display and sign-in for Start, UAC and lock screens."));
             };
             AddRow(body, summary, 12);
             setup.Visible = false;
             advanced.Click += delegate {
                 setup.Visible = !setup.Visible;
-                advanced.Text = setup.Visible ? "收起设置" : "高级设置";
+                advanced.Text = setup.Visible ? Ui("收起设置", "Hide settings") : Ui("高级设置", "Advanced");
                 FitClientHeight();
                 if (setup.Visible) body.ScrollControlIntoView(setup);
             };
@@ -393,12 +429,12 @@ namespace RemoteInput
             actions.Controls.Add(advanced, 1, 0);
             AddRow(body, actions, 12);
             var devices = StackPanel(Panel, new Padding(14, 10, 14, 10));
-            AddRow(devices, SectionTitle("手机与浏览器"), 5);
-            AddRow(devices, Row(addPhone, manage, temporary), 0);
+            AddRow(devices, SectionTitle(Ui("手机与浏览器", "Phones and browsers")), 5);
+            AddRow(devices, WrappingRow(addPhone, manage, temporary), 0);
             AddRow(body, devices, 12);
 
             var pairing = StackPanel(Panel, new Padding(14, 12, 14, 12));
-            AddRow(pairing, SectionTitle("临时连接  ·  浏览器或旧版 App"), 7);
+            AddRow(pairing, SectionTitle(Ui("临时连接  ·  浏览器或旧版 App", "Temporary access · browser or older app")), 7);
             var pairingBody = Grid(2, Panel);
             pairingBody.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             pairingBody.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -406,14 +442,14 @@ namespace RemoteInput
             pairCode.ReadOnly = true;
             pairCode.Font = new Font("Consolas", 18, FontStyle.Bold);
             pairCode.ForeColor = Accent;
-            pairCode.AccessibleName = "配对码";
+            pairCode.AccessibleName = Ui("配对码", "Pairing code");
             AddRow(pairingLeft, FieldRow(pairCode, copyCode), 7);
             pageUrl.ReadOnly = true;
             pageUrl.Font = new Font("Consolas", 10);
-            pageUrl.AccessibleName = "控制页面地址";
+            pageUrl.AccessibleName = Ui("控制页面地址", "Controller URL");
             AddRow(pairingLeft, FieldRow(pageUrl, copyUrl, open), 6);
             qrCaption.MaximumSize = new Size(410, 0);
-            qrCaption.Text = "将页面地址和配对码交给你允许控制这台电脑的人。";
+            qrCaption.Text = Ui("将页面地址和配对码交给你允许控制这台电脑的人。", "Only share the URL and code with someone authorized to control this PC.");
             AddRow(pairingLeft, qrCaption, 0);
             qrBox.Size = new Size(124, 124);
             qrBox.MinimumSize = new Size(124, 124);
@@ -423,14 +459,14 @@ namespace RemoteInput
             qrBox.SizeMode = PictureBoxSizeMode.Zoom;
             qrBox.Cursor = Cursors.Hand;
             qrBox.Margin = new Padding(12, 0, 0, 0);
-            qrBox.AccessibleName = "扫码连接二维码（点击放大）";
+            qrBox.AccessibleName = Ui("扫码连接二维码（点击放大）", "Pairing QR code (click to enlarge)");
             pairingBody.Controls.Add(pairingLeft, 0, 0);
             pairingBody.Controls.Add(qrBox, 1, 0);
             AddRow(pairing, pairingBody, 0);
             pairing.Visible = false;
             temporary.Click += delegate {
                 pairing.Visible = !pairing.Visible;
-                temporary.Text = pairing.Visible ? "收起临时码" : "临时连接";
+                temporary.Text = pairing.Visible ? Ui("收起临时码", "Hide code") : Ui("临时连接", "Temporary connection");
                 FitClientHeight();
             };
             remoteMode.CheckedChanged += delegate { if (remoteMode.Checked && !pairing.Visible) temporary.PerformClick(); };
@@ -440,8 +476,8 @@ namespace RemoteInput
             note.MaximumSize = new Size(560, 0);
             AddRow(body, note, 10);
             AddRow(body, setup, 0);
-            SetState("● 等待启动", Muted);
-            note.Text = "校园网设备无法互访时，选择「异地组网」。等待连接后点「添加手机」扫码记住设备。";
+            SetState(Ui("● 等待启动", "● Ready"), Muted);
+            note.Text = Ui("校园网设备无法互访时，选择「异地组网」。等待连接后点「添加手机」扫码记住设备。", "Choose Mesh VPN on isolated networks. Once ready, use Add phone to pair.");
             AcceptButton = start;
 
             lanMode.CheckedChanged += delegate { UpdateMode(); };
@@ -467,8 +503,8 @@ namespace RemoteInput
             {
                 using (var dialog = new OpenFileDialog
                 {
-                    Title = "选择要授权远程启动的游戏",
-                    Filter = "Windows 程序 (*.exe)|*.exe",
+                    Title = Ui("选择要授权远程启动的游戏", "Choose a game to allow remote launch"),
+                    Filter = Ui("Windows 程序 (*.exe)|*.exe", "Windows programs (*.exe)|*.exe"),
                     CheckFileExists = true,
                 })
                 {
@@ -481,7 +517,7 @@ namespace RemoteInput
             showMeshSecret.Click += delegate
             {
                 meshSecret.UseSystemPasswordChar = !meshSecret.UseSystemPasswordChar;
-                showMeshSecret.Text = meshSecret.UseSystemPasswordChar ? "显示" : "隐藏";
+                showMeshSecret.Text = meshSecret.UseSystemPasswordChar ? Ui("显示", "Show") : Ui("隐藏", "Hide");
             };
             toggleEasyTier.Click += delegate { quickMesh = false; ToggleEasyTier(); };
             fetchEasyTier.Click += delegate { ManageComponents("easytier"); };
@@ -496,8 +532,8 @@ namespace RemoteInput
             };
             stop.Click += delegate { StopHost(); };
             elevate.Click += delegate { RestartElevated(false); };
-            copyCode.Click += delegate { Copy(pairCode.Text, "已复制配对码。"); };
-            copyUrl.Click += delegate { Copy(pageUrl.Text, "已复制页面地址。"); };
+            copyCode.Click += delegate { Copy(pairCode.Text, Ui("已复制配对码。", "Pairing code copied.")); };
+            copyUrl.Click += delegate { Copy(pageUrl.Text, Ui("已复制页面地址。", "URL copied.")); };
             open.Click += delegate { OpenPage(); };
             FormClosing += HandleClosing;
 
@@ -509,8 +545,8 @@ namespace RemoteInput
             if (MeshLoginConfigured()) meshMode.Checked = true;
             LoadLauncherPrefs();
             if (RestoreSettings(args))
-                note.Text = remoteMode.Checked ? "已保留连接设置，请重新填写主机登记密钥后启动。"
-                    : "已保留连接设置。确认后启动主机，并让手机重新连接。";
+                note.Text = remoteMode.Checked ? Ui("已保留连接设置，请重新填写主机登记密钥后启动。", "Settings restored. Enter the enrollment key to start.")
+                    : Ui("已保留连接设置。确认后启动主机，并让手机重新连接。", "Settings restored. Start the host and reconnect your phone.");
             UpdateMode();
             UpdateVideoTip();
             UpdatePermissionLabel();
@@ -600,6 +636,7 @@ namespace RemoteInput
                 string mode = remoteMode.Checked ? "remote" : meshMode.Checked ? "mesh" : "lan";
                 string[] lines =
                 {
+                    "ui_language=" + (languageChoice.SelectedIndex == 1 ? "zh" : languageChoice.SelectedIndex == 2 ? "en" : "auto"),
                     "mode=" + mode,
                     "port=" + ((int)port.Value).ToString(System.Globalization.CultureInfo.InvariantCulture),
                     "video_width=" + video.Width.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -661,7 +698,7 @@ namespace RemoteInput
             remoteFields.Visible = remote;
             if (remote)
             {
-                modeTip.Text = "填写自建配对服务的 HTTPS 地址和管理员提供的登记密钥。适合有公网服务器的跨网部署。";
+                modeTip.Text = Ui("填写自建配对服务的 HTTPS 地址和管理员提供的登记密钥。适合有公网服务器的跨网部署。", "Enter the HTTPS address of your pairing service and the enrollment key.");
                 modeTip.ForeColor = Muted;
             }
             else
@@ -724,7 +761,7 @@ namespace RemoteInput
             stop.Visible = !idle;
             addPhone.Visible = !remoteMode.Checked && !demo.Checked;
             start.Enabled = idle && !loginBindingPending && (hasValidAddress || (meshMode.Checked && !meshRunning));
-            start.Text = NeedsBuiltInMesh() ? "组网并启动" : "启动主机";
+            start.Text = NeedsBuiltInMesh() ? Ui("组网并启动", "Connect and start") : Ui("启动主机", "Start host");
             addPhone.Enabled = !idle && !stopping && mobilePin != null && runningAllInterfaces;
             addPhone.BackColor = addPhone.Enabled ? Accent : Field;
             addPhone.ForeColor = addPhone.Enabled ? Background : Ink;
@@ -740,10 +777,10 @@ namespace RemoteInput
             openHotspot.Enabled = !stopping;
             meshGuide.Visible = meshMode.Checked;
             meshGuide.Enabled = !stopping;
-            toggleEasyTier.Text = meshRunning ? "停止 EasyTier" :
+            toggleEasyTier.Text = meshRunning ? Ui("停止 EasyTier", "Stop EasyTier") :
                 (String.IsNullOrEmpty(detectedEasyTierPath) && !String.IsNullOrEmpty(detectedEasyTierGuiPath))
-                    ? "打开 EasyTier GUI"
-                    : "启动内置 EasyTier";
+                    ? Ui("打开 EasyTier GUI", "Open EasyTier GUI")
+                    : Ui("启动内置 EasyTier", "Start EasyTier");
             toggleEasyTier.Enabled = !stopping && !loginBindingPending;
             meshName.Enabled = meshSecret.Enabled = meshPeers.Enabled = randomMesh.Enabled = chooseEasyTier.Enabled = !meshRunning;
             fetchEasyTier.Enabled = !meshRunning && idle && !loginBindingPending;
@@ -774,7 +811,7 @@ namespace RemoteInput
 
         private void ShowError(string message)
         {
-            SetState("● 请检查设置", Red);
+            SetState(Ui("● 请检查设置", "● Check settings"), Red);
             note.Text = message;
         }
 
@@ -789,7 +826,7 @@ namespace RemoteInput
             }
             catch (System.Runtime.InteropServices.ExternalException)
             {
-                note.Text = "剪贴板暂不可用。可以选中内容后手动复制。";
+                note.Text = Ui("剪贴板暂不可用。可以选中内容后手动复制。", "Clipboard unavailable. Select the text and copy it manually.");
             }
         }
 
@@ -803,7 +840,7 @@ namespace RemoteInput
             }
             catch (System.ComponentModel.Win32Exception)
             {
-                note.Text = "无法打开默认浏览器。请复制地址后手动打开。";
+                note.Text = Ui("无法打开默认浏览器。请复制地址后手动打开。", "Cannot open the default browser. Copy the URL manually.");
             }
         }
     }

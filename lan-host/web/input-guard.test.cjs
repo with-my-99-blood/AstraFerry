@@ -15,6 +15,8 @@ const {
   clampSensitivity,
   clampLayoutScale,
   normalizeLayoutEntries,
+  readProfiles,
+  saveProfiles,
   getLayoutPreset,
   parseReticlePreference,
   scrollButtonDelta,
@@ -35,6 +37,84 @@ const {
   computeWheelState,
   isTapWithinThreshold,
 } = require('./input-guard.js');
+
+test("English overlay displays measured metrics without disclosing network addresses", async () => {
+  const vm = require("node:vm");
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const nodes = {};
+  const $ = id => nodes[id] ??= {hidden:true, addEventListener(){}, getAttribute:() => "true"};
+  const report = new Map([
+    ["transport", {type:"transport", selectedCandidatePairId:"pair"}],
+    ["pair", {remoteCandidateId:"remote", currentRoundTripTime:0.032}],
+    ["remote", {address:"192.168.1.12"}],
+    ["video", {type:"inbound-rtp", id:"stream", kind:"video", timestamp:1000, framesDecoded:1, totalDecodeTime:0.01,
+      frameWidth:1280, frameHeight:720, bytesReceived:100, packetsReceived:1, packetsLost:0}]
+  ]);
+  const session = {pc:{getStats:async () => report}, hostInfo:{route:true}};
+  const events = {};
+  const context = vm.createContext({$, session, performance, linkedApp:false, navigator:{language:"en-US"},
+    document:{documentElement:{}, querySelectorAll:() => [], addEventListener(type, cb){events[type] = cb;}}});
+  for (const file of ["locale.js", "app-session.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, file), "utf8"), context);
+  }
+  await context.updateStreamQuality(session);
+  assert.equal($("performance-hud").hidden, true);
+  report.set("video", {...report.get("video"), timestamp:2000, framesDecoded:61, totalDecodeTime:0.13,
+    bytesReceived:1250100, packetsReceived:100, packetsLost:1});
+  await context.updateStreamQuality(session);
+  assert.match($("stream-quality").textContent, /192\.168/);
+  assert.equal($("performance-hud").hidden, false);
+  assert.equal($("performance-hud").textContent, "1280×720 · Video 60 FPS · 10.0 Mb/s · RTT 32 ms · Decode 2.0 ms · Loss 1.0%");
+  const pending = context.updateStreamQuality(session);
+  context.document.hidden = true;
+  events.visibilitychange();
+  context.document.hidden = false;
+  events.visibilitychange();
+  await pending;
+  assert.equal(session.videoStats, undefined);
+  assert.equal($("performance-hud").hidden, true);
+  await context.updateStreamQuality(session);
+  assert.equal($("performance-hud").hidden, true);
+  report.set("video", {...report.get("video"), timestamp:3000, ssrc:2, framesDecoded:1});
+  await context.updateStreamQuality(session);
+  assert.equal($("performance-hud").hidden, true);
+  report.set("video", {...report.get("video"), timestamp:4000, framesDecoded:61, totalDecodeTime:undefined});
+  await context.updateStreamQuality(session);
+  assert.doesNotMatch($("performance-hud").textContent, /Decode|NaN/);
+  report.set("video", {...report.get("video"), timestamp:9000, framesDecoded:120});
+  await context.updateStreamQuality(session);
+  assert.equal($("performance-hud").hidden, true);
+});
+
+test("profiles migrate legacy controls without overwriting or leaking unrelated keys", () => {
+  const labels = new Set(["b:0"]);
+  const legacy = JSON.stringify([{value:"b:0", x:0.4, y:0.5, opacity:0.25, shape:"circle", extra:"ignored"}]);
+  const values = new Map([["remote-input.fullscreen-layout.v1", legacy]]);
+  const store = {getItem:key => values.get(key) ?? null, setItem:(k,v) => values.set(k,v)};
+  const profiles = readProfiles(store, labels, "Original");
+  assert.equal(values.size, 1);
+  assert.equal(profiles.items[0].entries[0].opacity, 0.25);
+  assert.equal(profiles.items[0].entries[0].extra, undefined);
+  profiles.items.push({name:"Second", entries:null}, {name:"Empty", entries:[]});
+  profiles.active = 1;
+  saveProfiles(store, profiles, labels);
+  assert.equal(values.get("remote-input.fullscreen-layout.v1"), legacy);
+  assert.deepEqual(readProfiles(store, labels, "Default"), profiles);
+});
+
+test("invalid profiles and storage failures are surfaced to the editor", () => {
+  const labels = new Set(["b:0"]);
+  const store = {getItem:() => null, setItem:() => { throw Error("Quota"); }};
+  const item = {name:"Profile", entries:null};
+  assert.throws(() => saveProfiles(store, {active:0,items:[item]}, labels), /Quota/);
+  for (const items of [[], [item, item], [{name:" ", entries:null}],
+    [{name:"Bad", entries:[{value:"unknown",x:0,y:0}]}],
+    Array.from({length:21}, (_, i) => ({name:String(i),entries:null}))]) {
+    assert.throws(() => saveProfiles(store, {active:0,items}, labels), /Invalid/);
+  }
+  assert.throws(() => readProfiles({getItem:() => "{"}, labels, "Default"));
+});
 
 test('filterLockedDelta drops browser warp spikes and non-finite deltas', () => {
   assert.deepEqual(filterLockedDelta(12, -8, 500), {dx: 12, dy: -8});

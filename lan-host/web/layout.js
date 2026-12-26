@@ -19,15 +19,20 @@
   const sizeSlider = byId("layout-key-size");
   const sizeValue = byId("layout-key-size-value");
   const sizeAllButton = byId("layout-size-all");
-  const storageKey = "remote-input.fullscreen-layout.v1";
+  const shareCode = byId("profile-code");
+  const profiles = byId("profile-select");
+  const nameField = byId("profile-name");
+  const profileError = byId("profile-error");
+  let editing;
+  let blocked = false;
   const maxControls = 18;
   const labels = new Map([
-    ["w:wasd", "方向轮盘"],
-    ["b:0", "左键"],
-    ["b:1", "中键"],
-    ["b:2", "右键"],
-    ["s:up", "上滚 ↑"],
-    ["s:down", "下滚 ↓"],
+    ["w:wasd", uiText("方向轮盘")],
+    ["b:0", uiText("左键")],
+    ["b:1", uiText("中键")],
+    ["b:2", uiText("右键")],
+    ["s:up", uiText("上滚 ↑")],
+    ["s:down", uiText("下滚 ↓")],
   ]);
   for (const button of byId("keyboard-keys").querySelectorAll("[data-key]")) {
     labels.set("k:" + button.dataset.key, button.textContent.trim());
@@ -39,7 +44,14 @@
     binding.append(option);
   }
 
-  let saved = readLayout();
+  let library;
+  try {
+    library = RemoteInputGuard.readProfiles(localStorage, labels, uiText("我的布局"));
+  } catch {
+    blocked = true;
+    library = {active: 0, items: [{name: "Default", entries: null}]};
+  }
+  let saved = library.items[library.active].entries;
   let draft = null;
   let selected = -1;
   let drag = null;
@@ -47,14 +59,83 @@
   let draftIsDefault = false;
   let renderedEntries;
 
-  function readLayout() {
-    try {
-      const value = JSON.parse(localStorage.getItem(storageKey));
-      return RemoteInputGuard.normalizeLayoutEntries(value, labels, maxControls);
-    } catch {
-      return null;
-    }
+  function message(text) {
+    profileError.textContent = text;
+    profileError.hidden = !text;
+    if (text) foldTools(false);
+    return false;
   }
+
+  function checkpoint() {
+    const name = nameField.value.trim();
+    if (!name || editing.items.some((p, i) => i !== editing.active && p.name === name)) {
+      profiles.value = String(editing.active);
+      return message(uiText("请填写唯一的方案名称"));
+    }
+    editing.items[editing.active] = {name, entries: draftIsDefault ? null : draft};
+    return true;
+  }
+
+  function switchTo(index) {
+    shareCode.value = "";
+    byId("profile-share").open = false;
+    editing.active = index;
+    const item = editing.items[index];
+    profiles.replaceChildren(...editing.items.map((p, i) => new Option(p.name, String(i))));
+    profiles.value = String(index);
+    nameField.value = item.name;
+    byId("profile-delete").disabled = editing.items.length === 1;
+    byId("profile-import").disabled = byId("profile-new").disabled = byId("profile-copy").disabled = editing.items.length >= 20;
+    draftIsDefault = item.entries === null;
+    draft = item.entries?.map(entry => ({...entry})) ?? defaultLayout();
+    presetSelect.value = "";
+    selected = 0;
+    message("");
+    renderLayout(true);
+  }
+
+  profiles.addEventListener("change", () => {
+    if (draft && checkpoint()) switchTo(Number(profiles.value));
+  });
+  function appendProfile(entries) {
+    let i = 1;
+    while (editing.items.some(p => p.name === uiText("布局 ") + i)) i++;
+    editing.items.push({name: uiText("布局 ") + i, entries});
+    switchTo(editing.items.length - 1);
+    nameField.select();
+  }
+  byId("profile-export").addEventListener("click", () => {
+    if (!draft) return;
+    try {
+      shareCode.value = RemoteInputGuard.exportLayout(draft, labels);
+      message("");
+      shareCode.focus();
+      shareCode.select();
+    } catch {
+      message(uiText("无法导出当前布局"));
+    }
+  });
+  byId("profile-import").addEventListener("click", () => {
+    if (!draft || editing.items.length >= 20 || !checkpoint()) return;
+    let entries;
+    try {
+      entries = RemoteInputGuard.importLayout(shareCode.value, labels);
+    } catch {
+      return message(uiText("布局代码无效或版本不支持"));
+    }
+    appendProfile(entries);
+  });
+  for (const id of ["profile-copy", "profile-new"]) {
+    byId(id).addEventListener("click", () => {
+      if (!draft || editing.items.length >= 20 || !checkpoint()) return;
+      appendProfile(id === "profile-new" ? null : editing.items[editing.active].entries);
+    });
+  }
+  byId("profile-delete").addEventListener("click", () => {
+    if (!draft || editing.items.length <= 1) return;
+    editing.items.splice(editing.active, 1);
+    switchTo(Math.min(editing.active, editing.items.length - 1));
+  });
 
   function fullscreenConnected() {
     return root.dataset.immersive === "true" && document.body.dataset.state === "connected";
@@ -216,14 +297,14 @@
   function foldTools(folded) {
     panel.dataset.folded = String(folded);
     const button = byId("layout-fold");
-    button.textContent = folded ? "布局工具" : "收起";
+    button.textContent = folded ? uiText("布局工具") : uiText("收起");
     button.setAttribute("aria-expanded", String(!folded));
     panel.scrollTop = 0;
   }
 
   function dockTools(bottom) {
     panel.dataset.dock = bottom ? "bottom" : "top";
-    byId("layout-dock").textContent = bottom ? "移到顶部" : "移到底部";
+    byId("layout-dock").textContent = bottom ? uiText("移到顶部") : uiText("移到底部");
   }
 
   byId("layout-fold").addEventListener("click", () => foldTools(panel.dataset.folded !== "true"));
@@ -239,36 +320,32 @@
     if (!byId("text-entry").hidden) byId("text-close").click();
     if (!gamesWereVisible) gameToggle.click();
     layer.hidden = false;
-    draft = saved ? saved.map((entry) => ({...entry, scale: RemoteInputGuard.clampLayoutScale(entry.scale)})) : defaultLayout();
-    draftIsDefault = saved === null;
-    selected = 0;
-    presetSelect.value = "";
+    editing = {active: library.active, items: library.items.slice()};
     gameToggle.disabled = true;
     delete panel.dataset.dragging;
     foldTools(true);
     dockTools(false);
     panel.hidden = false;
     toggle.setAttribute("aria-expanded", "true");
-    renderLayout(true);
+    switchTo(editing.active);
+    if (blocked) message(uiText("无法读取布局，已停止写入"));
     panel.focus({preventScroll: true});
   }
 
   function endEdit(commit, restoreFocus = true) {
     if (!draft) return;
     if (commit) {
-      saved = draftIsDefault ? null : draft.map((entry) => ({
-        value: entry.value,
-        opacity: entry.opacity,
-        shape: entry.shape,
-        x: clamp(entry.x),
-        y: clamp(entry.y),
-        scale: RemoteInputGuard.clampLayoutScale(entry.scale),
-      }));
+      if (blocked) return message(uiText("无法读取布局，已停止写入"));
+      if (!checkpoint()) return;
       try {
-        if (saved) localStorage.setItem(storageKey, JSON.stringify(saved));
-        else localStorage.removeItem(storageKey);
-      } catch {}
+        library = RemoteInputGuard.saveProfiles(localStorage, editing, labels);
+        saved = library.items[library.active].entries;
+      } catch {
+        return message(uiText("保存失败，请检查存储空间"));
+      }
     }
+    shareCode.value = "";
+    editing = null;
     draft = drag = null;
     root.dataset.layoutEditing = "false";
     panel.hidden = true;

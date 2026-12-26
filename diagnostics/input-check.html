@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>AstraFerry · Input check</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;padding:24px max(18px,env(safe-area-inset-left));max-width:760px;background:#090e20;color:#eef4ff;font:16px/1.55 system-ui,sans-serif}
+h1{font-size:clamp(24px,5vw,36px);margin:8px 0}h2{font-size:18px;margin:0 0 10px}
+small,output{color:#64e3fa}p{color:#acbad2}
+section{padding:16px;margin:16px 0;border:1px solid #30415b;background:#121b32;border-radius:14px}
+#pad{position:relative;overflow:hidden;height:clamp(145px,32vh,280px);display:grid;place-items:center;border:1px dashed #6890ac;border-radius:12px;touch-action:none;user-select:none;-webkit-user-select:none;background:radial-gradient(#283d5a 1px,transparent 1px) 0 0/20px 20px}
+#pad i{position:absolute;width:52px;height:52px;border-radius:50%;background:#64e3fa33;border:2px solid #64e3fa;transform:translate(-50%,-50%);pointer-events:none}
+button{background:#64e3fa;border:0;border-radius:9px;padding:11px 18px;font:inherit;color:#09172a}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}output{display:block;margin-top:10px}
+</style>
+<small>ASTRAFERRY / LOCAL TEST</small>
+<h1>输入与浏览器检测 · Input check</h1>
+<p>仅本页显示，关闭即清除。No pairing, uploads or remote input.</p>
+<section>
+<h2>浏览器 · Browser</h2>
+<pre id="caps"></pre>
+<button id="expand">切换全屏 · Full screen</button>
+<output id="result"></output>
+</section>
+<section>
+<h2>多点触控 · Multi-touch</h2>
+<div id="pad">同时按住并滑动 · Hold and drag</div>
+<output id="count"></output>
+</section>
+<section>
+<h2>手柄 · Gamepad</h2>
+<p>连接手柄，按任意键，再拨动摇杆和扳机。Connect a controller and press a button.</p>
+<pre id="axes"></pre>
+</section>
+<script>
+"use strict";
+const get = id => document.getElementById(id);
+const pad = get("pad");
+const contacts = new Map();
+let peak = 0;
+function renderCount() {
+  peak = Math.max(peak, contacts.size);
+  get("count").textContent = "Active " + contacts.size + "  /  Peak " + peak;
+}
+function release(e) {
+  contacts.get(e.pointerId)?.remove();
+  contacts.delete(e.pointerId);
+  renderCount();
+}
+function move(e) {
+  const node = contacts.get(e.pointerId);
+  if (!node) return;
+  const rect = pad.getBoundingClientRect();
+  node.style.left = e.clientX - rect.left + "px";
+  node.style.top = e.clientY - rect.top + "px";
+}
+pad.addEventListener("pointerdown", e => {
+  release(e);
+  pad.setPointerCapture(e.pointerId);
+  const point = document.createElement("i");
+  pad.append(point);
+  contacts.set(e.pointerId, point);
+  move(e);
+  renderCount();
+});
+pad.addEventListener("pointermove", move);
+for (const type of ["pointerup","pointercancel","lostpointercapture"]) pad.addEventListener(type, release);
+function capabilities() {
+  let codecs = [];
+  try {
+    codecs = (window.RTCRtpReceiver?.getCapabilities?.("video")?.codecs ?? []).map(c => c.mimeType);
+  } catch {}
+  get("caps").textContent = [
+    "Viewport  " + innerWidth + " × " + innerHeight,
+    "Secure context  " + window.isSecureContext,
+    "WebRTC  " + Boolean(window.RTCPeerConnection),
+    "Video  " + ([...new Set(codecs)].join(", ") || "unknown"),
+    "Pointer events  " + Boolean(window.PointerEvent),
+    "Fullscreen API  " + Boolean(document.fullscreenEnabled),
+    "Gamepad API  " + Boolean(navigator.getGamepads)
+  ].join("\n");
+}
+get("expand").onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+    get("result").textContent = "";
+  } catch { get("result").textContent = "当前环境不可用 · Full screen unavailable"; }
+};
+let timer;
+function poll() {
+  const lines = [];
+  try {
+    for (const p of navigator.getGamepads()) {
+      if (!p?.connected) continue;
+      lines.push("#" + p.index + " · " + (p.mapping || "raw"));
+      lines.push("Axes  " + p.axes.map(v => v.toFixed(2)).join("  "));
+      lines.push("Buttons  " + (p.buttons.map((b,i) => b.pressed || b.value > 0.01 ? i + "=" + b.value.toFixed(2) : "").filter(Boolean).join("  ") || "—"));
+    }
+    get("axes").textContent = lines.join("\n") || "等待手柄 · No active controller";
+  } catch { get("axes").textContent = "当前环境无法读取 · Gamepad unavailable"; }
+}
+function refresh() {
+  clearInterval(timer);
+  for (const pointerId of contacts.keys()) release({pointerId});
+  get("axes").textContent = "";
+  if (document.hidden) return;
+  capabilities();
+  poll();
+  timer = setInterval(poll, 80);
+}
+window.addEventListener("resize", capabilities);
+document.addEventListener("visibilitychange", refresh);
+window.addEventListener("gamepaddisconnected", poll);
+refresh();
+</script>
+</html>

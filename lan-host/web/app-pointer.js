@@ -501,7 +501,7 @@ $("pointer-lock").addEventListener("click", async () => {
   }
   const target = videoAvailable() || $("console").dataset.directAim === "true" ? screenInput : look;
   if (!target.requestPointerLock) {
-    $("look-indicator").textContent = "浏览器不支持锁定，可拖动此区域";
+    $("look-indicator").textContent = uiText("浏览器不支持锁定，可拖动此区域");
     return;
   }
   if (target === screenInput && screenMode !== "look") {
@@ -514,12 +514,12 @@ $("pointer-lock").addEventListener("click", async () => {
   } catch {
     if (!session) return;
     try { await target.requestPointerLock(); } catch {
-      $("look-indicator").textContent = "锁定失败，可拖动此区域";
+      $("look-indicator").textContent = uiText("锁定失败，可拖动此区域");
     }
   }
 });
 document.addEventListener("pointerlockerror", () => {
-  if (!locked) $("look-indicator").textContent = "锁定失败，可拖动此区域";
+  if (!locked) $("look-indicator").textContent = uiText("锁定失败，可拖动此区域");
 });
 document.addEventListener("pointerlockchange", () => {
   const wasLocked = locked;
@@ -532,7 +532,7 @@ document.addEventListener("pointerlockchange", () => {
   look.dataset.locked = String(document.pointerLockElement === look);
   screenInput.dataset.locked = String(document.pointerLockElement === screenInput);
   $("pointer-lock").setAttribute("aria-pressed", String(locked));
-  $("pointer-lock").textContent = locked ? "解除锁定" : "锁定鼠标";
+  $("pointer-lock").textContent = locked ? uiText("解除锁定") : uiText("锁定鼠标");
   updateLookHint();
   if (wasLocked && !locked && session) resetInput(session);
 });

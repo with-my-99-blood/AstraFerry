@@ -83,8 +83,8 @@ class EasyTierVpnService : VpnService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
-                safeStartForeground(buildNotification("正在断开 EasyTier 组网…"))
-                stopMeshAndSelf("已断开组网")
+                safeStartForeground(buildNotification(getString(R.string.vpn_stopping)))
+                stopMeshAndSelf(getString(R.string.vpn_stopped))
                 return START_NOT_STICKY
             }
             ACTION_START -> {
@@ -94,23 +94,23 @@ class EasyTierVpnService : VpnService() {
                 val instanceId = intent.getStringExtra(EXTRA_INSTANCE_ID).orEmpty().trim()
 
                 if (networkName.isEmpty() || networkSecret.isEmpty()) {
-                    safeStartForeground(buildNotification("缺少组网参数"))
-                    failAndStop("网络名和网络密钥不能为空")
+                    safeStartForeground(buildNotification(getString(R.string.missing_settings)))
+                    failAndStop(getString(R.string.missing_network))
                     return START_NOT_STICKY
                 }
 
                 stopping = false
-                safeStartForeground(buildNotification("正在连接组网: $networkName"))
+                safeStartForeground(buildNotification(getString(R.string.vpn_connecting, networkName)))
                 startMesh(networkName, networkSecret, peerRaw, instanceId)
                 return START_STICKY
             }
             else -> {
                 val cur = VpnStateStore.status.value
                 if (cur.phase == VpnPhase.CONNECTED && cur.tunAttached) {
-                    safeStartForeground(buildNotification("已组网 (${cur.virtualIpv4 ?: cur.networkName})"))
+                    safeStartForeground(buildNotification(getString(R.string.vpn_active, cur.virtualIpv4 ?: cur.networkName)))
                     return START_STICKY
                 }
-                safeStartForeground(buildNotification("星渡组网服务"))
+                safeStartForeground(buildNotification(getString(R.string.vpn_title)))
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -128,7 +128,7 @@ class EasyTierVpnService : VpnService() {
             val peers = EasyTierTomlBuilder.parsePeers(peerRaw)
             val badPeer = EasyTierTomlBuilder.validatePeers(peers)
             if (badPeer != null) {
-                failAndStop("公共节点格式无效: $badPeer")
+                failAndStop(getString(R.string.invalid_peer, badPeer))
                 return@launch
             }
             val effectivePeers = peers.ifEmpty { EasyTierTomlBuilder.parsePeers(AppConfig.DEFAULT_PEER) }
@@ -146,7 +146,7 @@ class EasyTierVpnService : VpnService() {
                         networkName = networkName,
                         networkSecretHash = networkSecret.hashCode(),
                         peerRaw = peerRaw,
-                        statusMessage = "正在检测公共节点连通性…",
+                        statusMessage = getString(R.string.checking_peer),
                     )
                 )
 
@@ -160,15 +160,14 @@ class EasyTierVpnService : VpnService() {
                 }
                 if (allRetiredDead) {
                     failAndStop(
-                        "公共节点 ${probeResults.first().host} 已被官方下线（DNS 无法解析）。" +
-                            "请点击界面上的「切换可用公共节点」更换为可用节点（如 tcp://183.230.36.171:11010），并确保电脑端 EasyTier 也填写相同节点。"
+                        getString(R.string.retired_peer, probeResults.first().host)
                     )
                     return@withLock
                 }
                 val anyDnsOk = probeResults.any { it.dnsOk }
                 if (!anyDnsOk && probeResults.isNotEmpty()) {
                     failAndStop(
-                        "公共节点域名无法解析（${probeResults.joinToString(", ") { it.host }}）。请检查手机网络或点「切换可用公共节点」换用直连 IP 节点。"
+                        getString(R.string.unresolved_nodes, probeResults.joinToString(", ") { it.host })
                     )
                     return@withLock
                 }
@@ -176,7 +175,7 @@ class EasyTierVpnService : VpnService() {
                     VpnStateStore.appendLog("警告: 所有 TCP 公共节点探测超时，仍尝试由 EasyTier 核心重连…")
                 }
 
-                VpnStateStore.update { it.copy(statusMessage = "正在启动 EasyTier 核心…") }
+                VpnStateStore.update { it.copy(statusMessage = getString(R.string.starting_core)) }
 
                 val listenPort = pickAvailablePort(DEFAULT_LISTEN_PORT)
                 val deviceHost = EasyTierTomlBuilder.sanitizeHostname("${Build.BRAND}-${Build.MODEL}")
@@ -195,27 +194,27 @@ class EasyTierVpnService : VpnService() {
                     val parseRc = EasyTierJNI.parseConfig(toml)
                     if (parseRc != 0) {
                         val err = EasyTierJNI.getLastError() ?: "parseConfig 返回 $parseRc"
-                        failAndStop("EasyTier 配置校验失败: $err")
+                        failAndStop(getString(R.string.mesh_config_failed, err))
                         return@withLock
                     }
 
                     val runRc = EasyTierJNI.runNetworkInstance(toml)
                     if (runRc != 0) {
                         val err = EasyTierJNI.getLastError() ?: "runNetworkInstance 返回 $runRc"
-                        failAndStop("启动 EasyTier 核心失败: $err")
+                        failAndStop(getString(R.string.mesh_core_failed, err))
                         return@withLock
                     }
                 } catch (t: Throwable) {
                     if (t is CancellationException) throw t
                     Log.e(TAG, "EasyTier JNI startup failed", t)
-                    failAndStop("EasyTier 核心异常: ${t.message ?: t.javaClass.simpleName}")
+                    failAndStop(getString(R.string.mesh_error, t.message ?: t.javaClass.simpleName))
                     return@withLock
                 }
 
                 VpnStateStore.update {
                     it.copy(
                         phase = VpnPhase.WAITING_VIRTUAL_IP,
-                        statusMessage = "核心已启动，正在连接公共节点并等待 DHCP 分配虚拟 IP…",
+                        statusMessage = getString(R.string.mesh_dhcp),
                     )
                 }
                 VpnStateStore.appendLog("EasyTier 核心启动成功，等待连接节点并分配虚拟 IP…")
@@ -293,7 +292,7 @@ class EasyTierVpnService : VpnService() {
                     }
 
                     if (!snapshot.running && !snapshot.errorMsg.isNullOrBlank()) {
-                        failAndStop("EasyTier 实例异常: ${snapshot.errorMsg}")
+                        failAndStop(getString(R.string.mesh_instance_error, snapshot.errorMsg))
                         return
                     }
 
@@ -311,11 +310,11 @@ class EasyTierVpnService : VpnService() {
 
                         val peerDesc = when {
                             snapshot.peers.isNotEmpty() ->
-                                "已连接 ${snapshot.peers.size} 台设备（本机 ${snapshot.virtualIpv4Cidr}）"
+                                getString(R.string.mesh_peers, snapshot.peers.size, snapshot.virtualIpv4Cidr)
                             snapshot.publicServerCount > 0 || snapshot.activeConnectionCount > 0 ->
-                                "组网已就绪（本机 ${snapshot.virtualIpv4Cidr}，等待电脑加入同一网络）"
+                                getString(R.string.mesh_waiting, snapshot.virtualIpv4Cidr)
                             else ->
-                                "组网已就绪（本机 ${snapshot.virtualIpv4Cidr}）"
+                                getString(R.string.mesh_available, snapshot.virtualIpv4Cidr)
                         }
 
                         VpnStateStore.update {
@@ -328,13 +327,13 @@ class EasyTierVpnService : VpnService() {
                                 tunAttached = true,
                             )
                         }
-                        updateNotification("已组网 · ${snapshot.virtualIpv4Cidr} · 对端 ${snapshot.peers.size}")
+                        updateNotification(getString(R.string.mesh_notice, snapshot.virtualIpv4Cidr, snapshot.peers.size))
                     } else {
                         val elapsed = (System.currentTimeMillis() - startMs) / 1000L
                         val waitingText = if (snapshot.hasRelayOrPeerConnection) {
-                            "已连通公共节点，正在等待分配虚拟 IP… (${elapsed}s)"
+                            getString(R.string.mesh_wait_ip, elapsed)
                         } else {
-                            "正在连接公共节点… (${elapsed}s)"
+                            getString(R.string.mesh_wait_peer, elapsed)
                         }
                         VpnStateStore.update {
                             it.copy(
@@ -347,9 +346,9 @@ class EasyTierVpnService : VpnService() {
                             val diag = buildTimeoutDiagnostics(lastSnapshot)
                             VpnStateStore.appendLog("超时诊断: $diag")
                             val hint = if (snapshot.hasRelayOrPeerConnection) {
-                                "已连上公共节点但未获得虚拟 IP（${DHCP_TIMEOUT_SECONDS}s），请确认电脑端 EasyTier 已启动且网络名/密钥一致"
+                                getString(R.string.mesh_ip_timeout, DHCP_TIMEOUT_SECONDS)
                             } else {
-                                "无法连接到公共节点（${DHCP_TIMEOUT_SECONDS}s，连接数=0），请点击「切换可用公共节点」更换节点后重试"
+                                getString(R.string.mesh_peer_timeout, DHCP_TIMEOUT_SECONDS)
                             }
                             failAndStop(hint)
                             return
@@ -359,7 +358,7 @@ class EasyTierVpnService : VpnService() {
                     val elapsed = (System.currentTimeMillis() - startMs) / 1000L
                     if (elapsed >= DHCP_TIMEOUT_SECONDS) {
                         val err = runCatching { EasyTierJNI.getLastError() }.getOrNull()
-                        failAndStop("未能获取 EasyTier 运行状态（${elapsed}s）${if (!err.isNullOrBlank()) ": $err" else ""}")
+                        failAndStop(getString(R.string.status_timeout, elapsed, if (!err.isNullOrBlank()) ": $err" else ""))
                         return
                     }
                 }
@@ -367,7 +366,7 @@ class EasyTierVpnService : VpnService() {
                 throw ce
             } catch (t: Throwable) {
                 Log.e(TAG, "Error in EasyTier poll loop", t)
-                failAndStop("组网轮询失败: ${t.message ?: t.javaClass.simpleName}")
+                failAndStop(getString(R.string.mesh_poll_error, t.message ?: t.javaClass.simpleName))
                 return
             }
 
@@ -391,7 +390,7 @@ class EasyTierVpnService : VpnService() {
         signature: String,
     ) {
         val builder = Builder()
-            .setSession("星渡 EasyTier")
+            .setSession(getString(R.string.vpn_session))
             .setBlocking(false)
             .setMtu(DEFAULT_MTU)
             .addAddress(localIp, prefixLength)
@@ -411,7 +410,7 @@ class EasyTierVpnService : VpnService() {
         }
 
         val newTun = builder.establish()
-            ?: throw IllegalStateException("系统未能创建 VPN TUN 接口（可能未授权或被其他 VPN 占用）")
+            ?: throw IllegalStateException(getString(R.string.vpn_tun_failure))
 
         val rc = try {
             EasyTierJNI.setTunFd(instanceName, newTun.fd)
@@ -423,7 +422,7 @@ class EasyTierVpnService : VpnService() {
         if (rc != 0) {
             val err = runCatching { EasyTierJNI.getLastError() }.getOrNull() ?: "rc=$rc"
             runCatching { newTun.close() }
-            throw IllegalStateException("EasyTierJNI.setTunFd 失败: $err")
+            throw IllegalStateException(getString(R.string.mesh_tun_failure, err))
         }
 
         val oldTun = synchronized(fdLock) {
@@ -486,7 +485,7 @@ class EasyTierVpnService : VpnService() {
         VpnStateStore.update {
             it.copy(
                 phase = VpnPhase.ERROR,
-                statusMessage = "组网失败",
+                statusMessage = getString(R.string.mesh_failed),
                 errorMessage = reason,
                 tunAttached = false,
             )
@@ -516,7 +515,7 @@ class EasyTierVpnService : VpnService() {
 
     override fun onRevoke() {
         super.onRevoke()
-        stopMeshAndSelf("系统 VPN 权限已收回或被其他 VPN 接管")
+        stopMeshAndSelf(getString(R.string.mesh_revoked))
     }
 
     override fun onDestroy() {
@@ -529,7 +528,7 @@ class EasyTierVpnService : VpnService() {
             VpnStateStore.set(
                 VpnStatus(
                     phase = VpnPhase.DISCONNECTED,
-                    statusMessage = "已断开组网",
+                    statusMessage = getString(R.string.vpn_stopped),
                     tunAttached = false,
                 )
             )

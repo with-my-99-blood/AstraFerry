@@ -9,17 +9,17 @@ $("pair-form").addEventListener("submit", async (event) => {
   const token = rendezvous ? pairCode.value.toUpperCase().replace(/[\s-]/g, "") : pairCode.value.trim();
   const valid = rendezvous ? /^[A-Z0-9]{12}$/.test(token) : /^[A-Za-z0-9_-]{32}$/.test(token);
   if (!valid) {
-    setStatus("error", rendezvous ? "请输入主机上的 12 位一次性配对码。" : "请粘贴主机窗口显示的 32 位配对码。");
+    setStatus("error", rendezvous ? uiText("请输入主机上的 12 位一次性配对码。") : uiText("请粘贴主机窗口显示的 32 位配对码。"));
     return;
   }
-  connect(token).catch(() => setStatus("error", "无法初始化 WebRTC 连接。"));
+  connect(token).catch(() => setStatus("error", uiText("无法初始化 WebRTC 连接。")));
 });
 $("disconnect").addEventListener("click", () => {
   const s = session;
   if (!s) {
     clearTimeout(reconnectTimer);
     reconnectTimer = undefined;
-    setStatus("idle", "已断开。");
+    setStatus("idle", uiText("已断开。"));
     return;
   }
   try {
@@ -27,7 +27,7 @@ $("disconnect").addEventListener("click", () => {
   } catch {
     // Closing the peer also tells the host to release held input.
   }
-  closeSession(s, "已断开。");
+  closeSession(s, uiText("已断开。"));
 });
 video.addEventListener("playing", () => {
   if (!session?.videoTrack || session.desktopState === "protected" || session.videoUnavailable) return;
@@ -45,13 +45,13 @@ video.addEventListener("timeupdate", () => {
 video.addEventListener("pause", () => {
   if (!session || !video.srcObject) return;
   if (screenContact || lookContact?.surface === screenInput) resetInput(session);
-  showVideoPlaceholder("画面已暂停", true);
+  showVideoPlaceholder(uiText("画面已暂停"), true);
   updateScreen();
 });
 video.addEventListener("error", () => {
   if (!session || !video.srcObject) return;
   if (screenContact || lookContact?.surface === screenInput) resetInput(session);
-  showVideoPlaceholder("浏览器无法播放主机画面，可尝试重新播放", true);
+  showVideoPlaceholder(uiText("浏览器无法播放主机画面，可尝试重新播放"), true);
   updateScreen();
 });
 videoPlay.addEventListener("click", () => playVideo(session));
@@ -107,7 +107,7 @@ function applyReticle(visible, persist = true) {
   const toggle = $("reticle-toggle");
   if (toggle) {
     toggle.setAttribute("aria-pressed", String(reticleVisible));
-    toggle.textContent = reticleVisible ? "锁视角中心准星：显示" : "锁视角中心准星：隐藏";
+    toggle.textContent = reticleVisible ? uiText("锁视角中心准星：显示") : uiText("锁视角中心准星：隐藏");
   }
   if (persist) {
     try { localStorage.setItem(reticleStorageKey, String(reticleVisible)); } catch {}
@@ -138,14 +138,14 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("pagehide", () => {
   clearTimeout(reconnectTimer);
-  if (session) closeSession(session, "已离开控制页面。");
+  if (session) closeSession(session, uiText("已离开控制页面。"));
 });
-setStatus("idle", "等待配对");
+setStatus("idle", uiText("等待配对"));
 if (linkedApp) {
-  $("pair-help").textContent = "使用这台手机已保存的授权";
+  $("pair-help").textContent = uiText("使用这台手机已保存的授权");
   pairCode.required = false;
   pairCode.disabled = true;
-  pairCode.placeholder = "已保存的设备";
+  pairCode.placeholder = uiText("已保存的设备");
   connect("");
 }
 const infoReady = linkedApp ? Promise.resolve() : fetch("/api/info", {cache: "no-store"})
@@ -153,8 +153,8 @@ const infoReady = linkedApp ? Promise.resolve() : fetch("/api/info", {cache: "no
   .then((info) => {
     hostInfo = info;
     updateVideoMode(info);
-    if (info.rendezvous) $("pair-help").textContent = "输入 Windows 主机显示的一次性配对码。";
-    if (info.video === false) showVideoPlaceholder("主机已关闭视频，键鼠仍可用");
+    if (info.rendezvous) $("pair-help").textContent = uiText("输入 Windows 主机显示的一次性配对码。");
+    if (info.video === false) showVideoPlaceholder(uiText("主机已关闭视频，键鼠仍可用"));
     if (session?.ready) readyStatus(session);
   })
   .catch(() => {});

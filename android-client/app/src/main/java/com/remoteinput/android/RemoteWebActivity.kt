@@ -16,6 +16,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.ConsoleMessage
 import android.webkit.PermissionRequest
+import android.content.pm.ActivityInfo
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -76,7 +77,7 @@ class RemoteWebActivity : AppCompatActivity() {
         targetUrl = ConfigUriParser.normalizeHostUrl(intent.getStringExtra(EXTRA_HOST_URL).orEmpty()).orEmpty()
         pairCode = intent.getStringExtra(EXTRA_PAIR_CODE).orEmpty().trim()
         if (targetUrl.isEmpty()) {
-            Toast.makeText(this, "地址无效，非私网地址请使用 HTTPS", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.invalid_address), Toast.LENGTH_SHORT).show()
             finish()
             return
         }
@@ -231,6 +232,18 @@ class RemoteWebActivity : AppCompatActivity() {
             }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                if (mobile != null && request.isForMainFrame && view.url?.startsWith("https://controller.invalid/") == true) {
+                    when (request.url.toString()) {
+                        "remoteinput://rotation/landscape" -> {
+                            if (request.hasGesture()) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                            return true
+                        }
+                        "remoteinput://rotation/system" -> {
+                            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                            return true
+                        }
+                    }
+                }
                 if (mobile != null && request.isForMainFrame && request.hasGesture() &&
                     request.url.toString() == "remoteinput://system-login") {
                     mobile?.let { requestWindowsLogin(it) }
@@ -242,6 +255,9 @@ class RemoteWebActivity : AppCompatActivity() {
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 mainFrameFailed = false
+                if (mobile != null && requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) {
+                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                }
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -260,7 +276,7 @@ class RemoteWebActivity : AppCompatActivity() {
             ) {
                 if (request?.isForMainFrame != true) return
                 mainFrameFailed = true
-                val errText = error?.description?.toString().orEmpty().ifBlank { "网络连接失败" }
+                val errText = error?.description?.toString().orEmpty().ifBlank { getString(R.string.network_error) }
                 handleMainFrameFailure(errText)
             }
         }
@@ -278,10 +294,11 @@ class RemoteWebActivity : AppCompatActivity() {
             autoRetryCount = 0
         }
         showLoadingOverlay(
-            title = if (autoRetryCount == 0) "正在连接电脑控屏页面…" else "组网链路握手完成中，重试 ($autoRetryCount/$MAX_AUTO_RETRIES)…",
+            title = if (autoRetryCount == 0) getString(R.string.opening_host) else getString(R.string.host_handshake, autoRetryCount, MAX_AUTO_RETRIES),
             message = targetUrl,
         )
-        webView.loadUrl(if (mobile != null) "https://controller.invalid/" else targetUrl)
+        val language = if (resources.configuration.locales[0].language == "en") "en" else "zh"
+        webView.loadUrl(if (mobile != null) "https://controller.invalid/?lang=$language" else targetUrl)
     }
 
     private fun handleMainFrameFailure(errorDesc: String) {
@@ -289,15 +306,15 @@ class RemoteWebActivity : AppCompatActivity() {
         if (autoRetryCount < MAX_AUTO_RETRIES) {
             autoRetryCount++
             showLoadingOverlay(
-                title = "等待主机响应，自动重试 ($autoRetryCount/$MAX_AUTO_RETRIES)…",
+                title = getString(R.string.host_retry, autoRetryCount, MAX_AUTO_RETRIES),
                 message = "$targetUrl\n($errorDesc)",
             )
             mainHandler.removeCallbacks(autoRetryRunnable)
             mainHandler.postDelayed(autoRetryRunnable, AUTO_RETRY_DELAY_MS)
         } else {
             showErrorOverlay(
-                title = "无法打开电脑控屏页面",
-                message = "目标地址: $targetUrl\n原因: $errorDesc\n\n请确认电脑端「星渡」已点击启动，且组网 IP 一致。",
+                title = getString(R.string.host_unavailable),
+                message = getString(R.string.host_connection_help, targetUrl, errorDesc),
             )
         }
     }
@@ -337,11 +354,11 @@ class RemoteWebActivity : AppCompatActivity() {
         webView.evaluateJavascript(js) { rawResult ->
             val result = rawResult?.trim('"').orEmpty()
             when (result) {
-                "submitted" -> Toast.makeText(this, "已自动填入配对码并连接", Toast.LENGTH_SHORT).show()
-                "filled" -> Toast.makeText(this, "已自动填入配对码", Toast.LENGTH_SHORT).show()
+                "submitted" -> Toast.makeText(this, getString(R.string.code_submitted), Toast.LENGTH_SHORT).show()
+                "filled" -> Toast.makeText(this, getString(R.string.code_filled), Toast.LENGTH_SHORT).show()
                 "missing" -> {
                     copyToClipboard(code)
-                    Toast.makeText(this, "配对码已复制到剪贴板", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getString(R.string.code_copied), Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -391,7 +408,7 @@ class RemoteWebActivity : AppCompatActivity() {
                     lastBackPressMs = now
                     Toast.makeText(
                         this@RemoteWebActivity,
-                        "再按一次返回配置页（组网会在后台保持连接）",
+                        getString(R.string.back_again),
                         Toast.LENGTH_SHORT,
                     ).show()
                 }

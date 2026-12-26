@@ -13,6 +13,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -81,16 +83,16 @@ class MainActivity : AppCompatActivity() {
         } else {
             pendingAutoOpenWeb = false
             if (loginHost == null && cfg != null && devices.matches(cfg.hostUrl) && devices.lan.isNotEmpty()) {
-                Toast.makeText(this, "未开启组网，尝试局域网连接", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.lan_fallback), Toast.LENGTH_SHORT).show()
                 openRemoteWeb(cfg.hostUrl, "")
-            } else Toast.makeText(this, "需要授予 VPN 权限才能启用内置 EasyTier 组网", Toast.LENGTH_LONG).show()
+            } else Toast.makeText(this, getString(R.string.vpn_needed), Toast.LENGTH_LONG).show()
         }
     }
 
     private val qrScanLauncher = registerForActivityResult(ScanContract()) { result ->
         val contents = result.contents
         if (!contents.isNullOrBlank()) {
-            importFromRawText(contents, sourceLabel = "扫码")
+            importFromRawText(contents, source = ImportSource.SCAN)
         }
     }
 
@@ -100,6 +102,26 @@ class MainActivity : AppCompatActivity() {
 
         configRepo = ConfigRepository(this)
         bindViews()
+        findViewById<View>(R.id.languageChoice).setOnClickListener {
+            val locales = AppCompatDelegate.getApplicationLocales()
+            val selected = when (if (locales.isEmpty) null else locales[0]?.language) {
+                "zh" -> 1
+                "en" -> 2
+                else -> 0
+            }
+            val choices = arrayOf(getString(R.string.lang_auto), "简体中文", "English")
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.lang_title)
+                .setSingleChoiceItems(choices, selected) { dialog, index ->
+                    dialog.dismiss()
+                    if (index != selected) {
+                        val tags = arrayOf("", "zh-CN", "en")
+                        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tags[index]))
+                    }
+                }
+                .setNegativeButton(R.string.cancel_action, null)
+                .show()
+        }
         val rootContent = findViewById<View>(R.id.rootContent)
         val baseLeft = rootContent.paddingLeft
         val baseTop = rootContent.paddingTop
@@ -114,14 +136,14 @@ class MainActivity : AppCompatActivity() {
         val toggle = findViewById<MaterialButton>(R.id.toggleConfig)
         fun showManual(open: Boolean) {
             manual.visibility = if (open) View.VISIBLE else View.GONE
-            toggle.text = if (open) "收起手动配置  ▴" else "手动配置网络与主机  ▾"
+            toggle.text = if (open) getString(R.string.hide_config) else getString(R.string.manual_config)
         }
         showManual(savedInstanceState?.getBoolean("manualOpen") == true)
         toggle.setOnClickListener { showManual(manual.visibility != View.VISIBLE) }
         loadSavedConfig()
         setupClickListeners()
         observeVpnState()
-        handleIncomingIntent(intent)
+        if (savedInstanceState == null) handleIncomingIntent(intent)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -183,14 +205,14 @@ class MainActivity : AppCompatActivity() {
             val cleanHost = cfg.hostUrl.removePrefix("http://").removePrefix("https://").trimEnd('/')
             val lan = devices.lan
             pairedHostAddress.text = if (lan.isNotEmpty() && !cleanHost.startsWith("$lan:")) {
-                "$cleanHost  ·  局域网 $lan"
+                getString(R.string.lan_address, cleanHost, lan)
             } else {
                 cleanHost
             }
             pairedHostMesh.text = if (cfg.networkName.isNotBlank()) {
-                "组网：${cfg.networkName}"
+                getString(R.string.mesh_address, cfg.networkName)
             } else {
-                "局域网已认证主机"
+                getString(R.string.trusted_lan)
             }
         }
     }
@@ -210,10 +232,10 @@ class MainActivity : AppCompatActivity() {
         btnPasteConfig.setOnClickListener {
             val clipText = readClipboardText()
             if (clipText.isNullOrBlank()) {
-                Toast.makeText(this, "剪贴板为空，请先在电脑端点击「复制手机组网参数」", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.empty_clip), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            importFromRawText(clipText, sourceLabel = "剪贴板")
+            importFromRawText(clipText, source = ImportSource.CLIPBOARD)
         }
 
         btnScanQr.setOnClickListener {
@@ -233,10 +255,10 @@ class MainActivity : AppCompatActivity() {
 
         forgetPhone.setOnClickListener {
             MaterialAlertDialogBuilder(this)
-                .setTitle("忘记本机保存的配对？")
-                .setMessage("会清除手机上的设备凭据和组网配置。要撤销电脑授权，请到电脑端的「已配对设备」操作。")
-                .setNegativeButton("取消", null)
-                .setPositiveButton("忘记") { _, _ ->
+                .setTitle(getString(R.string.forget_title))
+                .setMessage(getString(R.string.forget_body))
+                .setNegativeButton(getString(R.string.cancel_action), null)
+                .setPositiveButton(getString(R.string.forget_action)) { _, _ ->
                     devices.forget()
                     configRepo.save(AppConfig(instanceId = currentInstanceId))
                     loadSavedConfig()
@@ -250,7 +272,7 @@ class MainActivity : AppCompatActivity() {
             val cfg = readFormConfig()
             if (!devices.matches(cfg.hostUrl) || cfg.networkName.isBlank() ||
                 ConfigUriParser.extractHostIp(cfg.hostUrl) != "10.126.126.1") {
-                Toast.makeText(this, "请先用电脑的专用异地组网二维码完成添加手机", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, getString(R.string.scan_first), Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
             onConnectAndControlClicked(login = true)
@@ -261,7 +283,7 @@ class MainActivity : AppCompatActivity() {
             val cfg = readFormConfig()
             val normalizedHost = ConfigUriParser.normalizeHostUrl(cfg.hostUrl)
             if (normalizedHost == null) {
-                Toast.makeText(this, "请先填写有效的电脑地址（如 http://192.168.1.10:18443）", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, getString(R.string.valid_url), Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
             val updated = cfg.copy(hostUrl = normalizedHost)
@@ -280,7 +302,7 @@ class MainActivity : AppCompatActivity() {
             val suggested = ConfigUriParser.normalizeHostUrl("$firstPeerIp:${AppConfig.DEFAULT_PORT}") ?: return@setOnClickListener
             inputHostUrl.setText(suggested)
             configRepo.save(readFormConfig())
-            Toast.makeText(this, "已将电脑地址填入 $suggested", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.filled_host, suggested), Toast.LENGTH_SHORT).show()
         }
 
         btnToggleLogs.setOnClickListener {
@@ -293,7 +315,7 @@ class MainActivity : AppCompatActivity() {
             if (text.isNotEmpty()) {
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                 cm?.setPrimaryClip(ClipData.newPlainText("remoteinput_logs", text))
-                Toast.makeText(this, "已复制运行日志", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.logs_copied), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -301,21 +323,26 @@ class MainActivity : AppCompatActivity() {
     private fun handleIncomingIntent(intent: Intent?) {
         val dataUri = intent?.dataString ?: return
         if (dataUri.startsWith("remoteinput://", ignoreCase = true)) {
-            importFromRawText(dataUri, sourceLabel = "深度链接")
+            importFromRawText(dataUri, source = ImportSource.LINK)
         }
     }
 
-    private fun importFromRawText(rawText: String, sourceLabel: String) {
+    private enum class ImportSource(val label: Int) {
+        SCAN(R.string.scan_source), CLIPBOARD(R.string.clipboard_source), LINK(R.string.link_source)
+    }
+
+    private fun importFromRawText(rawText: String, source: ImportSource) {
+        val sourceLabel = getString(source.label)
         val parsed = ConfigUriParser.parse(rawText)
         if (parsed == null) {
             Toast.makeText(
                 this,
-                "${sourceLabel}内容不是有效的 remoteinput://mesh 配置或受支持的 HTTP(S) 地址",
+                getString(R.string.invalid_import, sourceLabel),
                 Toast.LENGTH_LONG,
             ).show()
             return
         }
-        applyParsedConfig(parsed, sourceLabel)
+        applyParsedConfig(parsed, source)
     }
 
     private fun validLanAddress(value: String): Boolean {
@@ -323,14 +350,15 @@ class MainActivity : AppCompatActivity() {
         return pieces.size == 4 && pieces.all { it.length in 1..3 && it.all(Char::isDigit) && it.toIntOrNull() in 0..255 }
     }
 
-    private fun applyParsedConfig(parsed: ParsedImportConfig, sourceLabel: String) {
+    private fun applyParsedConfig(parsed: ParsedImportConfig, source: ImportSource) {
+        val sourceLabel = getString(source.label)
         if (parsed.pin != null || parsed.invite != null) {
             val format = Regex("[A-Za-z0-9_-]{43}")
             val uri = runCatching { java.net.URI(parsed.hostUrl.orEmpty()) }.getOrNull()
-            if (sourceLabel != "扫码" || uri?.host == null || uri.port !in 1..65534 ||
+            if (source != ImportSource.SCAN || uri?.host == null || uri.port !in 1..65534 ||
                 !format.matches(parsed.pin.orEmpty()) || !format.matches(parsed.invite.orEmpty()) ||
                 (parsed.lan != null && !validLanAddress(parsed.lan))) {
-                Toast.makeText(this, "请用 App 扫描电脑上的添加手机二维码", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, getString(R.string.scan_add), Toast.LENGTH_LONG).show()
                 return
             }
             devices.remember(parsed.hostUrl.orEmpty(), parsed.pin.orEmpty(), parsed.lan.orEmpty(), parsed.invite.orEmpty())
@@ -342,11 +370,11 @@ class MainActivity : AppCompatActivity() {
         val filled = mutableListOf<String>()
         parsed.networkName?.let {
             inputNetworkName.setText(it)
-            filled.add("网络名")
+            filled.add(getString(R.string.network_label))
         }
         parsed.networkSecret?.let {
             inputNetworkSecret.setText(it)
-            filled.add("密钥")
+            filled.add(getString(R.string.secret_label))
         }
         parsed.peer?.let { importedPeer ->
             val effectivePeer = if (AppConfig.isRetiredDefaultPeerSpec(importedPeer)) {
@@ -356,21 +384,21 @@ class MainActivity : AppCompatActivity() {
                 importedPeer
             }
             inputPeer.setText(effectivePeer)
-            filled.add("节点")
+            filled.add(getString(R.string.peer_label))
         }
         parsed.hostUrl?.let {
             inputHostUrl.setText(it)
-            filled.add("电脑地址")
+            filled.add(getString(R.string.host_label))
         }
         parsed.pairCode?.let {
             inputPairCode.setText(it)
-            filled.add("配对码")
+            filled.add(getString(R.string.code_label))
         }
 
         val savedCfg = readFormConfig()
         configRepo.save(savedCfg)
         refreshPairedHostUi(savedCfg)
-        val summary = if (filled.isEmpty()) "未识别到字段" else "已从${sourceLabel}导入：${filled.joinToString("、")}"
+        val summary = if (filled.isEmpty()) getString(R.string.no_fields) else getString(R.string.imported_fields, sourceLabel, filled.joinToString(", "))
         statusDetailText.text = summary
         Toast.makeText(this, summary, Toast.LENGTH_SHORT).show()
         VpnStateStore.appendLog(summary)
@@ -385,19 +413,19 @@ class MainActivity : AppCompatActivity() {
             return
         }
         if (rawCfg.networkName.isEmpty() || rawCfg.networkSecret.isEmpty()) {
-            Toast.makeText(this, "请填写 EasyTier 网络名和网络密钥（或点「粘贴配置」）", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.need_mesh), Toast.LENGTH_LONG).show()
             return
         }
         val peers = EasyTierTomlBuilder.parsePeers(rawCfg.peer)
         val badPeer = EasyTierTomlBuilder.validatePeers(peers)
         if (badPeer != null) {
-            Toast.makeText(this, "公共节点格式无效: $badPeer", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.invalid_peer, badPeer), Toast.LENGTH_LONG).show()
             return
         }
 
         val normalizedHost = if (rawCfg.hostUrl.isNotEmpty()) {
             ConfigUriParser.normalizeHostUrl(rawCfg.hostUrl) ?: run {
-                Toast.makeText(this, "电脑地址无效，域名和公网地址请使用 HTTPS", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, getString(R.string.need_https), Toast.LENGTH_LONG).show()
                 return
             }
         } else {
@@ -421,7 +449,7 @@ class MainActivity : AppCompatActivity() {
             if (resolvedHost != null) {
                 openRemoteWeb(resolvedHost, cfg.pairCode)
             } else {
-                Toast.makeText(this, "组网已就绪，请填写电脑地址后再次点击控屏", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, getString(R.string.mesh_ready), Toast.LENGTH_LONG).show()
             }
             return
         }
@@ -457,38 +485,38 @@ class MainActivity : AppCompatActivity() {
         }
         lifecycleScope.launch {
             VpnStateStore.logs.collectLatest { lines ->
-                logViewer.text = if (lines.isEmpty()) "暂无日志" else lines.joinToString("\n")
+                logViewer.text = if (lines.isEmpty()) getString(R.string.no_logs) else lines.joinToString("\n")
                 updateLogsVisibility()
             }
         }
     }
 
     private fun renderVpnStatus(status: VpnStatus) {
-        statusDetailText.text = status.statusMessage
+        statusDetailText.text = if (status.phase == VpnPhase.DISCONNECTED) getString(R.string.vpn_stopped) else status.statusMessage
 
         when (status.phase) {
             VpnPhase.DISCONNECTED -> {
-                styleBadge("未组网", R.color.status_idle, R.color.status_idle_bg)
+                styleBadge(getString(R.string.mesh_idle), R.color.status_idle, R.color.status_idle_bg)
                 connectingProgress.visibility = View.GONE
                 btnStopVpn.visibility = View.GONE
                 btnConnectAndControl.isEnabled = true
-                btnConnectAndControl.text = "连接并控屏"
+                btnConnectAndControl.text = getString(R.string.connect_control)
                 errorBanner.visibility = View.GONE
             }
             VpnPhase.STARTING_CORE, VpnPhase.WAITING_VIRTUAL_IP -> {
-                styleBadge("组网中…", R.color.status_amber, R.color.status_amber_bg)
+                styleBadge(getString(R.string.mesh_pending), R.color.status_amber, R.color.status_amber_bg)
                 connectingProgress.visibility = View.VISIBLE
                 btnStopVpn.visibility = View.VISIBLE
                 btnConnectAndControl.isEnabled = false
-                btnConnectAndControl.text = "正在建立组网…"
+                btnConnectAndControl.text = getString(R.string.mesh_starting)
                 errorBanner.visibility = View.GONE
             }
             VpnPhase.CONNECTED -> {
-                styleBadge("已组网", R.color.accent_green, R.color.accent_green_bg)
+                styleBadge(getString(R.string.mesh_connected), R.color.accent_green, R.color.accent_green_bg)
                 connectingProgress.visibility = View.GONE
                 btnStopVpn.visibility = View.VISIBLE
                 btnConnectAndControl.isEnabled = true
-                btnConnectAndControl.text = "进入远程控屏"
+                btnConnectAndControl.text = getString(R.string.open_control)
                 errorBanner.visibility = View.GONE
 
                 if (pendingAutoOpenWeb && status.tunAttached) {
@@ -505,13 +533,13 @@ class MainActivity : AppCompatActivity() {
             VpnPhase.ERROR -> {
                 loginHost = null
                 pendingAutoOpenWeb = false
-                styleBadge("连接失败", R.color.status_red, R.color.status_red_bg)
+                styleBadge(getString(R.string.failed_connect), R.color.status_red, R.color.status_red_bg)
                 connectingProgress.visibility = View.GONE
                 btnStopVpn.visibility = View.GONE
                 btnConnectAndControl.isEnabled = true
-                btnConnectAndControl.text = "重试连接并控屏"
+                btnConnectAndControl.text = getString(R.string.retry_connect)
                 errorBanner.visibility = View.VISIBLE
-                errorBanner.text = status.errorMessage ?: "未知错误，请展开运行日志查看详情"
+                errorBanner.text = status.errorMessage ?: getString(R.string.unknown_failure)
                 if (!logsExpanded) {
                     logsExpanded = true
                     updateLogsVisibility()
@@ -521,7 +549,7 @@ class MainActivity : AppCompatActivity() {
 
         if (!status.virtualIpv4.isNullOrBlank()) {
             virtualIpText.visibility = View.VISIBLE
-            virtualIpText.text = "本机虚拟 IP: ${status.virtualIpv4}"
+            virtualIpText.text = getString(R.string.local_virtual_ip, status.virtualIpv4)
         } else {
             virtualIpText.visibility = View.GONE
         }
@@ -529,7 +557,7 @@ class MainActivity : AppCompatActivity() {
         if (status.peers.isNotEmpty()) {
             peersInfoText.visibility = View.VISIBLE
             val peerList = status.peers.joinToString("  ·  ") { "${it.hostname} (${it.ipv4})" }
-            peersInfoText.text = "已发现对端节点（点此填入电脑地址）: $peerList"
+            peersInfoText.text = getString(R.string.known_peers, peerList)
         } else {
             peersInfoText.visibility = View.GONE
         }
@@ -568,23 +596,26 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateLogsVisibility() {
         val hasLogs = VpnStateStore.logs.value.isNotEmpty()
-        btnToggleLogs.text = if (logsExpanded) "收起运行日志 ▴" else "展开运行日志 ▾"
+        btnToggleLogs.text = if (logsExpanded) getString(R.string.hide_logs) else getString(R.string.show_logs)
         logViewer.visibility = if (logsExpanded) View.VISIBLE else View.GONE
         btnCopyLogs.visibility = if (logsExpanded && hasLogs) View.VISIBLE else View.GONE
     }
 
     private fun showPeerPresetDialog() {
-        val labels = AppConfig.PEER_PRESETS.map { "${it.label}\n${it.uri}" }.toTypedArray()
+        val names = resources.getStringArray(R.array.peer_names)
+        val labels = AppConfig.PEER_PRESETS.mapIndexed { index, peer ->
+            "${names.getOrElse(index) { peer.label }}\n${peer.uri}"
+        }.toTypedArray()
         MaterialAlertDialogBuilder(this)
-            .setTitle("选择可用公共节点")
+            .setTitle(getString(R.string.pick_peer))
             .setItems(labels) { _, which ->
                 val preset = AppConfig.PEER_PRESETS[which]
                 inputPeer.setText(preset.uri)
                 configRepo.save(readFormConfig())
-                Toast.makeText(this, "已切换公共节点：${preset.label}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.selected_peer, names.getOrElse(which) { preset.label }), Toast.LENGTH_SHORT).show()
                 VpnStateStore.appendLog("手动切换公共节点: ${preset.uri}")
             }
-            .setNegativeButton("取消", null)
+            .setNegativeButton(getString(R.string.cancel_action), null)
             .show()
     }
 

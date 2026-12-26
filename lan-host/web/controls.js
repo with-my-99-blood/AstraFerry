@@ -75,8 +75,8 @@
     moveModeKeys.setAttribute("aria-pressed", String(moveMode === "keys"));
     moveModeWheel.setAttribute("aria-pressed", String(moveMode === "wheel"));
     fullscreenMoveMode.setAttribute("aria-pressed", String(moveMode === "wheel"));
-    fullscreenMoveMode.textContent = moveMode === "wheel" ? "方向控制：虚拟轮盘" : "方向控制：WASD 按键";
-    fullscreenMoveMode.title = moveMode === "wheel" ? "当前：方向轮盘（点按切回 WASD 按键）" : "当前：WASD 按键（点按切换方向轮盘）";
+    fullscreenMoveMode.textContent = moveMode === "wheel" ? uiText("方向控制：虚拟轮盘") : uiText("方向控制：WASD 按键");
+    fullscreenMoveMode.title = moveMode === "wheel" ? uiText("当前：方向轮盘（点按切回 WASD 按键）") : uiText("当前：WASD 按键（点按切换方向轮盘）");
     fullscreenMoveMode.setAttribute("aria-label", fullscreenMoveMode.title);
     if (notify) {
       document.dispatchEvent(new CustomEvent("remote-move-mode-change", {detail: {mode: moveMode}}));
@@ -87,7 +87,7 @@
     dockExpanded = Boolean(expanded);
     consoleRoot.dataset.dockExpanded = String(dockExpanded);
     dockToggle.setAttribute("aria-expanded", String(dockExpanded));
-    dockToggle.title = dockExpanded ? "收起控制栏" : "展开控制栏";
+    dockToggle.title = dockExpanded ? uiText("收起控制栏") : uiText("展开控制栏");
     dockToggle.setAttribute("aria-label", dockToggle.title);
     const chevron = dockToggle.querySelector(".dock-chevron");
     if (chevron) chevron.textContent = dockExpanded ? "▴" : "▾";
@@ -129,18 +129,60 @@
     immersivePointerLock.setAttribute("aria-pressed", pointerLock.getAttribute("aria-pressed"));
   }
 
+  const landscape = byId("landscape-toggle");
+  const nativeRotation = globalThis.location?.origin === "https://controller.invalid";
+  let rotationRequest = 0;
+  let landscapeActive = false;
+  function releaseLandscape() {
+    rotationRequest++;
+    if (landscapeActive || landscape.disabled) {
+      if (nativeRotation) location.href = "remoteinput://rotation/system";
+      else try { window.screen?.orientation?.unlock?.(); } catch {}
+    }
+    landscape.disabled = landscapeActive = false;
+    landscape.setAttribute("aria-pressed", "false");
+    landscape.textContent = uiText("锁定横屏");
+  }
+  landscape.addEventListener("click", async () => {
+    if (!immersive || landscape.disabled) return;
+    if (landscapeActive) {
+      releaseLandscape();
+      byId("session-menu-close").click();
+      return;
+    }
+    const request = ++rotationRequest;
+    landscape.disabled = true;
+    try {
+      if (nativeRotation) location.href = "remoteinput://rotation/landscape";
+      else await window.screen.orientation.lock("landscape");
+      if (request !== rotationRequest) {
+        if (!landscapeActive && !landscape.disabled) window.screen.orientation.unlock();
+        return;
+      }
+      landscapeActive = true;
+      landscape.setAttribute("aria-pressed", "true");
+      landscape.textContent = uiText("跟随系统方向");
+      byId("session-menu-close").click();
+    } catch {
+      if (request === rotationRequest) featureStatus(uiText("当前浏览器无法锁定横屏，请开启系统自动旋转后横握手机。"));
+    } finally {
+      if (request === rotationRequest) landscape.disabled = false;
+    }
+  });
+
   function setImmersive(enabled) {
     const enteringImmersive = enabled && !immersive;
     immersive = enabled;
     consoleRoot.dataset.immersive = String(enabled);
     document.body.classList.toggle("immersive-view", enabled);
     fullscreenToggle.setAttribute("aria-pressed", String(enabled));
-    fullscreenToggle.title = enabled ? "退出全屏" : "全屏";
+    fullscreenToggle.title = enabled ? uiText("退出全屏") : uiText("全屏");
     fullscreenToggle.setAttribute("aria-label", fullscreenToggle.title);
     if (enteringImmersive) {
       setDockExpanded(false);
     }
     if (!enabled) {
+      releaseLandscape();
       setDockExpanded(false);
       consoleRoot.dataset.gameControls = "false";
       gameToggle.setAttribute("aria-pressed", "false");
@@ -234,7 +276,8 @@
       setImmersive(true);
     } else if (immersive && !inPage) {
       // Some mobile browsers end native fullscreen when the OS keyboard opens.
-      if (!leaving && (document.activeElement === draft || document.activeElement === imeInput)) enterInPage();
+      const typing = [draft, imeInput, byId("profile-name"), byId("profile-code")].includes(document.activeElement);
+      if (!leaving && typing) enterInPage();
       else setImmersive(false);
     }
   });

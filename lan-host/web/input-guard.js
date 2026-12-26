@@ -400,7 +400,59 @@
     return null;
   }
 
+  // A null layout follows the built-in controls. An empty array hides them all.
+  const profileKey = "remote-input.profiles.v1";
+  function readProfiles(store, labels, defaultName) {
+    const raw = store.getItem(profileKey);
+    return validateProfiles(raw === null
+      ? {active: 0, items: [{name: defaultName, entries: JSON.parse(store.getItem("remote-input.fullscreen-layout.v1"))}]}
+      : JSON.parse(raw), labels);
+  }
+
+  function validateProfiles(data, labels) {
+    if (!Array.isArray(data?.items) || data.items.length > 20 ||
+        !Number.isInteger(data.active) || !data.items[data.active]) throw Error("Invalid profiles");
+    const names = new Set();
+    const items = data.items.map(({name, entries}) => {
+      if (typeof name !== "string" || !name.trim() || name.length > 32 || names.has(name)) throw Error("Invalid name");
+      names.add(name);
+      const clean = normalizeLayoutEntries(entries, labels);
+      if (entries !== null && !clean) throw Error("Invalid bindings");
+      return {name, entries: clean};
+    });
+    return {active: data.active, items};
+  }
+
+  function saveProfiles(store, data, labels) {
+    const checked = validateProfiles(data, labels);
+    store.setItem(profileKey, JSON.stringify(checked));
+    return checked;
+  }
+
+  // Portable profiles never carry names, device settings, credentials or URLs.
+  function exportLayout(entries, labels) {
+    const keys = normalizeLayoutEntries(entries, labels);
+    if (!keys) throw Error("Invalid layout");
+    return JSON.stringify({format: "AstraFerry.layout", version: 1, keys});
+  }
+
+  function importLayout(text, labels) {
+    if (typeof text !== "string" || text.length > 8192) throw Error("Invalid length");
+    const data = JSON.parse(text);
+    if (data?.format !== "AstraFerry.layout" || data.version !== 1 ||
+        Object.keys(data).length !== 3) throw Error("Unsupported format");
+    const keys = normalizeLayoutEntries(data.keys, labels);
+    if (!keys || data.keys.some(entry =>
+      Object.keys(entry).some(key => !["value","x","y","scale","opacity","shape"].includes(key)) ||
+      (entry.shape !== undefined && !["circle","square"].includes(entry.shape)) ||
+      (entry.opacity !== undefined && (!Number.isFinite(entry.opacity) || entry.opacity < 0 || entry.opacity > 1)) ||
+      (entry.scale !== undefined && entry.scale !== clampLayoutScale(entry.scale)))) throw Error("Invalid layout");
+    return keys;
+  }
+
   const api = {
+    exportLayout, importLayout,
+    readProfiles, saveProfiles,
     MIN_SENSITIVITY,
     MAX_SENSITIVITY,
     MIN_LAYOUT_SCALE,

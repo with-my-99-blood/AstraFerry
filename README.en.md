@@ -6,7 +6,7 @@
 
 Stream a Windows desktop to an Android device or a web browser. Use your phone as a touchscreen, type with its keyboard, or play a PC game with custom controls. You can hold a movement key with one thumb while aiming with the other.
 
-**For a first session, all you need is a Windows x64 PC and a browser on the same trusted network.** The interface is in Chinese. This guide pairs each English instruction with the label you will see on screen.
+**For a first session, all you need is a Windows x64 PC and a browser on the same trusted network.** The v1.4.0 interface is in Chinese. This guide pairs each English instruction with its on-screen label. If you build from source, see the [1.4.1 preview controls](QuickStart.md#preview-controls-in-141) for language selection, game layouts and the performance overlay.
 
 [Quick start](#quick-start) · [Android](#pair-an-android-device) · [Remote access](#connect-from-another-network) · [Touch controls](#touch-controls) · [Video settings](#video-settings) · [Troubleshooting](#troubleshooting) · [Build](#build-from-source)
 

@@ -26,9 +26,9 @@ const motionLabel = "input-motion-v1";
 const maxDelta = 32767;
 const linkedApp = location.origin === "https://controller.invalid";
 const desktopStatus = {
-  protected: "Windows 安全桌面 · 控制暂停",
-  elevated: "键鼠已暂停 · 当前窗口需要管理员权限",
-  blocked: "Windows 暂停接收远程键鼠",
+  protected: uiText("Windows 安全桌面 · 控制暂停"),
+  elevated: uiText("键鼠已暂停 · 当前窗口需要管理员权限"),
+  blocked: uiText("Windows 暂停接收远程键鼠"),
 };
 const shortcutKeys = [
   ["Ctrl + C", "ControlLeft", "KeyC"],
@@ -53,17 +53,17 @@ const keyboardRows = [
   ["NumpadEqual", "NumpadComma", "IntlRo", "IntlYen"],
 ];
 const keyNames = {
-  Escape: "Esc", Backquote: "`", Minus: "-", Equal: "=", Backspace: "退格", Tab: "Tab",
+  Escape: "Esc", Backquote: "`", Minus: "-", Equal: "=", Backspace: uiText("退格"), Tab: "Tab",
   BracketLeft: "[", BracketRight: "]", Backslash: "\\", CapsLock: "Caps", Semicolon: ";",
   Quote: "'", Enter: "Enter", ShiftLeft: "L Shift", ShiftRight: "R Shift", Comma: ",",
   Period: ".", Slash: "/", ControlLeft: "L Ctrl", ControlRight: "R Ctrl",
   MetaLeft: "L Win", MetaRight: "R Win", AltLeft: "L Alt", AltRight: "R Alt",
-  Space: "空格", ContextMenu: "菜单", PrintScreen: "PrtSc", ScrollLock: "ScrLk",
+  Space: uiText("空格"), ContextMenu: uiText("菜单"), PrintScreen: "PrtSc", ScrollLock: "ScrLk",
   Insert: "Ins", Delete: "Del", PageUp: "PgUp", PageDown: "PgDn",
   ArrowUp: "↑", ArrowLeft: "←", ArrowDown: "↓", ArrowRight: "→",
-  NumLock: "Num", NumpadDivide: "小键 /", NumpadMultiply: "小键 *", NumpadSubtract: "小键 -",
-  NumpadAdd: "小键 +", NumpadDecimal: "小键 .", NumpadEnter: "小键 ↵",
-  NumpadEqual: "小键 =", NumpadComma: "小键 ,", IntlBackslash: "ISO \\",
+  NumLock: "Num", NumpadDivide: uiText("小键 /"), NumpadMultiply: uiText("小键 *"), NumpadSubtract: uiText("小键 -"),
+  NumpadAdd: uiText("小键 +"), NumpadDecimal: uiText("小键 ."), NumpadEnter: uiText("小键 ↵"),
+  NumpadEqual: uiText("小键 ="), NumpadComma: uiText("小键 ,"), IntlBackslash: "ISO \\",
   IntlRo: "JIS ろ", IntlYen: "JIS ¥",
 };
 const encoder = new TextEncoder();
@@ -124,8 +124,8 @@ function setStatus(state, message) {
   if (imeInput) imeInput.disabled = protectedDesktop || !active();
   $("keyboard-toggle").disabled = protectedDesktop;
   $("fullscreen-keyboard-toggle").disabled = protectedDesktop;
-  const notice = desktop === "elevated" ? "当前窗口以管理员权限运行，普通主机无法控制。请在电脑停止主机，再点「以管理员身份重开」并重新配对。" :
-    desktop === "blocked" ? "Windows 暂停接收键鼠。可在电脑上切换窗口后重试。" : "";
+  const notice = desktop === "elevated" ? uiText("当前窗口以管理员权限运行，普通主机无法控制。请在电脑停止主机，再点「以管理员身份重开」并重新配对。") :
+    desktop === "blocked" ? uiText("Windows 暂停接收键鼠。可在电脑上切换窗口后重试。") : "";
   inputPausedNote.textContent = notice;
   inputPausedNote.hidden = !notice;
   updateSessionTools();
@@ -154,9 +154,9 @@ function updateScreen() {
 }
 
 function updateLookHint() {
-  $("look-indicator").textContent = locked ? "鼠标已锁定 · 按 Esc 退出" :
+  $("look-indicator").textContent = locked ? uiText("鼠标已锁定 · 按 Esc 退出") :
     screenMode === "look" && $("console").dataset.directAim === "true" ?
-      "视角已锁定 · 直接滑动画面转镜头" : "左手按住移动键，右手滑动视角。";
+      uiText("视角已锁定 · 直接滑动画面转镜头") : uiText("左手按住移动键，右手滑动视角。");
 }
 
 function frame(opcode, size) {
@@ -206,11 +206,11 @@ function takeSequence(s) {
 function sendControl(s, message) {
   if (session !== s || s.control.readyState !== "open") return false;
   try {
-    if (s.control.bufferedAmount > 32768) throw new Error("控制通道积压");
+    if (s.control.bufferedAmount > 32768) throw new Error(uiText("控制通道积压"));
     s.control.send(message);
     return true;
   } catch {
-    loseConnection(s, "控制通道已中断。");
+    loseConnection(s, uiText("控制通道已中断。"));
     return false;
   }
 }
@@ -273,10 +273,10 @@ function syncModifierLatchUI() {
     if (modifierLatch.enabled) {
       const names = Array.from(modifierLatch.latched).map((code) => modifierShortNames[code] || code);
       keyboardNote.textContent = names.length ?
-        "已开启选中修饰（已锁定：" + names.join(" + ") + "）：点按按键发送组合键，再点「选中修饰」全部释放。" :
-        "已开启选中修饰：点按 Ctrl / Shift / Alt / Win 锁定按下，再点「选中修饰」全部释放。";
+        uiText("已开启选中修饰（已锁定：") + names.join(" + ") + uiText("）：点按按键发送组合键，再点「选中修饰」全部释放。") :
+        uiText("已开启选中修饰：点按 Ctrl / Shift / Alt / Win 锁定按下，再点「选中修饰」全部释放。");
     } else {
-      keyboardNote.textContent = "点按「选中修饰」可锁定组合修饰键；长按字母键可输入上方符号。";
+      keyboardNote.textContent = uiText("点按「选中修饰」可锁定组合修饰键；长按字母键可输入上方符号。");
     }
   }
 }
@@ -430,7 +430,7 @@ function resetInput(s, force = false) {
   if (s.desktopState !== "available" || (!force && s.epoch !== 0 && !s.ready)) return;
   clearLocalInput();
   if (s.epoch === 0xffffffff) {
-    closeSession(s, "输入会话已到期，请重新配对。", "error");
+    closeSession(s, uiText("输入会话已到期，请重新配对。"), "error");
     return;
   }
   s.ready = false;
@@ -438,7 +438,7 @@ function resetInput(s, force = false) {
   s.epoch += 1;
   s.resetAt = performance.now();
   s.resetSentAt = s.resetAt;
-  if (s.everReady) setStatus("connected", "正在恢复控制…");
+  if (s.everReady) setStatus("connected", uiText("正在恢复控制…"));
   if (s.desktopResume !== undefined) {
     if (!sendControl(s, "desktop-ready:" + s.desktopResume)) return;
     s.desktopResume = undefined;
@@ -492,6 +492,6 @@ function flushMotion() {
   try {
     s.motion.send(point ? positionPacket(s, seq, point) : motionPacket(s.epoch, seq, x, y));
   } catch {
-    loseConnection(s, "移动通道已中断。");
+    loseConnection(s, uiText("移动通道已中断。"));
   }
 }

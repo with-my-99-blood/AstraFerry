@@ -13,6 +13,21 @@
 3. 点「临时连接」，用手机浏览器打开电脑显示的地址，输入配对码。如果打不开，检查两端是否在同一网络、路由器是否隔离设备，以及 Windows 防火墙是否允许主机在该网络通信。
 4. 看到桌面后点按测试。想玩游戏时，将游戏切到前台，在手机全屏界面打开游戏按键。结束时点「断开」或在电脑端停止主机。
 
+## 1.4.1 预览版操作
+
+- **语言**　在 Windows「高级设置」里选「语言 / Language」，正常关闭并重启启动器后生效。Android 在首页点「简体中文 / English」，内置操控台随应用切换。用浏览器连接时，可在配对前选择语言。
+- **横屏**　全屏后点「⋯ → 锁定横屏」。点「跟随系统方向」或退出全屏可解除锁定。浏览器不支持时请手动开启自动旋转。
+- **游戏布局**　进入全屏，打开「⋯ → 自定义游戏按键布局 → 布局工具」。可新建、复制、重命名或删除本机方案，最多 20 套，每套最多 18 个控件。开始编辑时会释放已按住的键。点「保存」应用当前选择，点「取消」放弃本次修改。
+- **跨设备复用**　在「导入与导出」里生成布局代码，复制到另一端并导入为新方案。预览后保存。代码只含格式版本与按键设置，不含方案名称、主机地址和配对信息。
+- **性能**　连接后点「⋯ → 性能悬浮窗」。按浏览器提供的数据展示分辨率、解码帧率、接收码率、网络往返时间、平均每帧解码耗时和丢包率。网络往返时间无法代表从触屏到看见反馈的总延迟。
+
+## Preview controls in 1.4.1
+
+- Choose **语言 / Language** under **高级设置 / Advanced** and restart the Windows launcher. On Android, tap **简体中文 / English** on the home screen. In a browser, choose a language before pairing.
+- Select **⋯ → Lock landscape** in full screen. Choose **Use system orientation** or exit full screen to release the lock.
+- In full screen, open **⋯ → Edit game layouts → Tools**. Editing releases held keys. Keep up to 20 local profiles with up to 18 controls each. **Import and export** lets you copy a layout code between devices. Preview it and tap **Save** to apply it. **Cancel** discards the edits.
+- Open **⋯ → Performance overlay** for live video and network statistics. Available metrics depend on the browser. Round-trip time measures the network portion of input latency.
+
 ## 离开宿舍也能连
 
 Windows 版 EasyTier 2.6.4 依赖官方包中的 `Packet.dll`（公开 ZIP 不直接携带该文件）。首次点 **「组网并启动」** 或在 **「高级设置 → 组件管理」** 点 **「一键下载官方包」**，启动器会在确认后拉取 EasyTier v2.6.4 官方包并强制校验 SHA-256 后自动配置（支持填写可选 HTTPS 镜像加速前缀）；也可自行从 [EasyTier 官方发行页](https://github.com/EasyTier/EasyTier/releases/tag/v2.6.4) 下载解压后点「选择程序」指定 `easytier-core.exe`。局域网直连无需 EasyTier。

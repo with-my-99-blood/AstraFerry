@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="./layout.css">
   <script src="./video-offer.js" defer></script>
   <script src="./input-guard.js" defer></script>
+  <script src="./locale.js" defer></script>
   <script src="./app-protocol.js" defer></script>
   <script src="./app-session.js" defer></script>
   <script src="./app-keyboard.js" defer></script>
@@ -45,7 +46,14 @@
 
     <section class="pairing" aria-labelledby="pair-heading">
       <div class="pair-copy">
-        <h2 id="pair-heading">连接 Windows 主机</h2>
+        <div class="pair-title">
+          <h2 id="pair-heading">连接 Windows 主机</h2>
+          <select id="ui-language" aria-label="语言" hidden>
+            <option value="auto">跟随系统</option>
+            <option value="zh">简体中文</option>
+            <option value="en">English</option>
+          </select>
+        </div>
         <p id="pair-help">将主机窗口显示的配对码粘贴到这里。</p>
       </div>
       <form id="pair-form" class="pair-form">
@@ -110,6 +118,7 @@
           </div>
         </div>
         <div class="viewport">
+          <div id="performance-hud" hidden></div>
           <video id="video" autoplay playsinline muted aria-label="Windows 主机画面"></video>
           <audio id="remote-audio" autoplay muted hidden></audio>
           <div id="screen-input" data-mode="touch" data-enabled="false" data-reticle="true" role="group" aria-label="主机画面操控区">
@@ -135,6 +144,8 @@
             </div>
             <div class="menu-section">
               <span class="menu-section-title">画面与隐私</span>
+              <button id="landscape-toggle" class="quiet immersive-menu-item" type="button" aria-pressed="false">锁定横屏</button>
+              <button id="performance-toggle" class="quiet" type="button" aria-pressed="false">性能悬浮窗</button>
               <button id="audio-toggle" class="quiet" type="button" aria-pressed="false" hidden>开启手机声音</button>
               <button id="speaker-mute-toggle" class="quiet" type="button" aria-pressed="false" hidden>静音电脑扬声器</button>
               <button id="privacy-toggle" class="quiet" type="button" aria-pressed="false" hidden>开启电脑黑屏</button>
@@ -248,6 +259,27 @@
         <button id="layout-dock" type="button" class="quiet">移到底部</button>
         <button id="layout-save" class="primary" type="button">保存</button>
       </header>
+      <div class="layout-preset-row">
+        <label for="profile-select">方案</label>
+        <select id="profile-select"></select>
+        <button type="button" id="profile-copy">复制</button>
+        <button type="button" id="profile-new">新建</button>
+      </div>
+      <div class="layout-preset-row">
+        <input id="profile-name" maxlength="32" aria-label="方案名称" autocomplete="off">
+        <button id="profile-delete" type="button" class="danger">删除方案</button>
+      </div>
+      <details id="profile-share">
+        <summary>导入与导出</summary>
+        <textarea id="profile-code" rows="3" maxlength="8192" spellcheck="false" autocomplete="off"
+          aria-label="布局代码" placeholder="粘贴布局代码，或生成代码后长按复制"></textarea>
+        <div class="layout-actions">
+          <button id="profile-export" type="button">生成代码</button>
+          <button id="profile-import" type="button">导入为新方案</button>
+        </div>
+        <p class="layout-hint">导入后可预览，点保存生效。</p>
+      </details>
+      <p id="profile-error" role="alert" hidden></p>
       <p class="layout-hint">点选按键后调整，拖动时自动收起。</p>
       <div class="layout-preset-row">
         <label for="layout-preset">预设</label>

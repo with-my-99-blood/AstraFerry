@@ -26,7 +26,7 @@ namespace RemoteInput
                 if (selected != null && selected.IP != null)
                 {
                     pageUrl.Text = "http://" + FormatHostPort(selected.IP, runningPort) + "/";
-                    note.Text = "已切换显示地址（无需重启主机），请用手机打开新地址。";
+                    note.Text = Ui("已切换显示地址（无需重启主机），请用手机打开新地址。", "Switched address without restarting.");
                 }
             }
             UpdateButtons();
@@ -40,22 +40,22 @@ namespace RemoteInput
             {
                 if (selected == null || selected.IP == null)
                 {
-                    modeTip.Text = "未检测到异地组网网卡。不同网络直连推荐：① 电脑与手机安装 EasyTier（国内直连/校园网友好）或 Tailscale 并加入同一网络；② 点上方「刷新」自动识别组网 IP；③ 启动后用手机打开地址即可。点下方「组网教程」查看步骤。";
+                    modeTip.Text = Ui("未检测到异地组网网卡。不同网络直连推荐：① 电脑与手机安装 EasyTier（国内直连/校园网友好）或 Tailscale 并加入同一网络；② 点上方「刷新」自动识别组网 IP；③ 启动后用手机打开地址即可。点下方「组网教程」查看步骤。", "Join the same mesh VPN on both devices, then click Refresh and start the host.");
                     modeTip.ForeColor = Amber;
                 }
                 else if (!String.IsNullOrEmpty(activeProxyTun))
                 {
-                    modeTip.Text = "已识别组网地址（" + selected.Name + "）。检测到代理 TUN（" + activeProxyTun + "）正在运行：若手机无法访问，请在代理中放行组网网段或关闭 TUN。";
+                    modeTip.Text = Ui("已识别组网地址（", "VPN adapter: ") + selected.Name + Ui("）。检测到代理 TUN（", ". Proxy tunnel: ") + activeProxyTun + Ui("）正在运行：若手机无法访问，请在代理中放行组网网段或关闭 TUN。", ". Check that the VPN subnet is routed correctly if the phone cannot connect.");
                     modeTip.ForeColor = Amber;
                 }
                 else if (!firewallReady)
                 {
-                    modeTip.Text = "已识别组网地址。请先点下方「放行防火墙」（允许所有网络配置），避免虚拟组网网卡被 Windows 防火墙拦截。";
+                    modeTip.Text = Ui("已识别组网地址。请先点下方「放行防火墙」（允许所有网络配置），避免虚拟组网网卡被 Windows 防火墙拦截。", "Check Windows Firewall. The Allow firewall option applies to all network profiles.");
                     modeTip.ForeColor = Amber;
                 }
                 else
                 {
-                    modeTip.Text = "异地组网已就绪：双方无需在同一局域网，只要电脑和手机连入同一组网（EasyTier / Tailscale / ZeroTier），启动后手机打开地址即可低延迟远程控制。";
+                    modeTip.Text = Ui("异地组网已就绪：双方无需在同一局域网，只要电脑和手机连入同一组网（EasyTier / Tailscale / ZeroTier），启动后手机打开地址即可低延迟远程控制。", "Mesh ready. Join the same network on your phone and open the host address.");
                     modeTip.ForeColor = Green;
                 }
                 return;
@@ -63,32 +63,32 @@ namespace RemoteInput
 
             if (selected == null || selected.IP == null || IPAddress.IsLoopback(selected.IP))
             {
-                modeTip.Text = "仅本机地址，适合先在当前电脑浏览器查看效果。手机连接请选择 Wi-Fi、热点、IPv6 或切换「异地组网」。";
+                modeTip.Text = Ui("仅本机地址，适合先在当前电脑浏览器查看效果。手机连接请选择 Wi-Fi、热点、IPv6 或切换「异地组网」。", "This address works on the PC only. Choose Wi-Fi, a hotspot or a mesh VPN for your phone.");
                 modeTip.ForeColor = Muted;
             }
             else if (selected.Hotspot)
             {
-                modeTip.Text = "已选热点地址（可绕过校园网客户端隔离）。手机连上此热点后即可打开控制页面。";
+                modeTip.Text = Ui("已选热点地址（可绕过校园网客户端隔离）。手机连上此热点后即可打开控制页面。", "Connect the phone to the PC hotspot before opening the host address.");
                 modeTip.ForeColor = Green;
             }
             else if (selected.IP.AddressFamily == AddressFamily.InterNetworkV6)
             {
-                modeTip.Text = "已选 IPv6 地址。若校园网隔离了 IPv4，可尝试用手机直接打开此 IPv6 地址。";
+                modeTip.Text = Ui("已选 IPv6 地址。若校园网隔离了 IPv4，可尝试用手机直接打开此 IPv6 地址。", "IPv6 selected. For isolated Wi-Fi, try a hotspot or mesh VPN.");
                 modeTip.ForeColor = Muted;
             }
             else if (!String.IsNullOrEmpty(activeProxyTun))
             {
-                modeTip.Text = "检测到代理 TUN 模式（" + activeProxyTun + "）正在接管默认路由，可能拦截校园网跨网段访问。建议关闭代理 TUN；若校园网开启了 AP 客户端隔离，请优先试列表中的 IPv6 地址，或点「开启热点」/ 切换「异地组网」。";
+                modeTip.Text = Ui("检测到代理 TUN 模式（", "Proxy tunnel (") + activeProxyTun + Ui("）正在接管默认路由，可能拦截校园网跨网段访问。建议关闭代理 TUN；若校园网开启了 AP 客户端隔离，请优先试列表中的 IPv6 地址，或点「开启热点」/ 切换「异地组网」。", ") manages the default route. Check VPN routing if the phone cannot connect.");
                 modeTip.ForeColor = Amber;
             }
             else if (!firewallReady)
             {
-                modeTip.Text = "校园网/公用 Wi-Fi 可能被防火墙拦截：请先点「放行防火墙」。若仍超时，通常是校园网开启了 AP 客户端隔离，建议优先试 IPv6 地址、点「开启热点」（共享校园网直连），或切换「异地组网」。";
+                modeTip.Text = Ui("校园网/公用 Wi-Fi 可能被防火墙拦截：请先点「放行防火墙」。若仍超时，通常是校园网开启了 AP 客户端隔离，建议优先试 IPv6 地址、点「开启热点」（共享校园网直连），或切换「异地组网」。", "On isolated Wi-Fi, try IPv6, a PC hotspot or a mesh VPN. Check Windows Firewall.");
                 modeTip.ForeColor = Amber;
             }
             else
             {
-                modeTip.Text = "校园网常开启 AP 客户端隔离（学校网络层直接阻断电脑与手机的 IPv4 直连）。若打开超时，请优先试 IPv6 地址、点「开启热点」（电脑热点仍共享校园网，低延迟直连），或切换「异地组网」。";
+                modeTip.Text = Ui("校园网常开启 AP 客户端隔离（学校网络层直接阻断电脑与手机的 IPv4 直连）。若打开超时，请优先试 IPv6 地址、点「开启热点」（电脑热点仍共享校园网，低延迟直连），或切换「异地组网」。", "On isolated Wi-Fi, try IPv6, a PC hotspot or a mesh VPN. Check Windows Firewall.");
                 modeTip.ForeColor = Muted;
             }
         }
@@ -158,9 +158,9 @@ namespace RemoteInput
                             if (usable && seenLan.Add(ip))
                             {
                                 int rank = hotspot ? 0 : hasV4Gateway ? 1 : 4;
-                                string tag = hotspot ? "  （热点 · 推荐）" :
+                                string tag = hotspot ? Ui("  （热点 · 推荐）", "  (hotspot)") :
                                     isWifi ? "  （Wi-Fi）" :
-                                    isEthernet ? "  （有线）" : "";
+                                    isEthernet ? Ui("  （有线）", "  (Ethernet)") : "";
                                 lanChoices.Add(new AddressChoice(ip, network.Name, rank, tag, hotspot, false));
                             }
                         }
@@ -196,7 +196,7 @@ namespace RemoteInput
                     if (bestLanV6 != null && (hasV6Gateway || isWifi || isEthernet) && seenLan.Add(bestLanV6.Address))
                     {
                         lanChoices.Add(new AddressChoice(bestLanV6.Address, network.Name, 2,
-                            "  （IPv6 · 校园网备选）", false, false));
+                            Ui("  （IPv6 · 校园网备选）", "  (IPv6)"), false, false));
                     }
                 }
             }
@@ -223,14 +223,14 @@ namespace RemoteInput
                 if (meshMode.Checked)
                 {
                     if (MeshLoginConfigured() && easyTierProcess == null && !meshChoices.Any(DedicatedAddress))
-                        addresses.Items.Add(new AddressChoice(null, "启动内置 EasyTier（支持 Windows 登录）", 0, "", false, true));
+                        addresses.Items.Add(new AddressChoice(null, Ui("启动内置 EasyTier（支持 Windows 登录）", "Start built-in EasyTier (Windows sign-in)"), 0, "", false, true));
                     foreach (var choice in meshChoices
                         .OrderByDescending(DedicatedAddress)
                         .ThenBy(item => item.Rank)
                         .ThenBy(item => item.Name))
                         addresses.Items.Add(choice);
                     if (addresses.Items.Count == 0)
-                        addresses.Items.Add(new AddressChoice(null, "未检测到组网网卡（请先启动 EasyTier / Tailscale 后点刷新）", 99, "", false, true));
+                        addresses.Items.Add(new AddressChoice(null, Ui("未检测到组网网卡（请先启动 EasyTier / Tailscale 后点刷新）", "No VPN adapter. Start EasyTier or Tailscale and refresh."), 99, "", false, true));
                 }
                 else
                 {
@@ -238,7 +238,7 @@ namespace RemoteInput
                         .OrderBy(item => item.Rank)
                         .ThenBy(item => item.Name))
                         addresses.Items.Add(choice);
-                    addresses.Items.Add(new AddressChoice(IPAddress.Loopback, "仅本机", 5, "", false, false));
+                    addresses.Items.Add(new AddressChoice(IPAddress.Loopback, Ui("仅本机", "Local only"), 5, "", false, false));
                 }
                 addresses.SelectedIndex = 0;
                 if (preferredIP != null)
@@ -529,9 +529,9 @@ namespace RemoteInput
         private bool ConfirmFirewallRule()
         {
             return MessageBox.Show(this,
-                "是否添加或替换“Remote Input Host”入站规则？这会允许所有网络配置（包括公用网络）访问本目录的主机程序。仅在可信网络使用。\r\n\r\n" +
-                "选择“否”会保留现有规则。之后可通过 Windows 高级防火墙删除此规则。",
-                "星渡 · 防火墙设置", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+                Ui("是否添加或替换“Remote Input Host”入站规则？这会允许所有网络配置（包括公用网络）访问本目录的主机程序。仅在可信网络使用。\r\n\r\n", "Add or replace the Remote Input Host inbound rule? This allows connections to this host program on all network profiles, including public networks. Use only on trusted networks.\r\n\r\n") +
+                Ui("选择“否”会保留现有规则。之后可通过 Windows 高级防火墙删除此规则。", "Choose No to keep existing rules. You can remove the rule later in Windows Firewall."),
+                Ui("星渡 · 防火墙设置", "AstraFerry · Firewall"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
                 MessageBoxDefaultButton.Button2) == DialogResult.Yes;
         }
 
@@ -540,7 +540,7 @@ namespace RemoteInput
             string executable = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "remote-input-host.exe");
             if (!File.Exists(executable))
             {
-                ShowError("未找到 remote-input-host.exe，无法配置防火墙规则。");
+                ShowError(Ui("未找到 remote-input-host.exe，无法配置防火墙规则。", "Cannot find remote-input-host.exe. No firewall rule added."));
                 return;
             }
             if (!ConfirmFirewallRule()) return;
@@ -549,13 +549,13 @@ namespace RemoteInput
                 RefreshFirewallStatus();
                 if (!firewallReady)
                     firewallReady = true;
-                note.Text = "已添加 Windows 防火墙放行规则（专用/公用网络）。请重新在手机上打开页面。";
+                note.Text = Ui("已添加 Windows 防火墙放行规则（专用/公用网络）。请重新在手机上打开页面。", "Firewall rule added for private and public networks. Open the URL again.");
                 UpdateLanTip();
                 UpdateButtons();
             }
             else
             {
-                note.Text = "未能添加防火墙规则（可能已取消权限确认）。也可以在 Windows 防火墙中手动允许 remote-input-host.exe 访问公用和专用网络。";
+                note.Text = Ui("未能添加防火墙规则（可能已取消权限确认）。也可以在 Windows 防火墙中手动允许 remote-input-host.exe 访问公用和专用网络。", "Could not add a firewall rule. Check administrator approval and firewall settings.");
             }
         }
 
@@ -604,11 +604,11 @@ namespace RemoteInput
                     FileName = "ms-settings:network-mobilehotspot",
                     UseShellExecute = true,
                 });
-                note.Text = "已打开 Windows 移动热点设置。开启热点并让手机连上后，点击地址栏旁的“刷新”即可切换。";
+                note.Text = Ui("已打开 Windows 移动热点设置。开启热点并让手机连上后，点击地址栏旁的“刷新”即可切换。", "Turn on Windows Mobile Hotspot, join from your phone and click Refresh.");
             }
             catch (System.ComponentModel.Win32Exception)
             {
-                note.Text = "无法打开热点设置。请在 Windows 设置 -> 网络和 Internet -> 移动热点 中手动开启。";
+                note.Text = Ui("无法打开热点设置。请在 Windows 设置 -> 网络和 Internet -> 移动热点 中手动开启。", "Cannot open hotspot settings. Open Mobile Hotspot in Windows Settings.");
             }
         }
 
@@ -631,7 +631,7 @@ namespace RemoteInput
                             FileName = candidates[i],
                             UseShellExecute = true,
                         });
-                        note.Text = "已打开异地组网教程（docs\\mesh-vpn.md）。";
+                        note.Text = Ui("已打开异地组网教程（docs\\mesh-vpn.md）。", "Opened docs\\mesh-vpn.md.");
                         return;
                     }
                     catch (System.ComponentModel.Win32Exception)
@@ -641,15 +641,15 @@ namespace RemoteInput
                 }
             }
             MessageBox.Show(this,
-                "异地组网快速上手（无需公网服务器）：\r\n\r\n" +
-                "推荐方案 A · EasyTier（国内直连 / 校园网友好）：\r\n" +
-                "1. 电脑和手机分别安装 EasyTier（easytier.cn）\r\n" +
-                "2. 两端输入相同的网络名称和密钥并启动\r\n" +
-                "3. 回到本启动器选「异地组网」点「刷新」，启动后手机打开地址即可\r\n\r\n" +
-                "推荐方案 B · Tailscale（省心稳定）：\r\n" +
-                "1. 电脑和手机安装 Tailscale（tailscale.com）并登录同一账号\r\n" +
-                "2. 回到本启动器选「异地组网」点「刷新」即可自动识别 100.x.y.z 地址",
-                "异地组网教程",
+                Ui("异地组网快速上手（无需公网服务器）：\r\n\r\n", "Connect across networks without a public server\r\n\r\n") +
+                Ui("推荐方案 A · EasyTier（国内直连 / 校园网友好）：\r\n", "EasyTier\r\n") +
+                Ui("1. 电脑和手机分别安装 EasyTier（easytier.cn）\r\n", "1. Install EasyTier on both devices (easytier.cn).\r\n") +
+                Ui("2. 两端输入相同的网络名称和密钥并启动\r\n", "2. Enter the same network name and secret on both devices and connect.\r\n") +
+                Ui("3. 回到本启动器选「异地组网」点「刷新」，启动后手机打开地址即可\r\n\r\n", "3. Choose Mesh VPN, refresh and start the host. Open the address on your phone.\r\n\r\n") +
+                Ui("推荐方案 B · Tailscale（省心稳定）：\r\n", "Tailscale\r\n") +
+                Ui("1. 电脑和手机安装 Tailscale（tailscale.com）并登录同一账号\r\n", "1. Install Tailscale on both devices and sign in to the same account.\r\n") +
+                Ui("2. 回到本启动器选「异地组网」点「刷新」即可自动识别 100.x.y.z 地址", "2. Choose Mesh VPN and refresh to find the 100.x.y.z address."),
+                Ui("异地组网教程", "Mesh VPN guide"),
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
         }

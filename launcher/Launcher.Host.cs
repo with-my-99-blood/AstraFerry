@@ -65,18 +65,18 @@ namespace RemoteInput
                 {
                     string exe = Path.Combine(ServiceRuntime(), "remote-input-service.exe");
                     string version = File.Exists(exe) ? FileVersionInfo.GetVersionInfo(exe).ProductVersion : null;
-                    string suffix = String.IsNullOrEmpty(version) ? " · 旧版或未知版本" : " · " + version;
+                    string suffix = String.IsNullOrEmpty(version) ? Ui(" · 旧版或未知版本", " · old or unknown version") : " · " + version;
                     switch (service.Status)
                     {
-                        case System.ServiceProcess.ServiceControllerStatus.Running: return "后台服务运行中" + suffix;
-                        case System.ServiceProcess.ServiceControllerStatus.Stopped: return "后台服务已停止" + suffix;
-                        case System.ServiceProcess.ServiceControllerStatus.Paused: return "后台服务已暂停";
-                        default: return "后台服务状态切换中";
+                        case System.ServiceProcess.ServiceControllerStatus.Running: return Ui("后台服务运行中", "Service running") + suffix;
+                        case System.ServiceProcess.ServiceControllerStatus.Stopped: return Ui("后台服务已停止", "Service stopped") + suffix;
+                        case System.ServiceProcess.ServiceControllerStatus.Paused: return Ui("后台服务已暂停", "Service paused");
+                        default: return Ui("后台服务状态切换中", "Service changing state");
                     }
                 }
             }
-            catch (InvalidOperationException) { return "无法确认后台服务状态"; }
-            catch (System.ComponentModel.Win32Exception) { return "无法确认后台服务状态"; }
+            catch (InvalidOperationException) { return Ui("无法确认后台服务状态", "Cannot determine service status"); }
+            catch (System.ComponentModel.Win32Exception) { return Ui("无法确认后台服务状态", "Cannot determine service status"); }
         }
 
         private static bool HasServiceInstallation()
@@ -95,22 +95,22 @@ namespace RemoteInput
         {
             if (serviceHost != null || (UseSystemServiceMode() && administrator))
             {
-                permissions.Text = "系统服务模式 · 支持锁屏输 PIN / UAC";
+                permissions.Text = Ui("系统服务模式 · 支持锁屏输 PIN / UAC", "Service · lock screen PIN and UAC");
                 permissions.ForeColor = Green;
             }
             else if (UseSystemServiceMode())
             {
-                permissions.Text = "系统服务模式（启动时需管理员确认）";
+                permissions.Text = Ui("系统服务模式（启动时需管理员确认）", "Service · admin approval required");
                 permissions.ForeColor = Amber;
             }
             else if (administrator)
             {
-                permissions.Text = "管理员模式";
+                permissions.Text = Ui("管理员模式", "Administrator");
                 permissions.ForeColor = Amber;
             }
             else
             {
-                permissions.Text = "普通模式 · 桌面控制";
+                permissions.Text = Ui("普通模式 · 桌面控制", "Standard desktop");
                 permissions.ForeColor = Muted;
             }
         }
@@ -284,13 +284,13 @@ namespace RemoteInput
             {
                 if (HasHostInThisSession())
                 {
-                    note.Text = "请先停止这台电脑上正在运行的星渡主机，再以管理员身份重开。";
+                    note.Text = Ui("请先停止这台电脑上正在运行的星渡主机，再以管理员身份重开。", "Stop the running AstraFerry host before restarting as administrator.");
                     return;
                 }
             }
             catch (System.ComponentModel.Win32Exception)
             {
-                note.Text = "无法确认旧主机已停止。请检查后再重开。";
+                note.Text = Ui("无法确认旧主机已停止。请检查后再重开。", "Cannot confirm the old host stopped. Check it before restarting.");
                 return;
             }
 
@@ -310,7 +310,7 @@ namespace RemoteInput
                 {
                     if (child == null)
                     {
-                        note.Text = "未能重开启动器。";
+                        note.Text = Ui("未能重开启动器。", "Could not restart the launcher.");
                         return;
                     }
                 }
@@ -319,8 +319,8 @@ namespace RemoteInput
             catch (System.ComponentModel.Win32Exception error)
             {
                 const int Cancelled = 1223;
-                note.Text = error.NativeErrorCode == Cancelled ? "已取消管理员模式。"
-                    : "未能以管理员身份重开启动器。请检查 Windows 权限设置。";
+                note.Text = error.NativeErrorCode == Cancelled ? Ui("已取消管理员模式。", "Administrator request cancelled.")
+                    : Ui("未能以管理员身份重开启动器。请检查 Windows 权限设置。", "Could not restart as administrator. Check Windows permissions.");
             }
         }
 
@@ -340,17 +340,17 @@ namespace RemoteInput
         private async void ManageSystemFeatures()
         {
             if (IsHostRunning || easyTierProcess != null || loginBindingPending) {
-                MessageBox.Show(this, "请先停止主机和内置 EasyTier。");
+                MessageBox.Show(this, Ui("请先停止主机和内置 EasyTier。", "Stop the host and built-in EasyTier first."));
                 return;
             }
             bool configured = MeshLoginConfigured();
             bool serviceInstalled = HasServiceInstallation();
-            string loginText = configured ? "关闭专用 Windows 登录" : "启用专用 Windows 登录";
-            string serviceText = serviceInstalled ? "卸载锁屏输 PIN 服务" : "安装锁屏输 PIN 服务";
+            string loginText = configured ? Ui("关闭专用 Windows 登录", "Disable Windows sign-in") : Ui("启用专用 Windows 登录", "Enable Windows sign-in");
+            string serviceText = serviceInstalled ? Ui("卸载锁屏输 PIN 服务", "Remove PIN service") : Ui("安装锁屏输 PIN 服务", "Install PIN service");
             string operation = null;
             using (var dialog = new Form
             {
-                Text = serviceInstalled ? "显示与登录 · " + ServiceStatusText() : "显示与登录",
+                Text = serviceInstalled ? Ui("显示与登录 · ", "Display and sign-in · ") + ServiceStatusText() : Ui("显示与登录", "Display and sign-in"),
                 Font = Font,
                 BackColor = Background,
                 ForeColor = Ink,
@@ -364,18 +364,19 @@ namespace RemoteInput
             {
                 var content = StackPanel(Background, new Padding(18, 16, 18, 16));
                 content.Dock = DockStyle.Fill;
+                content.AutoScroll = true;
                 dialog.Controls.Add(content);
 
                 var infoCard = StackPanel(Panel, new Padding(12, 10, 12, 10));
-                AddRow(infoCard, SectionTitle("系统能力说明"), 6);
+                AddRow(infoCard, SectionTitle(Ui("系统能力说明", "Optional system features")), 6);
                 var text = new Label
                 {
                     AutoSize = true,
                     MaximumSize = new Size(456, 0),
                     ForeColor = Muted,
-                    Text = "系统服务（可选）：以 LocalSystem 运行。启用后，已授权设备能查看锁屏和 UAC 并输入 PIN。可在这里卸载。\r\n\r\n" +
-                           "虚拟屏（可选）：用于彻底断开实体显示器信号。安装驱动可能使画面短暂闪烁。\r\n\r\n" +
-                           "专用登录（可选）：启用远程桌面并修改防火墙，仅向内置组网开放 TCP 3389，阻断其他来源。可在这里关闭。撤销配对不会撤销 Windows 账户。"
+                    Text = Ui("系统服务（可选）：以 LocalSystem 运行。启用后，已授权设备能查看锁屏和 UAC 并输入 PIN。可在这里卸载。\r\n\r\n", "Service: Runs as LocalSystem. Authorized devices can see UAC and the lock screen and enter a PIN. Uninstall here.\r\n\r\n") +
+                           Ui("虚拟屏（可选）：用于彻底断开实体显示器信号。安装驱动可能使画面短暂闪烁。\r\n\r\n", "Virtual display: Disables physical outputs. Installing the driver may make the screen flicker.\r\n\r\n") +
+                           Ui("专用登录（可选）：启用远程桌面并修改防火墙，仅向内置组网开放 TCP 3389，阻断其他来源。可在这里关闭。撤销配对不会撤销 Windows 账户。", "Windows sign-in: Enables Remote Desktop and limits TCP 3389 to the built-in VPN using firewall rules. Disable it here. Revoking pairing does not disable a Windows account.")
                 };
                 AddRow(infoCard, text, 0);
                 AddRow(content, infoCard, 12);
@@ -393,7 +394,7 @@ namespace RemoteInput
                 var extraRow = Grid(2, Background);
                 extraRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 44));
                 extraRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 56));
-                var display = ActionButton("安装虚拟屏（可选）", false);
+                var display = ActionButton(Ui("安装虚拟屏（可选）", "Install virtual display"), false);
                 display.Dock = DockStyle.Fill;
                 display.MinimumSize = new Size(0, 40);
                 display.Margin = new Padding(0, 0, 6, 0);
@@ -406,14 +407,14 @@ namespace RemoteInput
                 AddRow(content, extraRow, 12);
 
                 var statusCard = StackPanel(Panel, new Padding(12, 10, 12, 10));
-                AddRow(statusCard, SectionTitle("状态与工具"), 6);
+                AddRow(statusCard, SectionTitle(Ui("状态与工具", "Status and tools")), 6);
                 var status = new Label
                 {
                     AutoSize = true,
                     MaximumSize = new Size(456, 0),
                     MinimumSize = new Size(0, 44),
                     ForeColor = Ink,
-                    Text = "安装后将自动检查驱动及显示配置。已安装时可直接点「重新检测」。"
+                    Text = Ui("安装后将自动检查驱动及显示配置。已安装时可直接点「重新检测」。", "Checks run after installation. For an installed driver, choose Check again.")
                 };
                 var progress = new ProgressBar
                 {
@@ -426,13 +427,13 @@ namespace RemoteInput
                 toolRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32));
                 toolRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32));
                 toolRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 36));
-                var check = ActionButton("重新检测", false);
+                var check = ActionButton(Ui("重新检测", "Check again"), false);
                 check.Dock = DockStyle.Fill;
                 check.Margin = new Padding(0, 0, 6, 0);
-                var settings = ActionButton("显示设置", false);
+                var settings = ActionButton(Ui("显示设置", "Display settings"), false);
                 settings.Dock = DockStyle.Fill;
                 settings.Margin = new Padding(3, 0, 3, 0);
-                var logs = ActionButton("查看安装日志", false);
+                var logs = ActionButton(Ui("查看安装日志", "View setup log"), false);
                 logs.Dock = DockStyle.Fill;
                 logs.Margin = new Padding(6, 0, 0, 0);
                 toolRow.Controls.Add(check, 0, 0);
@@ -457,7 +458,7 @@ namespace RemoteInput
                     string file = Path.Combine(dir, @"Display-26.12.3\install.log");
                     string setupLog = Path.Combine(dir, @"Setup\install.log");
                     if (!File.Exists(file)) file = setupLog;
-                    if (!File.Exists(file)) { status.Text = "尚未生成安装日志。请检查管理员授权及安装程序是否完整。"; return; }
+                    if (!File.Exists(file)) { status.Text = Ui("尚未生成安装日志。请检查管理员授权及安装程序是否完整。", "No log yet. Check administrator approval."); return; }
                     try { Process.Start(Path.Combine(Environment.SystemDirectory, "notepad.exe"), "\"" + file + "\""); }
                     catch (Exception ex) { status.Text = ex.Message; }
                 };
@@ -468,19 +469,19 @@ namespace RemoteInput
                     foreach (Button b in allButtons) b.Enabled = false;
                     try {
                         if (install) {
-                            status.Text = "正在检查或安装虚拟屏驱动，请确认管理员授权。屏幕可能短暂闪烁。";
+                            status.Text = Ui("正在检查或安装虚拟屏驱动，请确认管理员授权。屏幕可能短暂闪烁。", "Checking or installing the virtual display driver…");
                             int rc = await Task.Run(() => RunSystemSetup("display"));
                             if (dialog.IsDisposed) return;
                             if (rc != 0) { status.Text = DisplayInstallMessage(rc); return; }
                         }
-                        status.Text = "正在验证显示配置，不会切换屏幕…";
+                        status.Text = Ui("正在验证显示配置，不会切换屏幕…", "Checking your display settings without switching displays…");
                         string reason = "";
                         bool ready = await Task.Run(() => ValidateVirtualScreen(out reason));
                         if (dialog.IsDisposed) return;
-                        status.Text = ready ? "虚拟屏已就绪。主屏 → 隐私屏：" + reason + "。关闭隐私屏后将尝试恢复原配置。" :
-                            (install ? "驱动已检测到。 " : "") + reason;
+                        status.Text = ready ? Ui("虚拟屏已就绪。主屏 → 隐私屏：", "Ready. Main → private display: ") + reason + Ui("。关闭隐私屏后将尝试恢复原配置。", ". Exiting privacy mode attempts to restore the prior settings.") :
+                            (install ? Ui("驱动已检测到。 ", "Driver detected. ") : "") + reason;
                     } catch (System.ComponentModel.Win32Exception ex) {
-                        if (!dialog.IsDisposed) status.Text = ex.NativeErrorCode == 1223 ? "已取消管理员授权，未执行安装。" : ex.Message;
+                        if (!dialog.IsDisposed) status.Text = ex.NativeErrorCode == 1223 ? Ui("已取消管理员授权，未执行安装。", "Administrator approval cancelled. No installation performed.") : ex.Message;
                     } catch (Exception ex) { if (!dialog.IsDisposed) status.Text = ex.Message; }
                     finally {
                         busy = false;
@@ -495,7 +496,8 @@ namespace RemoteInput
                 check.Click += async delegate { await inspect(false); };
                 login.Click += delegate { operation = configured ? "undo-login" : "login"; dialog.DialogResult = DialogResult.OK; dialog.Close(); };
                 content.PerformLayout();
-                dialog.ClientSize = new Size(520, Math.Max(420, content.PreferredSize.Height + 16));
+                dialog.ClientSize = new Size(520, Math.Min(Screen.FromControl(this).WorkingArea.Height - 72,
+                    Math.Max(420, content.PreferredSize.Height + 16)));
                 if (dialog.ShowDialog(this) != DialogResult.OK || operation == null) return;
                 try {
                     loginBindingPending = true;
@@ -513,19 +515,19 @@ namespace RemoteInput
                     RefreshAddresses();
                     UpdatePermissionLabel();
                     if (result == 0 && operation == "service")
-                        note.Text = "安装完成，" + ServiceStatusText() + "。主机未勾选服务模式。";
+                        note.Text = Ui("安装完成，", "Installed. ") + ServiceStatusText() + Ui("。主机未勾选服务模式。", ". Service mode is unchecked.");
                     else if (result == 0 && operation == "undo-service")
-                        note.Text = "已卸载锁屏输 PIN 服务。";
+                        note.Text = Ui("已卸载锁屏输 PIN 服务。", "PIN service removed.");
                     else if (result == -2)
-                        note.Text = "未找到 remote-input-setup.exe，请确认程序来自完整的 Windows 发行包。";
+                        note.Text = Ui("未找到 remote-input-setup.exe，请确认程序来自完整的 Windows 发行包。", "Setup is missing. Extract the complete Windows ZIP.");
                     else
-                        note.Text = result == 0 ? "系统配置完成。请重新启动主机。" :
-                            result == 3010 ? "Windows 要求重启以完成驱动安装。" : "配置未完成，请检查 Program Files 下 RemoteInput 的安装日志。";
+                        note.Text = result == 0 ? Ui("系统配置完成。请重新启动主机。", "Configuration complete. Restart the host.") :
+                            result == 3010 ? Ui("Windows 要求重启以完成驱动安装。", "Restart Windows to finish installing the driver.") : Ui("配置未完成，请检查 Program Files 下 RemoteInput 的安装日志。", "Setup incomplete. Check the installation log under Program Files\\RemoteInput.");
                 }
                 catch (System.ComponentModel.Win32Exception error)
                 {
                     if (!IsDisposed)
-                        note.Text = error.NativeErrorCode == 1223 ? "已取消管理员授权。" : error.Message;
+                        note.Text = error.NativeErrorCode == 1223 ? Ui("已取消管理员授权。", "Administrator approval cancelled.") : error.Message;
                 }
                 catch (Exception error) { if (!IsDisposed) ShowError(error.Message); }
                 finally { loginBindingPending = false; if (!IsDisposed) { UpdatePermissionLabel(); UpdateButtons(); } }
@@ -535,20 +537,20 @@ namespace RemoteInput
         internal static string DisplayInstallMessage(int code)
         {
             switch (code) {
-                case 3010: return "Windows 要求重启。重启电脑后再检测虚拟屏。";
-                case 22: return "虚拟显示驱动已禁用。请在设备管理器的显示适配器中启用 Virtual Display Driver。";
-                case 13: return "驱动设备异常，请检查设备管理器及安装日志。";
-                case 12: return "检测到多个虚拟显示适配器，请在设备管理器中核对。";
-                case -2: return "缺少 remote-input-setup.exe，请完整解压 Windows 安装包。";
-                case -1: return "安装等待超时，后台可能仍在运行。请先查看安装日志，避免重复安装。";
-                case 5: return "安装权限不足。请确认管理员授权并检查安装日志。";
-                default: return "虚拟屏安装未完成（退出码 " + code + "），请点「查看安装日志」。";
+                case 3010: return Ui("Windows 要求重启。重启电脑后再检测虚拟屏。", "Restart Windows and check again.");
+                case 22: return Ui("虚拟显示驱动已禁用。请在设备管理器的显示适配器中启用 Virtual Display Driver。", "Virtual display disabled. Enable it in Device Manager.");
+                case 13: return Ui("驱动设备异常，请检查设备管理器及安装日志。", "Check driver status in Device Manager.");
+                case 12: return Ui("检测到多个虚拟显示适配器，请在设备管理器中核对。", "Multiple virtual adapters detected. Keep only one active.");
+                case -2: return Ui("缺少 remote-input-setup.exe，请完整解压 Windows 安装包。", "Missing remote-input-setup.exe. Extract the complete Windows ZIP.");
+                case -1: return Ui("安装等待超时，后台可能仍在运行。请先查看安装日志，避免重复安装。", "Setup timed out. It may still be running.");
+                case 5: return Ui("安装权限不足。请确认管理员授权并检查安装日志。", "Insufficient permissions. Verify administrator approval.");
+                default: return Ui("虚拟屏安装未完成（退出码 ", "Virtual display setup failed (exit ") + code + Ui("），请点「查看安装日志」。", "). Choose View setup log.");
             }
         }
 
         private bool ValidateVirtualScreen(out string reason)
         {
-            reason = "虚拟屏未就绪。请在高级设置中安装虚拟屏，并在 Windows 显示设置中选择扩展显示。";
+            reason = Ui("虚拟屏未就绪。请在高级设置中安装虚拟屏，并在 Windows 显示设置中选择扩展显示。", "Install the virtual display under Advanced, then extend your desktop to it.");
             try {
                 var check = new ProcessStartInfo(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"remote-input-privacy.exe"),"--check-virtual") {
                     CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true
@@ -562,25 +564,25 @@ namespace RemoteInput
                             return true;
                         }
                         if (proc.ExitCode == 15) {
-                            reason = "虚拟屏没有可用的兼容分辨率，请检查显示驱动及扩展模式。";
+                            reason = Ui("虚拟屏没有可用的兼容分辨率，请检查显示驱动及扩展模式。", "No compatible resolution. Check the driver and extended desktop settings.");
                             return false;
                         }
                         if (proc.ExitCode == 11) {
-                            reason = "未检测到可用的扩展虚拟屏。请在显示设置中将桌面扩展到虚拟屏后重新检测。";
+                            reason = Ui("未检测到可用的扩展虚拟屏。请在显示设置中将桌面扩展到虚拟屏后重新检测。", "Extend the desktop to the virtual display and check again.");
                             return false;
                         }
                         if (proc.ExitCode == 12) {
-                            reason = "存在多个活动虚拟屏，请仅保留一个虚拟屏并重新检测。";
+                            reason = Ui("存在多个活动虚拟屏，请仅保留一个虚拟屏并重新检测。", "Multiple virtual displays active. Keep one active and check again.");
                             return false;
                         }
                         if(proc.ExitCode==5) {
-                            reason = "Windows 拒绝切换显示器。请在高级设置中以管理员身份重开。";
+                            reason = Ui("Windows 拒绝切换显示器。请在高级设置中以管理员身份重开。", "Windows rejected the display change. Reopen as administrator.");
                             return false;
                         }
-                        reason = "当前显示配置未通过验证（" + proc.ExitCode + "）。请检查主屏分辨率与虚拟屏支持的模式。";
-                    } else reason = "虚拟屏检测超时，请稍后重新检测。";
+                        reason = Ui("当前显示配置未通过验证（", "Display check failed (") + proc.ExitCode + Ui("）。请检查主屏分辨率与虚拟屏支持的模式。", "). Check the primary resolution and supported virtual display modes.");
+                    } else reason = Ui("虚拟屏检测超时，请稍后重新检测。", "Display check timed out. Try again later.");
                 }
-            } catch (Exception ex) { reason = "无法运行虚拟屏检测组件：" + ex.Message; }
+            } catch (Exception ex) { reason = Ui("无法运行虚拟屏检测组件：", "Cannot run the display check: ") + ex.Message; }
             return false;
         }
 
@@ -594,7 +596,7 @@ namespace RemoteInput
             string executable = Path.Combine(directory, "remote-input-host.exe");
             if (!File.Exists(executable) || !File.Exists(Path.Combine(directory, "remote-input-bridge.exe")))
             {
-                ShowError("请把主机程序和输入组件与启动器放在同一个文件夹。");
+                ShowError(Ui("请把主机程序和输入组件与启动器放在同一个文件夹。", "Keep the host and input bridge alongside the launcher."));
                 return;
             }
             if (UseSystemServiceMode())
@@ -602,18 +604,18 @@ namespace RemoteInput
                 string mismatch = PayloadMismatch(directory, ServiceRuntime());
                 if (mismatch != null)
                 {
-                    MessageBox.Show(this, "系统服务与当前目录组件不一致或无法读取：" + mismatch +
-                        "\r\n\r\n已停止本次启动。普通控屏请取消「支持锁屏输 PIN 与 UAC」。" +
-                        "\r\n如需服务模式，请停止组网，在「高级设置 → 显示与登录」卸载旧服务，再从当前目录重新安装。",
-                        "星渡 · 系统服务需更新", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show(this, Ui("系统服务与当前目录组件不一致或无法读取：", "Stopped. The installed service files differ or cannot be read: ") + mismatch +
+                        Ui("\r\n\r\n已停止本次启动。普通控屏请取消「支持锁屏输 PIN 与 UAC」。", "\r\n\r\nUncheck Lock screen PIN and UAC for standard mode.") +
+                        Ui("\r\n如需服务模式，请停止组网，在「高级设置 → 显示与登录」卸载旧服务，再从当前目录重新安装。", "\r\nFor service mode, stop the VPN. Uninstall the old service under Advanced → Display and sign-in and reinstall from this folder."),
+                        Ui("星渡 · 系统服务需更新", "AstraFerry · Service update required"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
             }
             string reason;
             if (privacy.Checked && virtualScreen.Checked && !demo.Checked && !ValidateVirtualScreen(out reason))
             {
-                if (MessageBox.Show(this, reason + "\r\n\r\n要关闭本次隐私屏并继续启动吗？电脑屏幕会保持可见。",
-                    "星渡 · 无法停用实体屏", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+                if (MessageBox.Show(this, reason + Ui("\r\n\r\n要关闭本次隐私屏并继续启动吗？电脑屏幕会保持可见。", "\r\n\r\nStart without privacy mode? The physical screen will stay visible."),
+                    Ui("星渡 · 无法停用实体屏", "AstraFerry · Cannot disable physical display"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
                     MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
                 privacy.Checked = false;
                 virtualScreen.Checked = false;
@@ -632,7 +634,7 @@ namespace RemoteInput
                 resolvedFFmpeg = FindFFmpegExecutable(customFFmpegPath, out ffmpegSource);
                 if (String.IsNullOrEmpty(resolvedFFmpeg))
                 {
-                    ShowError("未找到 ffmpeg.exe。请打开「高级设置 → 组件管理」一键下载校验版，或手动选择 ffmpeg.exe。");
+                    ShowError(Ui("未找到 ffmpeg.exe。请打开「高级设置 → 组件管理」一键下载校验版，或手动选择 ffmpeg.exe。", "FFmpeg missing. Use Advanced → Components to download a verified build or select ffmpeg.exe."));
                     return;
                 }
             }
@@ -655,13 +657,13 @@ namespace RemoteInput
                 string origin;
                 if (!TryOrigin(relay.Text.Trim(), demo.Checked, out origin))
                 {
-                    ShowError("请输入配对服务的 HTTPS 地址，例如 https://pair.example.com。");
+                    ShowError(Ui("请输入配对服务的 HTTPS 地址，例如 https://pair.example.com。", "Enter the HTTPS pairing service URL."));
                     relay.Focus();
                     return;
                 }
                 if (enrollment.Text.Trim().Length == 0)
                 {
-                    ShowError("请输入配对服务管理员提供的主机登记密钥。");
+                    ShowError(Ui("请输入配对服务管理员提供的主机登记密钥。", "Enter the enrollment key provided by the pairing administrator."));
                     enrollment.Focus();
                     return;
                 }
@@ -675,8 +677,8 @@ namespace RemoteInput
                 if (address == null || address.IP == null)
                 {
                     ShowError(meshMode.Checked
-                        ? "未检测到异地组网网卡。请先启动 EasyTier / Tailscale / ZeroTier 后点击「刷新」。"
-                        : "请选择用于连接的网络地址。");
+                        ? Ui("未检测到异地组网网卡。请先启动 EasyTier / Tailscale / ZeroTier 后点击「刷新」。", "No mesh adapter found. Start your VPN and refresh.")
+                        : Ui("请选择用于连接的网络地址。", "Select a network address."));
                     return;
                 }
                 if (IPAddress.IsLoopback(address.IP))
@@ -737,7 +739,7 @@ namespace RemoteInput
             {
                 if (!File.Exists(Path.Combine(directory, "remote-input-privacy.exe")))
                 {
-                    ShowError("请把隐私屏组件放到启动器同一文件夹。");
+                    ShowError(Ui("请把隐私屏组件放到启动器同一文件夹。", "Keep the privacy helper alongside the launcher."));
                     return;
                 }
                 arguments += virtualScreen.Checked ? " --privacy --virtual-screen" : " --privacy";
@@ -751,8 +753,8 @@ namespace RemoteInput
                 if (!administrator)
                 {
                     note.Text = remote
-                        ? "系统服务模式需要管理员权限，正在以管理员身份重开（重开后请重新填写主机登记密钥并启动）…"
-                        : "系统服务模式需要管理员权限，正在以管理员身份重开并自动启动…";
+                        ? Ui("系统服务模式需要管理员权限，正在以管理员身份重开（重开后请重新填写主机登记密钥并启动）…", "The service requires administrator access. After restart, enter the enrollment key and start the host.")
+                        : Ui("系统服务模式需要管理员权限，正在以管理员身份重开并自动启动…", "The service requires administrator access. Restarting and starting the host…");
                     RestartElevated(false, !remote);
                     return;
                 }
@@ -762,7 +764,7 @@ namespace RemoteInput
                 }
                 catch (Exception ex)
                 {
-                    ShowError("无法准备设备目录：" + ex.Message);
+                    ShowError(Ui("无法准备设备目录：", "Cannot prepare the device folder: ") + ex.Message);
                     return;
                 }
                 argList.Add("--system-desktop");
@@ -812,13 +814,13 @@ namespace RemoteInput
             catch (System.ComponentModel.Win32Exception)
             {
                 child.Dispose();
-                ShowError("无法启动主机。请确认程序来自完整的 Windows 发行包。");
+                ShowError(Ui("无法启动主机。请确认程序来自完整的 Windows 发行包。", "Cannot start the host. Check the Windows package."));
                 return;
             }
             catch (InvalidOperationException)
             {
                 child.Dispose();
-                ShowError("无法启动主机。请重新打开启动器后再试。");
+                ShowError(Ui("无法启动主机。请重新打开启动器后再试。", "Cannot start the host. Reopen the launcher."));
                 return;
             }
             finally
@@ -834,8 +836,8 @@ namespace RemoteInput
             lastHostError = null;
             pairCode.Clear();
             pageUrl.Clear();
-            SetState("● 正在启动", Amber);
-            note.Text = remote ? "正在向配对服务申请一次性配对码。" : "正在启动局域网控制页面。";
+            SetState(Ui("● 正在启动", "● Starting"), Amber);
+            note.Text = remote ? Ui("正在向配对服务申请一次性配对码。", "Requesting a single-use code…") : Ui("正在启动局域网控制页面。", "Starting LAN controller…");
             UpdateButtons();
             child.BeginOutputReadLine();
             child.BeginErrorReadLine();
@@ -851,10 +853,10 @@ namespace RemoteInput
             lastHostError = null;
             pairCode.Clear();
             pageUrl.Clear();
-            SetState("● 正在启动", Amber);
+            SetState(Ui("● 正在启动", "● Starting"), Amber);
             note.Text = remote
-                ? "正在通过系统服务向配对服务申请一次性配对码。"
-                : "正在通过系统服务启动主机（支持锁屏输 PIN / UAC）。";
+                ? Ui("正在通过系统服务向配对服务申请一次性配对码。", "Requesting a single-use code via the service…")
+                : Ui("正在通过系统服务启动主机（支持锁屏输 PIN / UAC）。", "Starting the host via the service with PIN and UAC support…");
             UpdatePermissionLabel();
             UpdateButtons();
 
@@ -880,12 +882,12 @@ namespace RemoteInput
             }
             else if (result.ExitCode == 0)
             {
-                SetState("● 已停止", Muted);
-                note.Text = "主机已停止。";
+                SetState(Ui("● 已停止", "● Stopped"), Muted);
+                note.Text = Ui("主机已停止。", "Host stopped.");
             }
             else
             {
-                ShowError(lastHostError ?? "系统服务主机异常退出。请检查 Program Files\\RemoteInput\\Service\\service.log 后重试。");
+                ShowError(lastHostError ?? Ui("系统服务主机异常退出。请检查 Program Files\\RemoteInput\\Service\\service.log 后重试。", "Service host exited. Check Program Files\\RemoteInput\\Service\\service.log."));
             }
             UpdatePermissionLabel();
             UpdateButtons();
@@ -941,10 +943,10 @@ namespace RemoteInput
                     note.Text = lastHostError;
                 return;
             }
-            if (line == "控制已连接") { SetState("● 控制中", Green); return; }
-            if (line == "控制已暂停") { SetState("● 等待 Windows 确认", Amber); return; }
-            if (line == "控制已结束") { SetState("● 等待连接", Green); return; }
-            if (line == "手机服务不可用") { mobilePin = null; note.Text = "手机服务不可用，请重新启动主机。"; }
+            if (line == "控制已连接") { SetState(Ui("● 控制中", "● Connected"), Green); return; }
+            if (line == "控制已暂停") { SetState(Ui("● 等待 Windows 确认", "● Waiting for Windows"), Amber); return; }
+            if (line == "控制已结束") { SetState(Ui("● 等待连接", "● Waiting for a connection"), Green); return; }
+            if (line == "手机服务不可用") { mobilePin = null; note.Text = Ui("手机服务不可用，请重新启动主机。", "Mobile service unavailable. Restart the host."); }
             else if (line.StartsWith("手机指纹 ", StringComparison.Ordinal) && Regex.IsMatch(line.Substring(5), @"^[a-zA-Z0-9_-]{43}$"))
                 mobilePin = line.Substring(5);
             else if (line.StartsWith(PagePrefix, StringComparison.Ordinal))
@@ -968,8 +970,8 @@ namespace RemoteInput
             else if (line == "配对码已使用")
             {
                 pairCode.Clear();
-                SetState("● 配对码已使用", Green);
-                note.Text = "本次连接结束后，主机会生成新的配对码。";
+                SetState(Ui("● 配对码已使用", "● Code used"), Green);
+                note.Text = Ui("本次连接结束后，主机会生成新的配对码。", "A new pairing code will be generated when this session ends.");
             }
             UpdateButtons();
             UpdateQrCode();
@@ -979,33 +981,33 @@ namespace RemoteInput
         {
             pairCode.Text = code;
             lastHostError = null;
-            SetState("● 等待连接", Green);
+            SetState(Ui("● 等待连接", "● Waiting for a connection"), Green);
             if (mobilePin == null && !oneTime && !demo.Checked && runningAllInterfaces) {
-                note.Text = "仅临时连接可用。请在高级设置中换一个端口，确保下一号端口可用。";
+                note.Text = Ui("仅临时连接可用。请在高级设置中换一个端口，确保下一号端口可用。", "Temporary access only. Choose another port with the next port also free.");
                 return;
             }
             if (mobilePin != null)
             {
                 if (!firewallReady && !UseSystemServiceMode()) {
-                    note.Text = "首次连接点「添加手机」。若超时，请检查高级设置中的防火墙规则。手机服务端口 " + (runningPort + 1) + "。";
+                    note.Text = Ui("首次连接点「添加手机」。若超时，请检查高级设置中的防火墙规则。手机服务端口 ", "Use Add phone to pair. Check the firewall if it times out. Mobile port: ") + (runningPort + 1) + "。";
                     return;
                 }
                 if (loginVerified && meshMode.Checked) {
-                    note.Text = "专用组网已就绪 · 安卓可选择「连接并控屏」或「Windows 登录与管理」。首次使用点「添加手机」。";
+                    note.Text = Ui("专用组网已就绪 · 安卓可选择「连接并控屏」或「Windows 登录与管理」。首次使用点「添加手机」。", "Private mesh ready. Choose Connect and control or Windows sign-in on Android. Pair with Add phone first.");
                     return;
                 }
-                note.Text = "已配对的手机可直接连接。首次使用请点「添加手机」，浏览器请点「临时连接」。";
+                note.Text = Ui("已配对的手机可直接连接。首次使用请点「添加手机」，浏览器请点「临时连接」。", "Use Add phone to pair or Temporary connection for browsers.");
                 return;
             }
             if (oneTime)
             {
-                note.Text = "用手机打开页面，输入这次的一次性配对码。";
+                note.Text = Ui("用手机打开页面，输入这次的一次性配对码。", "Open the URL on your phone and enter the single-use code.");
             }
             else if (meshMode.Checked)
             {
                 note.Text = firewallReady
-                    ? "让已连入同一异地组网（EasyTier / Tailscale / ZeroTier）的手机打开页面并输入配对码。"
-                    : "已启动异地组网主机。若手机连接超时，请先点「放行防火墙」，并确保手机已连入同一组网。";
+                    ? Ui("让已连入同一异地组网（EasyTier / Tailscale / ZeroTier）的手机打开页面并输入配对码。", "Join the same VPN on your phone and enter the pairing code at the host URL.")
+                    : Ui("已启动异地组网主机。若手机连接超时，请先点「放行防火墙」，并确保手机已连入同一组网。", "Mesh host running. Check VPN membership and firewall rules if the phone times out.");
             }
             else
             {
@@ -1013,45 +1015,45 @@ namespace RemoteInput
                 if (selected != null && selected.IP != null && !IPAddress.IsLoopback(selected.IP) && !selected.Hotspot)
                 {
                     note.Text = firewallReady
-                        ? "让手机打开页面并输入配对码。若校园网开启了 AP 客户端隔离导致 IPv4 超时，请优先切换下拉框中的 IPv6 地址（无需重启），或点「开启热点」后刷新。"
-                        : "若手机在校园网/公用 Wi-Fi 下打不开页面，请先点「放行防火墙」；若仍超时，通常是校园网开启了 AP 客户端隔离，请优先试 IPv6 地址或点「开启热点」后刷新。";
+                        ? Ui("让手机打开页面并输入配对码。若校园网开启了 AP 客户端隔离导致 IPv4 超时，请优先切换下拉框中的 IPv6 地址（无需重启），或点「开启热点」后刷新。", "Open the URL and enter the pairing code. For isolated Wi-Fi try IPv6 or a PC hotspot, then refresh.")
+                        : Ui("若手机在校园网/公用 Wi-Fi 下打不开页面，请先点「放行防火墙」；若仍超时，通常是校园网开启了 AP 客户端隔离，请优先试 IPv6 地址或点「开启热点」后刷新。", "Check firewall rules. For isolated Wi-Fi try IPv6 or a PC hotspot, then refresh.");
                 }
                 else
                 {
-                    note.Text = "让手机和电脑连同一网络，打开页面后输入配对码。";
+                    note.Text = Ui("让手机和电脑连同一网络，打开页面后输入配对码。", "Join the same network, open the URL and enter the code.");
                 }
             }
             if (demo.Checked)
-                note.Text += " 当前是演练模式。";
+                note.Text += Ui(" 当前是演练模式。", " Simulation mode.");
             else if (!administrator)
-                note.Text += " 普通模式遇到管理员游戏时，键鼠会暂停。";
+                note.Text += Ui(" 普通模式遇到管理员游戏时，键鼠会暂停。", " Input pauses in elevated games.");
         }
 
         private static string KnownError(string line)
         {
             if (line.IndexOf("mobile unavailable", StringComparison.OrdinalIgnoreCase) >= 0)
-                return "手机配对服务未启动。请检查端口的下一号端口是否被占用。";
+                return Ui("手机配对服务未启动。请检查端口的下一号端口是否被占用。", "Mobile pairing unavailable. Check the port just above the host port.");
             if (line.IndexOf("find FFmpeg", StringComparison.OrdinalIgnoreCase) >= 0)
-                return "未找到 FFmpeg。请打开「高级设置 → 组件管理」一键下载校验版，或将 ffmpeg.exe 放到启动器目录。";
+                return Ui("未找到 FFmpeg。请打开「高级设置 → 组件管理」一键下载校验版，或将 ffmpeg.exe 放到启动器目录。", "FFmpeg missing. Open Advanced → Components.");
             if (line.IndexOf("start local listener", StringComparison.OrdinalIgnoreCase) >= 0)
-                return "无法监听所选地址。请刷新地址列表或换一个端口。";
+                return Ui("无法监听所选地址。请刷新地址列表或换一个端口。", "Address unavailable. Refresh the list and check the port.");
             if (line.IndexOf("rejected the host key", StringComparison.OrdinalIgnoreCase) >= 0)
-                return "配对服务拒绝主机登记。请核对登记密钥。";
+                return Ui("配对服务拒绝主机登记。请核对登记密钥。", "Enrollment rejected. Check the pairing address and enrollment key.");
             if (line.IndexOf("rendezvous register", StringComparison.OrdinalIgnoreCase) >= 0)
-                return "未能向配对服务登记。请检查地址和网络，主机会自动重试。";
+                return Ui("未能向配对服务登记。请检查地址和网络，主机会自动重试。", "Cannot register. Check the pairing service address and network.");
             if (line.IndexOf("capture stopped", StringComparison.OrdinalIgnoreCase) >= 0)
-                return "主机画面采集停止。请确认 Windows 桌面处于解锁状态。";
+                return Ui("主机画面采集停止。请确认 Windows 桌面处于解锁状态。", "Capture stopped. Check the Windows desktop.");
             if (line.IndexOf("input release uncertain", StringComparison.OrdinalIgnoreCase) >= 0)
-                return "无法确认输入已释放。检查主机后重新启动。";
+                return Ui("无法确认输入已释放。检查主机后重新启动。", "Could not confirm key release. Check the host before restarting.");
             if (line.IndexOf("requires running under LocalSystem", StringComparison.OrdinalIgnoreCase) >= 0)
-                return "安全桌面模式需要通过系统服务运行，请在「显示与登录」中重新安装锁屏输 PIN 服务。";
+                return Ui("安全桌面模式需要通过系统服务运行，请在「显示与登录」中重新安装锁屏输 PIN 服务。", "Secure desktop requires the system service.");
             if (line.IndexOf("host-dir.txt", StringComparison.OrdinalIgnoreCase) >= 0 ||
                 line.IndexOf("Trusted host directory", StringComparison.OrdinalIgnoreCase) >= 0)
-                return "系统服务配置缺失或路径无效，请在「显示与登录」中重新安装锁屏输 PIN 服务。";
+                return Ui("系统服务配置缺失或路径无效，请在「显示与登录」中重新安装锁屏输 PIN 服务。", "Service configuration missing or invalid. Reinstall the service.");
             if (line.IndexOf("No active console session", StringComparison.OrdinalIgnoreCase) >= 0)
-                return "未检测到活动控制台会话，请确认电脑已进入本地桌面或锁屏界面。";
+                return Ui("未检测到活动控制台会话，请确认电脑已进入本地桌面或锁屏界面。", "No active console session. Check the local desktop or lock screen.");
             if (line.IndexOf("CreateProcessAsUserW", StringComparison.OrdinalIgnoreCase) >= 0)
-                return "系统服务无法启动主机进程，请检查 Program Files\\RemoteInput\\Service\\service.log。";
+                return Ui("系统服务无法启动主机进程，请检查 Program Files\\RemoteInput\\Service\\service.log。", "Cannot start service host. Check Program Files\\RemoteInput\\Service\\service.log.");
             return null;
         }
 
@@ -1073,12 +1075,12 @@ namespace RemoteInput
             pageUrl.Clear();
             if (exitCode == 0)
             {
-                SetState("● 已停止", Muted);
-                note.Text = "主机已停止。";
+                SetState(Ui("● 已停止", "● Stopped"), Muted);
+                note.Text = Ui("主机已停止。", "Host stopped.");
             }
             else
             {
-                ShowError(lastHostError ?? "主机异常退出。请检查地址、网络和主机组件后重试。");
+                ShowError(lastHostError ?? Ui("主机异常退出。请检查地址、网络和主机组件后重试。", "Host exited unexpectedly. Check the address, network and video settings."));
             }
             UpdateButtons();
             UpdateQrCode();
@@ -1097,14 +1099,14 @@ namespace RemoteInput
                 runningAllInterfaces = false;
                 pairCode.Clear();
                 pageUrl.Clear();
-                SetState("● 正在停止", Amber);
-                note.Text = "正在结束连接并释放键鼠。";
+                SetState(Ui("● 正在停止", "● Stopping"), Amber);
+                note.Text = Ui("正在结束连接并释放键鼠。", "Disconnecting and releasing input…");
                 UpdateButtons();
                 await Task.Run(delegate { svc.RequestStop(); });
                 await Task.Delay(TimeSpan.FromSeconds(10));
                 if (!IsDisposed && serviceHost == svc)
                 {
-                    note.Text = "系统服务响应超时，正在断开连接…";
+                    note.Text = Ui("系统服务响应超时，正在断开连接…", "Service timed out. Disconnecting…");
                     svc.ForceClose();
                 }
                 return;
@@ -1117,8 +1119,8 @@ namespace RemoteInput
             runningAllInterfaces = false;
             pairCode.Clear();
             pageUrl.Clear();
-            SetState("● 正在停止", Amber);
-            note.Text = "正在结束连接并释放键鼠。";
+            SetState(Ui("● 正在停止", "● Stopping"), Amber);
+            note.Text = Ui("正在结束连接并释放键鼠。", "Disconnecting and releasing input…");
             UpdateButtons();
             try
             {
@@ -1134,7 +1136,7 @@ namespace RemoteInput
             }
             await Task.Delay(TimeSpan.FromSeconds(15));
             if (!IsDisposed && host == child)
-                note.Text = "主机还在结束会话，窗口会等它退出。";
+                note.Text = Ui("主机还在结束会话，窗口会等它退出。", "Waiting for the host to finish closing.");
         }
     }
 }

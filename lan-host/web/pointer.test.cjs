@@ -24,7 +24,7 @@ function controller() {
   const ctx = {
     document: target(), window: target(), screenInput: target({enabled: "true"}), look: target(),
     marker: {style: {}}, $: () => target(), screenMode: "touch", locked: false,
-    active: () => true, videoAvailable: () => true, RemoteInputGuard: guard,
+    active: () => true, videoAvailable: () => true, RemoteInputGuard: guard, uiText: text => text,
     video: {videoWidth: 800, videoHeight: 400,
       getBoundingClientRect: () => ({width: 800, height: 400, top: 0, left: 0})},
     now: 0, performance: {now: () => ctx.now}, lastDesktopTap: undefined,
