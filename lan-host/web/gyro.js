@@ -81,11 +81,12 @@ else (() => {
   function stop() {
     generation++;
     clearTimeout(timeout);
-    if (enabled && linkedApp) location.href = "remoteinput://devices/gyro-off";
+    const wasEnabled = enabled;
     enabled = false;
     window.removeEventListener("devicemotion", motion);
     toggle.setAttribute("aria-pressed", "false");
     $("gyro-options").hidden = true;
+    if (wasEnabled) syncControllerSensors();
     reset();
     say("");
   }
@@ -143,7 +144,7 @@ else (() => {
     $("gyro-options").hidden = false;
     say("正在读取陀螺仪…");
     timeout = setTimeout(unavailable, 3000);
-    if (linkedApp) location.href = "remoteinput://devices/gyro-on";
+    if (linkedApp) syncControllerSensors();
     else window.addEventListener("devicemotion", motion);
   });
   for (const button of [gate, output, invert]) button.addEventListener("click", () => {

@@ -1,5 +1,12 @@
 "use strict";
 
+function syncControllerSensors() {
+  if (!linkedApp) return;
+  const pad = $("pad-toggle").getAttribute("aria-pressed") === "true";
+  const gyro = $("gyro-toggle").getAttribute("aria-pressed") === "true";
+  location.href = "remoteinput://devices/" + (Number(pad) + 2 * Number(gyro));
+}
+
 const AstraPad = (() => {
   // W3C Standard Gamepad order, with analog triggers in separate bytes.
   const bits = [4096, 8192, 16384, 32768, 256, 512, 0, 0, 32, 16, 64, 128, 1, 2, 4, 8];
@@ -80,7 +87,7 @@ else (() => {
     toggle.setAttribute("aria-pressed", "false");
     $("pad-options").hidden = true;
     nativePad = undefined;
-    if (linkedApp) location.href = "remoteinput://devices/pad-off";
+    syncControllerSensors();
     detach();
     say("");
   }
@@ -145,7 +152,7 @@ else (() => {
     enabled = true;
     toggle.setAttribute("aria-pressed", "true");
     $("pad-options").hidden = false;
-    if (linkedApp) location.href = "remoteinput://devices/pad-on";
+    syncControllerSensors();
     raf = requestAnimationFrame(update);
   });
   dead.addEventListener("input", () => { $("pad-value").value = dead.value + "%"; });

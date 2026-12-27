@@ -11,6 +11,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -55,6 +57,7 @@ class RemoteWebActivity : AppCompatActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var localSettings = false
     private var mobile: MobileLink? = null
+    private var controllerSensors: ControllerSensors? = null
     private var targetUrl: String = ""
     private var pairCode: String = ""
     private var autoRetryCount = 0
@@ -106,6 +109,13 @@ class RemoteWebActivity : AppCompatActivity() {
         btnOverlayRetry.setOnClickListener { loadTargetUrl(resetRetries = true) }
         btnOverlayBack.setOnClickListener { finish() }
 
+        if (mobile != null) {
+            controllerSensors = ControllerSensors(this, { (webView.display?.rotation ?: 0) * 90 }) { script ->
+                if (webView.url?.startsWith("https://controller.invalid/") == true) {
+                    webView.evaluateJavascript(script, null)
+                }
+            }
+        }
         setupWebView()
         setupBackProtection()
         loadTargetUrl(resetRetries = true)
@@ -147,20 +157,33 @@ class RemoteWebActivity : AppCompatActivity() {
         controller.hide(WindowInsetsCompat.Type.systemBars())
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        controllerSensors?.key(event) == true || super.dispatchKeyEvent(event)
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
+        controllerSensors?.motion(event) == true || super.dispatchGenericMotionEvent(event)
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        controllerSensors?.focus(hasFocus && !isFinishing && !isDestroyed && resumed)
         if (hasFocus) {
             hideSystemBars()
         }
     }
 
+    private var resumed = false
+
     override fun onResume() {
         super.onResume()
         hideSystemBars()
         webView.onResume()
+        resumed = true
+        controllerSensors?.focus(hasWindowFocus())
     }
 
     override fun onPause() {
+        resumed = false
+        controllerSensors?.focus(false)
         webView.onPause()
         super.onPause()
     }
@@ -244,6 +267,11 @@ class RemoteWebActivity : AppCompatActivity() {
                     return true
                 }
                 if (mobile != null && request.isForMainFrame && view.url?.startsWith("https://controller.invalid/") == true) {
+                    val mask = request.url.toString().removePrefix("remoteinput://devices/").toIntOrNull()
+                    if (mask != null && mask in 0..3) {
+                        controllerSensors?.request(mask, request.hasGesture())
+                        return true
+                    }
                     when (request.url.toString()) {
                         "remoteinput://rotation/landscape" -> {
                             if (request.hasGesture()) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -265,6 +293,7 @@ class RemoteWebActivity : AppCompatActivity() {
             private var mainFrameFailed = false
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                controllerSensors?.request(0, false)
                 mainFrameFailed = false
                 if (mobile != null && requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) {
                     requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -436,6 +465,8 @@ class RemoteWebActivity : AppCompatActivity() {
         if (customView != null) {
             exitCustomFullscreen()
         }
+        controllerSensors?.request(0, false)
+        controllerSensors = null
         mobile?.close()
         webView.stopLoading()
         webView.loadUrl("about:blank")
