@@ -1,10 +1,10 @@
-# 星渡 AstraFerry 1.4.1 快速开始
+# 星渡 AstraFerry 1.5.0 快速开始
 
 [Code signing policy](CODE_SIGNING.md) · [隐私政策与卸载说明](PRIVACY.md)
 
-准备一台已授权的 Windows x64 电脑和一部 Android 8 以上的 ARM64 手机。先在同一个可信 Wi-Fi 下试连。
+准备一台已授权的 Windows x64 电脑和手机浏览器。安装 App 需要 Android 8 及以上 ARM64 设备。先在同一个可信 Wi-Fi 下试连。
 
-从旧版本升级时，请解压到新目录。已启用系统服务的用户，请先用旧版卸载服务，再在新版中重新安装，以更新受保护的采集组件。
+从旧版本升级时，请解压到新目录。若此前使用系统服务，普通控屏可取消「支持锁屏输 PIN 与 UAC」。仍需服务时请先用旧版卸载服务，再从新版安装。Windows 程序未签名，使用前请核对发行校验值。
 
 ## 先看见电脑画面
 
@@ -13,7 +13,17 @@
 3. 点「临时连接」，用手机浏览器打开电脑显示的地址，输入配对码。如果打不开，检查两端是否在同一网络、路由器是否隔离设备，以及 Windows 防火墙是否允许主机在该网络通信。
 4. 看到桌面后点按测试。想玩游戏时，将游戏切到前台，在手机全屏界面打开游戏按键。结束时点「断开」或在电脑端停止主机。
 
-## 1.4.1 预览版操作
+也可在电脑点「添加手机」，用 Android 首页的「扫码导入」扫描。保持邀请窗口打开至授权完成，二维码只用一次、两分钟有效。同一路由器下选局域网，无需内置 VPN。请勿将临时 HTTP 连接开放到公网。
+
+## 连不上时
+
+- **电脑**　点「连接自检」。H 类检查组件，N 类检查网卡和端口，P 类显示配对或控制阶段。默认主端口为 8766，手机服务用下一端口。自检不会修改防火墙或安装组件。
+- **Android**　首页点「连接引导与自检」。待确认授权时保持电脑二维码窗口打开，过期就重新扫码。异地时确认网络名与密钥一致，并检查是否已有其他 VPN 占用。
+- **浏览器或控制页**　配对失败后查看具体阶段。可以复制脱敏结果，剪贴板不可用时长按复制。反馈请补充两端版本和复现步骤，勿分享二维码、密钥、地址或原始日志。
+
+## 1.5.0 操作
+
+游戏请先在电脑上启动。触控支持双击和长按游戏按键滑动瞄准。画质和帧率由电脑控制。
 
 - **语言**　在 Windows「高级设置」里选「语言 / Language」，正常关闭并重启启动器后生效。Android 在首页点「简体中文 / English」，内置操控台随应用切换。用浏览器连接时，可在配对前选择语言。
 - **离线配置**　Android 首页点「操控与按键布局 → 管理按键布局」，无需配对即可编辑、导入和保存。灵敏度、准星与方向控制会自动保存。连接时打开游戏键即可使用所选方案。独立浏览器和其他应用版本有各自的存储，可用布局代码转移。
@@ -22,7 +32,14 @@
 - **跨设备复用**　在「导入与导出」里生成布局代码，复制到另一端并导入为新方案。预览后保存。代码只含格式版本与按键设置，不含方案名称、主机地址和配对信息。
 - **性能**　连接后点「⋯ → 性能悬浮窗」。按浏览器提供的数据展示分辨率、解码帧率、接收码率、网络往返时间、平均每帧解码耗时和丢包率。网络往返时间无法代表从触屏到看见反馈的总延迟。
 
-## Preview controls in 1.4.1
+## First connection
+
+1. Check the Windows x64 ZIP checksum against the release. The Windows binaries are unsigned. Extract everything to a fresh directory and open `remote-input.exe`. Standard control needs no service or display driver.
+2. On a trusted network, select **LAN → Start host**. For a browser, open **Temporary connection** and enter the code at the displayed URL. For Android 8+ ARM64, select **Add phone → Scan QR** and leave the window open until paired. The invitation expires in two minutes.
+3. Away from home, join the same mesh on both devices. Built-in EasyTier needs VPN consent on Android. Run **Check connection** on Windows or **Connection guide and checks** on Android if setup stalls. Share only the safe report and reproduction steps.
+4. Start games on the PC. Double-tap for desktop actions or hold a game button and drag to aim. Set video quality on Windows. The picture keeps its aspect ratio and controls can use the margins.
+
+## Controls in 1.5.0
 
 - Choose **语言 / Language** under **高级设置 / Advanced** and restart the Windows launcher. On Android, tap **简体中文 / English** on the home screen. In a browser, choose a language before pairing.
 - On the Android home screen, choose **Controls and layouts → Manage layouts** to edit and save before pairing. The paired controller uses these profiles. Transfer layouts to a separate browser with a layout code.

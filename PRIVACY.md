@@ -8,6 +8,8 @@
 - **局域网。** 临时浏览器连接默认可使用 HTTP，限可信网络。扫码绑定的手机端会验证电脑证书公钥。项目没有自营的集中式流量服务器、广告或分析账户。连接其他设备会向对端暴露网络地址。
 - **可选异地组网。** EasyTier 需要虚拟网卡或 Android VPN。预设节点为 `183.230.36.171:11010` 与 `easytier.weiai.org.cn:11010`。节点、NAT 探测和中继运营方可能看到网络地址、连接时间、流量大小等信息。第三方节点不由星渡运营，无法保证其日志保留期限。可改用自己的节点，或不启用组网，仅用局域网。自建配对、STUN 和 TURN 服务也会处理地址和连接信息，配对服务处理会话信令。请向你选择的运营者确认其政策。
 - **可选下载。** 组件管理按用户操作联系 GitHub、Gyan 或所选 HTTPS 镜像，服务商可见 IP、请求路径和时间。可取消并选择已有程序。第三方信息见 [GitHub 隐私声明](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement)、[EasyTier](https://github.com/EasyTier/EasyTier)、[Gyan FFmpeg](https://www.gyan.dev/ffmpeg/builds/) 和 [组件说明](THIRD_PARTY_NOTICES.md)。不信任某个服务时请勿使用。操作系统和浏览器也可能按各自设置检查证书、驱动或下载信誉。
+- **脱敏自检。** 1.5.0 在本机生成自检结果，不自动上传。电脑复制版本、模式、状态代码和固定提示，Android 首页只复制类别码，控制页失败报告含平台、阶段、状态码和重试次数。主动复制后由系统剪贴板处理。连接中的详细性能诊断和原始运行日志是不同功能，分享前请检查。
+
 - **本地保存。** Windows 用户目录 `%LOCALAPPDATA%\RemoteInput` 默认保存启动偏好、设备授权、组件和组网配置，`mesh.cfg` 含明文组网密钥。保护该目录，不要同步或分享。安装工具在 `%ProgramFiles%\RemoteInput` 下写入服务文件和安装日志。浏览器在本地保存布局、灵敏度等偏好。Android 用相机扫码，应用本地存储主机、组网信息和配对状态，设备凭据使用 Android Keystore 保护。演练输出和诊断日志可能含地址、路径、输入样例或其他敏感信息，分享前请脱敏。设置和授权可能持续保留，直到用户清除或撤销。
 
 ## 关闭和卸载
@@ -20,5 +22,7 @@
 ## English summary
 
 Use only with authorization. The remote controller receives screen content and optional system audio and sends input and commands. Privacy mode hides the local display only. Temporary HTTP is intended for trusted networks. LAN mode avoids optional mesh services. Configured EasyTier peers, NAT traversal, rendezvous, relay and download providers can observe addresses, timing and traffic metadata. Their retention is outside the project's control. Choose your own endpoints or decline those features. See the providers and default endpoints above.
+
+Connection checks run locally. A safe copy contains fixed categories, steps, status codes, retries or version and mode information. The system clipboard handles copies. Review detailed performance reports and raw logs separately before sharing.
 
 Local preferences, device authorizations, logs and mesh configuration may persist until removed. The Windows mesh secret is stored in plain text in the user's profile. Revoke devices on the host, stop sessions and VPN, disable dedicated login and uninstall the optional service before removing the portable installation. Remove only this installation's firewall rule and optional virtual adapter. Clear associated settings, site data or app data as needed. Keep unrelated files and signing keys. For private reports see [Security](https://github.com/with-my-99-blood/AstraFerry/security).

@@ -6,6 +6,10 @@
 
 AstraFerry (星渡) is designed **exclusively for controlling Windows PCs that you own or have explicit authorization to administer**. Do not deploy or use this software on systems without clear owner consent.
 
+## Reporting connection issues in 1.5.0
+
+For troubleshooting, use the safe copy in the Windows connection check, the Android guide or the failed controller session. Omit raw logs, invitation codes, QR images, addresses and credentials from public issues. The host no longer accepts a configured game executable or a remote launch command. An authorized controller still has interactive access to the desktop.
+
 ## Security Architecture Highlights
 
 When reviewing an AstraFerry installation, look for the Windows service `RemoteInputHostService` and the dedicated mesh adapter `RemoteInput-EasyTier` if those features are enabled. These identifiers match the [service installer](setup/Install-SystemService.ps1) and [mesh login script](setup/Enable-MeshLogin.ps1).

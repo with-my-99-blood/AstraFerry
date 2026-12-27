@@ -1,6 +1,6 @@
-# 1.4.1 控制端技术说明
+# 1.5.0 控制端技术说明
 
-适用于支持离线配置的 1.4.1 预览版。参阅[构建记录](archive/preview-1.4.1.md)、[真机验收](preview-1.4.1.md)和[输入协议](input-protocol-v1.md)。
+参阅[更新与排障](release-1.5.0.md)、[真机验收](acceptance-1.5.0.md)和[输入协议](input-protocol-v1.md)。
 
 ## 先确认页面来自哪一端
 
@@ -53,14 +53,14 @@ Android 首页的「操控与按键布局」通过 `EXTRA_SETTINGS` 打开本地
 | 解码 | 总解码时间增量除以新增解码帧数，转换成毫秒 |
 | 丢包 | 丢失包增量占收到与丢失包增量之和的比例，无有效分母时省略 |
 
-浮窗不显示网络地址。完整诊断可能带有主机地址，分享前请检查。手柄与 Safari 的[独立检测页](../diagnostics/input-check.html)只观察本机能力，不能用于证明已实现手柄转发或 iOS 原生支持。
+浮窗不显示网络地址。菜单底部的连接详情可能显示主机地址。连接失败时的脱敏行由 [connection-check.js](../lan-host/web/connection-check.js) 按固定类别生成；连接中「复制连接诊断」另含版本、媒体和网络统计。录屏时避开详情和配对页。手柄与 Safari 的[独立检测页](../diagnostics/input-check.html)只观察本机能力，不能用于证明已实现手柄转发或 iOS 原生支持。
 
 ## 回归入口
 
 在仓库根目录打开 PowerShell，使用已配置的 Node、Go、JDK 17 与 Android SDK。
 
 ```powershell
-node --test lan-host/web/input-guard.test.cjs lan-host/web/layout.test.cjs lan-host/web/pointer.test.cjs lan-host/web/video-offer.test.cjs
+node --test lan-host/web/video-offer.test.cjs lan-host/web/input-guard.test.cjs lan-host/web/pointer.test.cjs lan-host/web/layout.test.cjs lan-host/web/connection-check.test.cjs
 go -C lan-host test ./...
 Push-Location android-client
 try {

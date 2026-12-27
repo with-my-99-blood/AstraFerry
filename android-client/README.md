@@ -1,4 +1,8 @@
-# RemoteInput Android 客户端与发行签名说明
+# 星渡 AstraFerry 1.5.0 Android 客户端与发行签名说明
+
+Android 8+ ARM64，versionCode 11。局域网在电脑点「添加手机」，手机扫码导入即可。使用临时地址且未填写组网名和密钥时，主按钮也走直连。只有启动内置 EasyTier 才请求 VPN。首页「连接引导与自检」可复制脱敏诊断码。配对控制页随 APK 更新，详见[快速开始](../QuickStart.md)。
+
+当前 Debug 包名为 `com.remoteinput.android.preview`，可与正式包 `com.remoteinput.android` 共存。两者应用数据独立。升级前可导出按键布局代码，正式版重新配对。
 
 ## 签名原则
 
@@ -34,6 +38,6 @@ powershell -ExecutionPolicy Bypass -File .\android-client\Build-ReleaseApk.ps1 -
 
 ## 3. 从调试签名迁移到正式签名的注意事项
 
-- 如果手机上此前安装的是调试签名版本（`CN=Android Debug`），**Android 不允许用不同签名覆盖安装**：需先卸载旧版，再安装新的正式签名 APK。
+- 如果手机上此前安装的是与正式版包名相同的旧调试签名版本（`CN=Android Debug`），**Android 不允许用不同签名覆盖安装**：需先卸载旧版，再安装新的正式签名 APK。
 - 卸载旧版会清除应用本地存储（含已保存的 EasyTier 参数与主机配对凭据），重新安装后在电脑端启动器点 **「添加手机」** 重新扫码配对一次即可；此后所有同密钥签发的新版本均可直接覆盖升级并保留配对数据。
 - 仅本地开发测试时仍可使用 `.\gradlew.bat assembleDebug` 构建调试版。

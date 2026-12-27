@@ -2,14 +2,11 @@
 
 本目录包含星渡（AstraFerry）的使用说明、组网部署、安全复核与输入协议规范。
 
-## 1.4.1 本地预览
+## 1.5.0 易用性与适配
 
-当前预览支持离线布局、边缘按键和横屏锁定，视频保持原比例。早期两轮构建见[归档记录](archive/preview-1.4.1.md)。正式发布状态以发行页为准。
-
-- [快速开始](../QuickStart.md) · [控制端技术说明](controller-1.4.1.md)
-
-- [1.4.1 预览版实测](preview-1.4.1.md) · [手柄与浏览器本地检测页](../diagnostics/input-check.html)
-- [产品路线图](product-roadmap.md) · [1.4.x 发布计划与双语素材](launch-1.4.md) · [实测记录模板](launch-benchmark.csv)
+- [快速开始](../QuickStart.md) · [English guide](../README.en.md) · [双语发行说明和连接排障](release-1.5.0.md)
+- [控制端技术说明](controller-1.5.0.md) · [真机验收清单](acceptance-1.5.0.md) · [实测记录模板](launch-benchmark.csv)
+- [产品路线图](product-roadmap.md) · [1.5.0 演示与平台素材](launch-1.5.md) · [手柄与浏览器本地检测页](../diagnostics/input-check.html)
 
 ## 部署、协议与安全
 
@@ -21,6 +18,8 @@
 - [1.4.0 阶段安全审计记录](security-review-1.4.0.md)
 
 ## 历史归档
+
+- [1.4.1 预览说明](archive/preview-1.4.1.md) · [预览验收](preview-1.4.1.md) · [1.4.x 宣发计划](launch-1.4.md)
 
 - [1.4.0 前安全基线](security-baseline-2026-12-26.md)
 

@@ -6,13 +6,15 @@
 
 Stream a Windows desktop to an Android device or a web browser. Use your phone as a touchscreen, type with its keyboard, or play a PC game with custom controls. You can hold a movement key with one thumb while aiming with the other.
 
-**For a first session, all you need is a Windows x64 PC and a browser on the same trusted network.** The v1.4.0 interface is in Chinese. This guide pairs each English instruction with its on-screen label. If you build from source, see the [1.4.1 preview controls](QuickStart.md#preview-controls-in-141) for language selection, game layouts and the performance overlay.
+**Start with a Windows x64 PC and a phone browser on the same trusted network.** Standard desktop control needs no administrator mode, system service, virtual display driver or VPN. Windows may ask about firewall access.
+
+This guide covers the 1.5.0 source tree. Check [Releases](https://github.com/with-my-99-blood/AstraFerry/releases) for available builds and checksums. [What changed in 1.5.0](docs/release-1.5.0.md) · [Controls and language settings](QuickStart.md#controls-in-150)
 
 [Quick start](#quick-start) · [Android](#pair-an-android-device) · [Remote access](#connect-from-another-network) · [Touch controls](#touch-controls) · [Video settings](#video-settings) · [Troubleshooting](#troubleshooting) · [Build](#build-from-source)
 
 ## Quick start
 
-1. Download the [Windows x64 ZIP from v1.4.0](https://github.com/with-my-99-blood/AstraFerry/releases/tag/v1.4.0). Compare its SHA-256 with the release notes. Extract the entire archive into a new folder and open `remote-input.exe`. Keep the other files alongside it.
+1. Download the [Windows x64 ZIP](https://github.com/with-my-99-blood/AstraFerry/releases). Compare its SHA-256 with the release notes. Extract the entire archive into a new folder and open `remote-input.exe`. Keep the other files alongside it.
 2. Choose **LAN (局域网)**. Under **Advanced settings (高级设置)**, select the PC's Wi-Fi or Ethernet address on the network shared with your phone.
 3. Start with **Smooth (流畅 · 720p / 60帧)** and **Automatic (自动选择)**. Click **Start host (启动主机)**.
 4. Click **Temporary connection (临时连接)**. Open the full address shown by the launcher in your phone's browser and enter the pairing code. Chrome on Android is a good starting point.
@@ -21,16 +23,16 @@ Stream a Windows desktop to an Android device or a web browser. Use your phone a
 > **Before connecting**
 > Use only a PC you own or have permission to control. A pairing code grants control of the desktop. Keep it private. The host accepts one controller at a time. LAN pairing uses HTTP by default, so keep it on a trusted network and do not forward the host port to the internet.
 
-**Upgrading?** Stop the old host first. If you installed the optional Windows service, uninstall it using the old launcher before installing it again from the new folder. This updates the protected copy of the host and its helpers.
+**Upgrading?** Stop the old host first. For standard control, leave PIN and UAC unchecked. To continue using the optional Windows service, uninstall the old service and install it again from the new folder. This updates the protected copy of the host and its helpers.
 
-**Windows signing.** The project's Windows executables in v1.4.0 are unsigned. The [signing policy](CODE_SIGNING.md) describes how future signed releases will be built and reviewed.
+**Windows signing.** The project's Windows executables for 1.5.0 are unsigned. The [signing policy](CODE_SIGNING.md) describes how future signed releases will be built and reviewed.
 
 ## Pair an Android device
 
-The Android app saves paired PCs and includes EasyTier for remote connections. It requires Android 8 or later on ARM64. The [v1.3.0 release](https://github.com/with-my-99-blood/AstraFerry/releases/tag/v1.3.0) includes an APK. To try the v1.4.0 touch controls with an older app, use **Temporary connection** in a browser. The paired app loads its own copy of the controls, so upgrading Windows alone leaves that copy unchanged.
+The Android app remembers a paired PC and includes EasyTier. It requires Android 8 or later on ARM64. Choose the matching APK from the release assets. The app bundles its own controller, so update both devices. LAN control skips the built-in VPN. Use a browser for temporary access.
 
 1. Start the host. When it shows **Waiting for a connection (等待连接)**, click **Add phone (添加手机)**.
-2. In the app, choose **Scan to import (扫码导入)**. Keep the QR window open until pairing finishes. The code expires after two minutes and works once. It can contain private network settings.
+2. In the app, choose **Scan QR (扫码导入)**. Keep the QR window open until pairing finishes. The code expires after two minutes and works once. It can contain private network settings.
 3. For later sessions, start the host and tap **Connect and control (连接并控屏)** on Android.
 4. To revoke access, open **Paired devices (已配对设备)** on the PC. Forgetting a PC on the phone clears only the local record.
 
@@ -57,9 +59,13 @@ Supported browsers can install the HTTPS page as a PWA. See the [deployment guid
 | Open a file | In **Touch (触屏)** mode, tap twice quickly at the same spot. Drag to move an item. |
 | Move and look around | Turn on **Aim lock (锁视角)**. Hold a movement key and swipe across the picture with another finger. |
 | Charge and aim | Hold the attack button, slide the same finger to adjust your aim, then lift it to release. |
-| Customize game buttons | Open **Layout (布局)** in full screen. Add, move or rebind buttons, choose a round or square shape, and adjust **Opacity (不透明度)**. Save when finished. |
+| Customize game buttons | In full screen open **⋯ → Edit game layouts**. Add, move or rebind buttons, choose a round or square shape, and adjust **Opacity (不透明度)**. Save when finished. |
 | Use keyboard shortcuts | Open **Keyboard (键盘)** and choose **All (全部)** for the full keyboard. Tap a modifier to keep it active. |
-| Type with the phone keyboard | Focus a text field on the PC, choose **Keyboard → Text (键盘 → 文字)**, compose your text and tap **Send (发送)**. |
+| Type with the phone keyboard | Focus a text field on the PC, choose **Type (输入法)** for live input or **Draft (草稿)** to compose and then tap **Send (发送)**. |
+
+Use **Controls and layouts** on Android to edit offline. Keep up to 20 profiles with 18 controls each. Copy a layout code under **Import and export** to move controls between devices. Video keeps its original aspect ratio. Controls can sit in unused margins. Hold a game button and drag to aim, or double-tap to open a desktop item.
+
+Use **⋯ → Lock landscape** where supported. Drag the collapsed toolbar to a corner. **Performance overlay** shows available decode and network metrics. Network round-trip time alone cannot measure touch-to-display latency. Set quality and frame rate on the PC.
 
 Input pauses while you edit a layout. Clearing browser site data removes saved layouts. If a browser blocks full screen, the controls expand to fill the page.
 
@@ -110,11 +116,13 @@ The optional **Support lock-screen PIN and UAC (支持锁屏输 PIN 与 UAC（�
 
 Once dedicated Mesh RDP sign-in is configured and the phone is paired, you can open **Windows 登录与管理** from the Android home screen or from the **⋯** menu in the remote control view. This uses built-in EasyTier together with [Microsoft Windows App](https://play.google.com/store/apps/details?id=com.microsoft.rdc.androidx) (or another trusted RDP client by copying the address). Windows sign-in and elevated sessions are handled directly by Windows. Enable or disable dedicated Mesh RDP under **高级设置 → 显示与登录** on the PC (requires Administrator approval). See the [Chinese guide](docs/mobile-1.2.md) for details.
 
-A host running with standard permissions cannot control a game running as administrator. If the picture works but input pauses, stop the host and click **Reopen as administrator (以管理员身份重开)** on the PC. Approve locally, start the host again, and re-pair. [Microsoft SendInput permissions](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput)
+A host running with standard permissions cannot control a game running as administrator. Try returning to a standard window first. If elevated control is essential, stop the host and click **Reopen as administrator (以管理员身份重开)** on the PC. Approve locally, start the host again, and re-pair. [Microsoft SendInput permissions](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput)
 
-The administrator launcher can **Choose game (选择游戏)** to authorize one executable locally. The phone can then confirm **⋯ → Launch authorized game (启动已授权游戏)**. It cannot supply another path or arguments. Any additional Windows prompt from the game or updater still needs local approval. Some games may reject simulated input.
+Version 1.5.0 removes remote game launch and the `--game` option. Start the game on the PC. Existing layouts still work. Some games may reject simulated input.
 
 ## Troubleshooting
+
+Run **Check connection** on Windows or **Connection guide and checks** on Android. The controller shows a stage and a remedy after a failed pairing attempt. Share the safe report with the app version and steps to reproduce. Keep raw logs, QR codes, addresses and network secrets private. Local checks cannot prove the phone can reach the PC.
 
 | Symptom | Check first |
 | --- | --- |
@@ -171,7 +179,7 @@ Push-Location .\lan-host
 go test -count=1 ./...
 go vet ./...
 Pop-Location
-node --test lan-host/web/video-offer.test.cjs lan-host/web/input-guard.test.cjs lan-host/web/pointer.test.cjs
+node --test lan-host/web/video-offer.test.cjs lan-host/web/input-guard.test.cjs lan-host/web/pointer.test.cjs lan-host/web/layout.test.cjs lan-host/web/connection-check.test.cjs
 powershell -NoProfile -ExecutionPolicy Bypass -File .\diagnostics\Test-ServiceProtection.ps1
 ```
 
