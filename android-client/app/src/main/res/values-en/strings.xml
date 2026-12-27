@@ -1,5 +1,5 @@
 <resources>
-    <string name="mesh_idle">Offline</string>
+    <string name="mesh_idle">Mesh off</string>
     <string name="paired_pc">Paired PC</string>
     <string name="pair_help">Same router · Start the PC host in LAN mode. No VPN required.\nAway · Start in Mesh VPN mode. Built-in EasyTier needs VPN consent.\nIn either case choose Add phone on the PC, then Scan QR here.</string>
     <string name="scan_import">Scan QR</string>
@@ -154,4 +154,5 @@
     <string name="check_ready">VPN peers found. Connect to verify the target PC. If it fails, check the controller message or run Check connection on the PC.</string>
     <string name="copy_check">Copy safe code</string>
     <string name="check_copied">Diagnostic code copied</string>
+    <string name="logs_warning">Raw logs may include network addresses and device details. For connection help, share the safe code from the connection check.</string>
 </resources>

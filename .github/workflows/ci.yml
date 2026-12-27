@@ -137,7 +137,7 @@ jobs:
           if ($errors -gt 0) { throw "Found $errors PowerShell syntax errors" }
 
   android:
-    name: Android JVM Unit Tests
+    name: Android JVM tests and release checks
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -154,4 +154,4 @@ jobs:
         working-directory: android-client
         run: |
           chmod +x ./gradlew
-          ./gradlew :app:testDebugUnitTest --no-daemon
+          ./gradlew :app:testDebugUnitTest :app:testReleaseUnitTest :app:assembleRelease --no-daemon

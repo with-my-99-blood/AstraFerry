@@ -5,7 +5,7 @@
     <string name="vpn_channel_desc">保持内置 EasyTier 虚拟局域网通道运行</string>
     <string name="vpn_action_stop">断开组网</string>
     <string name="scan_prompt">扫描电脑「添加手机」二维码</string>
-    <string name="mesh_idle">未组网</string>
+    <string name="mesh_idle">组网未启动</string>
     <string name="paired_pc">已绑定电脑</string>
     <string name="pair_help">同一路由器  ·  电脑选「局域网」并启动，无需 VPN。\n异地  ·  电脑选「异地组网」并启动，内置 EasyTier 需要 VPN 授权。\n两种方式都点电脑「添加手机」，再用这里的「扫码导入」。</string>
     <string name="scan_import">扫码导入</string>
@@ -156,4 +156,5 @@
     <string name="check_ready">已发现组网对端。请连接以核实目标电脑。失败时查看控制页提示，或在电脑运行「连接自检」。</string>
     <string name="copy_check">复制脱敏码</string>
     <string name="check_copied">已复制诊断码</string>
+    <string name="logs_warning">原始日志可能含地址和设备信息。排查连接问题建议只分享自检中的脱敏码。</string>
 </resources>

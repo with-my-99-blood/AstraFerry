@@ -14,6 +14,14 @@ class ConnectionGuideTest {
         networkSecretHash = mesh.networkSecret.hashCode(), peerRaw = mesh.peer, tunAttached = true,
         peers = listOf(PeerNodeSummary("private", "10.0.0.7", 1)))
 
+    @Test fun temporaryAndPairedLanShareTheDirectPath() {
+        assertEquals(true, ConnectionGuide.useDirect(lan))
+        assertEquals(true, ConnectionGuide.useDirect(lan.copy(pairCode = "")))
+        assertEquals(false, ConnectionGuide.useDirect(mesh))
+        assertEquals(false, ConnectionGuide.useDirect(mesh.copy(networkName = "")))
+        assertEquals(false, ConnectionGuide.useDirect(mesh.copy(networkSecret = "")))
+    }
+
     @Test fun lanDoesNotRequireVpn() {
         assertEquals(ConnectionGuide.SETUP, ConnectionGuide.inspect(AppConfig(), active, false))
         assertEquals(ConnectionGuide.DIRECT, ConnectionGuide.inspect(lan, VpnStatus(phase = VpnPhase.ERROR), false))

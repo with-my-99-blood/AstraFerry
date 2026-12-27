@@ -24,9 +24,11 @@ internal enum class ConnectionGuide(val hint: Int) {
     fun report() = "AstraFerry / Android / $name"
 
     companion object {
+        fun useDirect(cfg: AppConfig) = cfg.networkName.isBlank() && cfg.networkSecret.isBlank()
+
         fun inspect(cfg: AppConfig, status: VpnStatus, pending: Boolean): ConnectionGuide {
             if (cfg.hostUrl.isNotBlank() && ConfigUriParser.normalizeHostUrl(cfg.hostUrl) == null) return ADDRESS
-            if (cfg.networkName.isBlank() && cfg.networkSecret.isBlank()) {
+            if (useDirect(cfg)) {
                 if (cfg.hostUrl.isBlank()) return SETUP
                 return if (pending) INVITE else DIRECT
             }

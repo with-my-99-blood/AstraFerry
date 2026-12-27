@@ -311,19 +311,7 @@ class MainActivity : AppCompatActivity() {
             onConnectAndControlClicked(login = true)
         }
 
-        btnDirectOpen.setOnClickListener {
-            loginHost = null
-            val cfg = readFormConfig()
-            val normalizedHost = ConfigUriParser.normalizeHostUrl(cfg.hostUrl)
-            if (normalizedHost == null) {
-                Toast.makeText(this, getString(R.string.valid_url), Toast.LENGTH_LONG).show()
-                return@setOnClickListener
-            }
-            val updated = cfg.copy(hostUrl = normalizedHost)
-            inputHostUrl.setText(normalizedHost)
-            configRepo.save(updated)
-            openRemoteWeb(normalizedHost, updated.pairCode)
-        }
+        btnDirectOpen.setOnClickListener { openDirect(readFormConfig()) }
 
         btnStopVpn.setOnClickListener {
             pendingAutoOpenWeb = false
@@ -346,9 +334,15 @@ class MainActivity : AppCompatActivity() {
         btnCopyLogs.setOnClickListener {
             val text = VpnStateStore.logs.value.joinToString("\n")
             if (text.isNotEmpty()) {
-                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                cm?.setPrimaryClip(ClipData.newPlainText("remoteinput_logs", text))
-                Toast.makeText(this, getString(R.string.logs_copied), Toast.LENGTH_SHORT).show()
+                MaterialAlertDialogBuilder(this)
+                    .setMessage(R.string.logs_warning)
+                    .setNegativeButton(R.string.cancel_action, null)
+                    .setNeutralButton(R.string.check_connection) { _, _ -> showConnectionCheck() }
+                    .setPositiveButton(R.string.copy_logs) { _, _ ->
+                        val cm = getSystemService(ClipboardManager::class.java) ?: return@setPositiveButton
+                        cm.setPrimaryClip(ClipData.newPlainText("remoteinput_logs", text))
+                        Toast.makeText(this, R.string.logs_copied, Toast.LENGTH_SHORT).show()
+                    }.show()
             }
         }
     }
@@ -438,15 +432,23 @@ class MainActivity : AppCompatActivity() {
         if (parsed.pin != null) onConnectAndControlClicked()
     }
 
-    private fun onConnectAndControlClicked(login: Boolean = false) {
+    private fun openDirect(cfg: AppConfig) {
         loginHost = null
-        val rawCfg = readFormConfig()
-        if (rawCfg.hostUrl.isBlank() && rawCfg.networkName.isBlank() && rawCfg.networkSecret.isBlank()) {
+        val normalized = ConfigUriParser.normalizeHostUrl(cfg.hostUrl)
+        if (normalized == null) {
             showConnectionCheck()
             return
         }
-        if (devices.matches(rawCfg.hostUrl) && rawCfg.networkName.isEmpty()) {
-            openRemoteWeb(rawCfg.hostUrl, "")
+        inputHostUrl.setText(normalized)
+        configRepo.save(cfg.copy(hostUrl = normalized))
+        openRemoteWeb(normalized, cfg.pairCode)
+    }
+
+    private fun onConnectAndControlClicked(login: Boolean = false) {
+        loginHost = null
+        val rawCfg = readFormConfig()
+        if (!login && ConnectionGuide.useDirect(rawCfg)) {
+            openDirect(rawCfg)
             return
         }
         if (rawCfg.networkName.isEmpty() || rawCfg.networkSecret.isEmpty()) {
