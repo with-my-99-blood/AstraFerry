@@ -14,6 +14,15 @@ const (
 )
 
 type padReport [12]byte
+
+func (r padReport) atRest() bool {
+	if r[2] >= 12 || r[3] >= 12 {
+		return false
+	}
+	r[2], r[3] = 0, 0
+	return r == padReport{}
+}
+
 type padDevice interface {
 	write(padReport) error
 	close()
@@ -43,7 +52,7 @@ type padSession struct {
 	open                 func() (padDevice, error)
 	device               padDevice
 	last, started, retry time.Time
-	ready                bool
+	ready, waiting       bool
 }
 
 func (p *padSession) release() {
@@ -52,7 +61,7 @@ func (p *padSession) release() {
 		p.device.close()
 		p.device = nil
 	}
-	p.ready = false
+	p.ready, p.waiting = false, false
 }
 
 func (p *padSession) expire(now time.Time) {
@@ -69,6 +78,16 @@ func (p *padSession) submit(now time.Time, report padReport) string {
 		if now.Before(p.retry) {
 			return ""
 		}
+		// An ordered data channel may deliver held inputs after a network
+		// stall. Require a fresh neutral snapshot before reclaiming a slot.
+		if !report.atRest() {
+			if p.waiting {
+				return ""
+			}
+			p.waiting = true
+			return "center"
+		}
+		p.waiting = false
 		device, err := p.open()
 		if err != nil {
 			p.retry = now.Add(2 * time.Second)

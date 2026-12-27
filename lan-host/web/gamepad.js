@@ -101,7 +101,7 @@ else (() => {
       say(uiText("手柄已暂停"));
       return;
     }
-    if (epoch !== s.epoch) detach();
+    if (epoch !== s.epoch || (last && t - sentAt > 450)) detach();
     let pads;
     try {
       pads = linkedApp ? [nativePad] : navigator.getGamepads();
@@ -119,7 +119,8 @@ else (() => {
     index = pad.index;
     epoch = s.epoch;
     const bytes = AstraPad.packet(epoch, pad, dead.valueAsNumber / 100, last && window.astraGyro?.stick());
-    if (!last && !AstraPad.atRest(bytes)) {
+    if ((!last || s.padState === "center") && !AstraPad.atRest(bytes)) {
+      last = undefined;
       say(uiText("请松开按键和扳机，让摇杆回中。"));
       return;
     }

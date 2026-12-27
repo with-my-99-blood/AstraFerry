@@ -821,7 +821,7 @@ function heartbeat(s) {
     s.pongAt = now;
     resetVideoStats(s);
     if (!s.ready) s.resetAt = now;
-    if (s.ready && (owners.size || lookContact || screenContact || wheelContact || locked)) {
+    if (s.ready && (s.padState || owners.size || lookContact || screenContact || wheelContact || locked)) {
       resetInput(s);
       if (session !== s) return;
     }

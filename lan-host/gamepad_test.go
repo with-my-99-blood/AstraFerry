@@ -54,7 +54,7 @@ func TestPadReleaseAndRetry(t *testing.T) {
 	var sink *testPad
 	p := padSession{open: func() (padDevice, error) { sink = &testPad{}; return sink, nil }}
 	r := padReport{1, 0, 100, 200}
-	if p.submit(now, r) != "connected" || sink.reports[1] != r {
+	if p.submit(now, padReport{}) != "connected" || p.submit(now, r) != "" || sink.reports[2] != r {
 		t.Fatal("initial")
 	}
 	p.expire(now.Add(padLease - 1))
@@ -62,16 +62,21 @@ func TestPadReleaseAndRetry(t *testing.T) {
 		t.Fatal("early")
 	}
 	p.expire(now.Add(padLease))
-	if !sink.closed || sink.reports[2] != (padReport{}) {
+	if !sink.closed || sink.reports[3] != (padReport{}) {
 		t.Fatal("stuck")
 	}
 	now = now.Add(time.Second)
-	p.submit(now, r)
+	if p.submit(now, r) != "center" || p.submit(now, r) != "" || p.device != nil {
+		t.Fatal("held input reopened a stale slot")
+	}
+	if p.submit(now, padReport{}) != "connected" {
+		t.Fatal("neutral did not rearm")
+	}
 	sink.fail = true
 	if p.submit(now, r) != "unavailable" || !sink.closed || p.submit(now, r) != "" || p.device != nil {
 		t.Fatal("failure")
 	}
-	if p.submit(now.Add(2*time.Second), r) != "connected" {
+	if p.submit(now.Add(2*time.Second), padReport{}) != "connected" {
 		t.Fatal("retry")
 	}
 	p.release()

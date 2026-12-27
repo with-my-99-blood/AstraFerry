@@ -34,6 +34,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}output{display:bl
 <p>连接手柄，按任意键，再拨动摇杆和扳机。Connect a controller and press a button.</p>
 <pre id="axes"></pre>
 </section>
+<section>
+<h2>陀螺仪 · Gyroscope</h2>
+<p>静置后左右转动手机。Hold still, then turn the phone left and right.</p>
+<button id="motion">开始检测 · Start gyro check</button>
+<pre id="rates"></pre>
+</section>
 <script>
 "use strict";
 const get = id => document.getElementById(id);
@@ -79,7 +85,8 @@ function capabilities() {
     "Video  " + ([...new Set(codecs)].join(", ") || "unknown"),
     "Pointer events  " + Boolean(window.PointerEvent),
     "Fullscreen API  " + Boolean(document.fullscreenEnabled),
-    "Gamepad API  " + Boolean(navigator.getGamepads)
+    "Gamepad API  " + Boolean(navigator.getGamepads),
+    "Motion API  " + Boolean(window.DeviceMotionEvent)
   ].join("\n");
 }
 get("expand").onclick = async () => {
@@ -89,6 +96,35 @@ get("expand").onclick = async () => {
     get("result").textContent = "";
   } catch { get("result").textContent = "当前环境不可用 · Full screen unavailable"; }
 };
+let gyroTimer, gyroActive = false, lastRate = -Infinity;
+function stopGyro(message = "") {
+  clearTimeout(gyroTimer);
+  gyroActive = false;
+  window.removeEventListener("devicemotion", showRates);
+  get("motion").textContent = "开始检测 · Start gyro check";
+  get("rates").textContent = message;
+}
+function showRates(e) {
+  const r = e.rotationRate;
+  if (!gyroActive || !r || ![r.beta, r.gamma].every(Number.isFinite) || e.timeStamp - lastRate < 80) return;
+  clearTimeout(gyroTimer);
+  lastRate = e.timeStamp;
+  get("rates").textContent = "X  " + r.beta.toFixed(2) + " °/s    Y  " + r.gamma.toFixed(2) + " °/s";
+}
+get("motion").onclick = async () => {
+  if (gyroActive) return stopGyro();
+  try {
+    if (!window.isSecureContext || !window.DeviceMotionEvent) throw new Error();
+    if (DeviceMotionEvent.requestPermission && await DeviceMotionEvent.requestPermission() !== "granted") throw new Error();
+    if (document.hidden) return;
+    gyroActive = true;
+    get("rates").textContent = "等待数据 · Waiting for motion";
+    get("motion").textContent = "停止检测 · Stop gyro check";
+    window.addEventListener("devicemotion", showRates);
+    gyroTimer = setTimeout(() => stopGyro("未收到数据 · No samples"), 3000);
+  } catch { stopGyro("请检查安全连接与权限 · Check secure context and permissions"); }
+};
+window.addEventListener("pagehide", () => stopGyro());
 let timer;
 function poll() {
   const lines = [];
@@ -106,7 +142,7 @@ function refresh() {
   clearInterval(timer);
   for (const pointerId of contacts.keys()) release({pointerId});
   get("axes").textContent = "";
-  if (document.hidden) return;
+  if (document.hidden) return stopGyro();
   capabilities();
   poll();
   timer = setInterval(poll, 80);
