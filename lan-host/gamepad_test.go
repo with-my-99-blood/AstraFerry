@@ -1,0 +1,93 @@
+package main
+
+import (
+	"errors"
+	"testing"
+	"time"
+)
+
+type testPad struct {
+	reports []padReport
+	fail    bool
+	closed  bool
+}
+
+func (p *testPad) write(r padReport) error {
+	if p.fail {
+		return errors.New("device lost")
+	}
+	p.reports = append(p.reports, r)
+	return nil
+}
+func (p *testPad) close() { p.closed = true }
+
+func TestPadWire(t *testing.T) {
+	f := inputFrame{size: 18, packet: [maxPacket]byte{1, 9, 77, 0, 0, 0, 0x11, 0x80, 99, 201, 0, 128, 255, 127, 1, 2, 3, 4}}
+	want := padReport{0x11, 0x80, 99, 201, 0, 128, 255, 127, 1, 2, 3, 4}
+	if r, d, ok := f.padCommand(77); !ok || d || r != want {
+		t.Fatal(r, d, ok)
+	}
+	for _, change := range []func(*inputFrame){
+		func(g *inputFrame) { g.lane = motionLane }, func(g *inputFrame) { g.size-- },
+		func(g *inputFrame) { g.packet[0]++ }, func(g *inputFrame) { g.packet[1]++ },
+		func(g *inputFrame) { g.packet[2]-- }, func(g *inputFrame) { g.packet[7] |= 4 },
+		func(g *inputFrame) { g.packet[7] |= 8 },
+	} {
+		g := f
+		change(&g)
+		if _, _, ok := g.padCommand(77); ok {
+			t.Fatal(g)
+		}
+	}
+	f.packet[1] = 10
+	f.size = 6
+	if _, d, ok := f.padCommand(77); !ok || !d {
+		t.Fatal("detach")
+	}
+	if _, _, ok := f.padCommand(0); ok {
+		t.Fatal("before Ready")
+	}
+}
+
+func TestPadReleaseAndRetry(t *testing.T) {
+	now := time.Now()
+	var sink *testPad
+	p := padSession{open: func() (padDevice, error) { sink = &testPad{}; return sink, nil }}
+	r := padReport{1, 0, 100, 200}
+	if p.submit(now, r) != "connected" || sink.reports[1] != r {
+		t.Fatal("initial")
+	}
+	p.expire(now.Add(padLease - 1))
+	if sink.closed {
+		t.Fatal("early")
+	}
+	p.expire(now.Add(padLease))
+	if !sink.closed || sink.reports[2] != (padReport{}) {
+		t.Fatal("stuck")
+	}
+	now = now.Add(time.Second)
+	p.submit(now, r)
+	sink.fail = true
+	if p.submit(now, r) != "unavailable" || !sink.closed || p.submit(now, r) != "" || p.device != nil {
+		t.Fatal("failure")
+	}
+	if p.submit(now.Add(2*time.Second), r) != "connected" {
+		t.Fatal("retry")
+	}
+	p.release()
+	p.release()
+	if !sink.closed || len(sink.reports) != 3 {
+		t.Fatal("duplicate release")
+	}
+}
+
+func TestPadPermissions(t *testing.T) {
+	for _, cfg := range []config{{}, {gamepad: true, systemDesktop: true}, {gamepad: true, dryRun: true}} {
+		if cfg.allowGamepad() {
+			t.Fatal("gamepad enabled")
+		}
+	}
+	if (config{gamepad: true}).allowGamepad() != padSupported {
+		t.Fatal("opt-in")
+	}
+}

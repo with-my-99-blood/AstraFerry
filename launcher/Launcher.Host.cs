@@ -730,6 +730,11 @@ namespace RemoteInput
                 arguments += " --audio";
                 argList.Add("--audio");
             }
+            if (gamepad.Checked && !demo.Checked && !useSystemService)
+            {
+                arguments += " --gamepad";
+                argList.Add("--gamepad");
+            }
             if (speakerMute.Checked && !demo.Checked)
             {
                 arguments += " --allow-speaker-mute";

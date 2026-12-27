@@ -342,7 +342,14 @@ func (s *controllerSession) run() {
 	gate.observe(initialSnap, time.Now())
 	var output privacyWatch
 	var activeEpoch uint32
+	pad := padSession{open: openPad}
+	defer pad.release()
 	for s.ctx.Err() == nil {
+		if gate.waiting {
+			pad.release()
+		} else {
+			pad.expire(time.Now())
+		}
 		s.reportDesktop(&gate)
 		if s.host.cfg.privacyHelper != "" && output.restore(gate.state, s.persistentPrivacy(),
 			s.videoFresh(), time.Since(s.created), time.Duration(s.displayGrace.Load())) {
@@ -366,6 +373,24 @@ func (s *controllerSession) run() {
 		// between monitor ticks.
 		if !s.host.cfg.dryRun && !inputDesktopReady(s.host.cfg.systemDesktop) {
 			gate.observe(desktopSnapshot{state: desktopProtected}, time.Now())
+			continue
+		}
+		if frame.resetEpoch() != 0 {
+			pad.release()
+		}
+		if frame.packet[1] == padSnapshot || frame.packet[1] == padDetach {
+			report, detach, valid := frame.padCommand(activeEpoch)
+			if !valid || !s.host.cfg.allowGamepad() {
+				s.stop("invalid or disabled gamepad")
+				return
+			}
+			if detach {
+				pad.release()
+				continue
+			}
+			if state := pad.submit(time.Now(), report); state != "" {
+				s.sendText(s.channels[controlLane], fmt.Sprintf(`{"type":"gamepad","state":"%s","epoch":%d}`, state, activeEpoch))
+			}
 			continue
 		}
 		s.inFlight.Store(int64(time.Since(s.created)))
@@ -413,7 +438,7 @@ func (s *controllerSession) run() {
 		s.drainMotion()
 		s.live.Store(true)
 		s.desktopWait.Store(false)
-		s.sendText(s.channels[controlLane], fmt.Sprintf(`{"type":"ready","epoch":%d}`, activeEpoch))
+		s.sendText(s.channels[controlLane], fmt.Sprintf(`{"type":"ready","epoch":%d,"gamepad":%t}`, activeEpoch, s.host.cfg.allowGamepad()))
 	}
 }
 

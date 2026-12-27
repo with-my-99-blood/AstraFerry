@@ -28,6 +28,7 @@ type config struct {
 	listen        string
 	advertise     string
 	bridge        string
+	gamepad       bool
 	dryRun        bool
 	video         bool
 	tlsCert       string
@@ -69,6 +70,7 @@ func run() error {
 	flag.StringVar(&cfg.bridge, "bridge", "", "path to remote-input-bridge.exe (default: next to host)")
 	flag.BoolVar(&mobile, "mobile", false, "serve pinned Android signaling on the next port")
 	flag.BoolVar(&cfg.meshLogin, "mesh-login", false, "allow the paired Android login shortcut after launcher firewall verification")
+	flag.BoolVar(&cfg.gamepad, "gamepad", false, "allow optional virtual Xbox controller on a normal Windows desktop (requires ViGEmBus)")
 	flag.BoolVar(&cfg.dryRun, "dry-run", false, "process inputs without sending them to Windows")
 	flag.BoolVar(&noVideo, "no-video", false, "run without desktop capture")
 	flag.StringVar(&relayURL, "relay", "", "pair through this HTTPS rendezvous service instead of the LAN listener")

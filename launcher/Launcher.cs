@@ -76,6 +76,7 @@ namespace RemoteInput
         private readonly CheckBox demo = new CheckBox();
         private readonly CheckBox audio = new CheckBox();
         private readonly CheckBox privacy = new CheckBox();
+        private readonly CheckBox gamepad = new CheckBox { AutoSize = true, Text = Ui("允许手柄转发（需 ViGEmBus，仅普通模式）", "Gamepad forwarding (ViGEmBus, normal mode only)") };
         private readonly CheckBox speakerMute = new CheckBox();
         private readonly ComboBox videoProfile = new ComboBox();
         private readonly ComboBox videoResolution = new ComboBox();
@@ -365,6 +366,8 @@ namespace RemoteInput
             AddRow(summary, nextStep, 10);
             AddRow(summary, quality, 10);
             AddRow(summary, WrappingRow(audio, privacy, speakerMute), 6);
+            gamepad.ForeColor = Ink;
+            AddRow(summary, gamepad, 4);
             AddRow(summary, virtualScreen, 4);
             installServiceHint.Text = Ui("提示：安装后台系统服务后，黑屏遮罩可同步覆盖开始菜单、锁屏与 UAC（点此配置）", "Configure the service to cover Start, lock screen and UAC during blackout.");
             installServiceHint.LinkColor = Accent;
@@ -736,6 +739,8 @@ namespace RemoteInput
             if (!serviceReady && systemDesktopMode.Checked)
                 systemDesktopMode.Checked = false;
             systemDesktopMode.Visible = serviceReady;
+            gamepad.Enabled = idle && !demo.Checked && !systemDesktopMode.Checked;
+            if (demo.Checked || systemDesktopMode.Checked) gamepad.Checked = false;
             systemDesktopMode.Enabled = idle && serviceReady && !demo.Checked;
             start.Visible = idle;
             stop.Visible = !idle;
