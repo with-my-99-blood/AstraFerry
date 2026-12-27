@@ -8,6 +8,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ConfigUriParserTest {
+    @Test fun peerUsesLauncherDefaultAndPreservesCustomPorts() {
+        assertEquals("http://192.168.1.2:8766", ConfigUriParser.peerUrl("192.168.1.2", ""))
+        assertEquals("http://192.168.1.2:18443", ConfigUriParser.peerUrl("192.168.1.2", "http://10.0.0.1:18443"))
+        assertEquals("http://192.168.1.2:8765", ConfigUriParser.peerUrl("192.168.1.2", "10.0.0.1:8765"))
+    }
+
     @Test fun transportPolicy() {
         for (host in listOf("10.0.0.1", "172.16.0.1", "172.31.255.1", "192.168.1.2", "100.64.0.1", "100.127.255.1")) {
             assertEquals("http://$host", ConfigUriParser.normalizeHostUrl(host))

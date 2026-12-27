@@ -320,7 +320,7 @@ class MainActivity : AppCompatActivity() {
 
         peersInfoText.setOnClickListener {
             val firstPeerIp = VpnStateStore.status.value.peers.firstOrNull()?.ipv4 ?: return@setOnClickListener
-            val suggested = ConfigUriParser.normalizeHostUrl("$firstPeerIp:${AppConfig.DEFAULT_PORT}") ?: return@setOnClickListener
+            val suggested = ConfigUriParser.peerUrl(firstPeerIp, readFormConfig().hostUrl) ?: return@setOnClickListener
             inputHostUrl.setText(suggested)
             configRepo.save(readFormConfig())
             Toast.makeText(this, getString(R.string.filled_host, suggested), Toast.LENGTH_SHORT).show()
@@ -602,7 +602,7 @@ class MainActivity : AppCompatActivity() {
     private fun resolveTargetHostUrl(cfg: AppConfig, status: VpnStatus): String? {
         if (cfg.hostUrl.isNotBlank()) return ConfigUriParser.normalizeHostUrl(cfg.hostUrl)
         val peerIp = status.peers.firstOrNull()?.ipv4 ?: return null
-        val suggested = ConfigUriParser.normalizeHostUrl("$peerIp:${AppConfig.DEFAULT_PORT}") ?: return null
+        val suggested = ConfigUriParser.peerUrl(peerIp, cfg.hostUrl) ?: return null
         inputHostUrl.setText(suggested)
         configRepo.save(cfg.copy(hostUrl = suggested))
         return suggested

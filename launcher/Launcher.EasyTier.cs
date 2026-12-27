@@ -391,7 +391,7 @@ namespace RemoteInput
                 return;
             }
             SaveMeshConfig();
-            string msg = Ui("已复制一键配置链接（remoteinput://mesh?...），在手机端 App 点「粘贴一键配置」即可。", "Configuration link copied. Choose Paste settings in the phone app.");
+            string msg = Ui("已复制一键配置链接（remoteinput://mesh?...），在手机端 App 点「粘贴配置」即可。", "Configuration link copied. Choose Paste settings in the phone app.");
             if (!String.IsNullOrEmpty(hostNote))
                 msg += " " + hostNote;
             Copy(payload, msg);

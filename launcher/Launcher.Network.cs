@@ -55,7 +55,7 @@ namespace RemoteInput
                 }
                 else
                 {
-                    modeTip.Text = Ui("异地组网已就绪：双方无需在同一局域网，只要电脑和手机连入同一组网（EasyTier / Tailscale / ZeroTier），启动后手机打开地址即可低延迟远程控制。", "Mesh ready. Join the same network on your phone and open the host address.");
+                    modeTip.Text = Ui("异地组网已就绪：双方无需在同一局域网，只要电脑和手机连入同一组网（EasyTier / Tailscale / ZeroTier），启动后手机打开地址即可远程控制。", "Mesh ready. Join the same network on your phone and open the host address.");
                     modeTip.ForeColor = Green;
                 }
                 return;

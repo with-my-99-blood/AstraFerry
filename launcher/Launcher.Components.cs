@@ -582,7 +582,7 @@ namespace RemoteInput
                     string ffFound = FindFFmpegExecutable(customFFmpegPath, out ffSrc);
                     if (String.IsNullOrEmpty(ffFound))
                     {
-                        ffStatus.Text = Ui("● 未找到 ffmpeg.exe（画面与声音传输需要此组件）", "● FFmpeg missing (audio and fallback video)");
+                        ffStatus.Text = Ui("● 未找到 ffmpeg.exe（声音和备用视频编码需要此组件）", "● FFmpeg missing (audio and fallback video)");
                         ffStatus.ForeColor = Red;
                     }
                     else

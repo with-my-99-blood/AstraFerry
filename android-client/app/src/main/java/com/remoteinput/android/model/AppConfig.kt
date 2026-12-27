@@ -19,7 +19,7 @@ data class AppConfig(
     companion object {
         // Verified live China mainland relay-capable EasyTier public nodes (100% uptime, <90ms)
         const val DEFAULT_PEER = "tcp://183.230.36.171:11010,tcp://easytier.weiai.org.cn:11010"
-        const val DEFAULT_PORT = 18443
+        const val DEFAULT_PORT = 8766
 
         val RETIRED_PUBLIC_HOSTS = setOf(
             "public.easytier.top",

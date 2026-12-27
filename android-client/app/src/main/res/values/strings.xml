@@ -22,7 +22,7 @@
     <string name="peer_hint">公共节点 (Peer，多个用逗号分隔)</string>
     <string name="switch_peer">切换可用公共节点（电脑和手机需使用同一节点） ▾</string>
     <string name="host_settings">电脑主机连接</string>
-    <string name="host_hint">电脑地址 (如 http://10.126.126.1:18443)</string>
+    <string name="host_hint">电脑地址 (如 http://10.126.126.1:8766)</string>
     <string name="code_hint">配对码 (可选，进入控屏后自动填入)</string>
     <string name="login_mesh">Windows 登录与管理 · 仅限专用组网</string>
     <string name="forget_local">忘记本机已保存的配对</string>
@@ -41,7 +41,7 @@
     <string name="cancel_action">取消</string>
     <string name="forget_action">忘记</string>
     <string name="scan_first">请先用电脑的专用异地组网二维码完成添加手机</string>
-    <string name="valid_url">请先填写有效的电脑地址（如 http://192.168.1.10:18443）</string>
+    <string name="valid_url">请先填写有效的电脑地址（如 http://192.168.1.10:8766）</string>
     <string name="logs_copied">已复制运行日志</string>
     <string name="link_source">深度链接</string>
     <string name="scan_add">请用 App 扫描电脑上的添加手机二维码</string>

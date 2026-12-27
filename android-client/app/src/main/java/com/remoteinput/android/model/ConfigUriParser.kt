@@ -34,7 +34,7 @@ object ConfigUriParser {
      * Parses either:
      * 1) `remoteinput://mesh?host=...&net=...&sec=...&peer=...&code=...` (including text containing it)
      * 2) Plain `http://...` or `https://...` host URL (optionally extracting `code` query param)
-     * 3) Bare `host:port` (e.g. `10.126.126.1:18443`)
+     * 3) Bare `host:port` (e.g. `10.126.126.1:8766`)
      */
     fun parse(rawInput: String?): ParsedImportConfig? {
         val text = rawInput?.trim().orEmpty()
@@ -83,6 +83,12 @@ object ConfigUriParser {
         }
         return ip[0] == 10 || (ip[0] == 172 && ip[1] in 16..31) ||
             (ip[0] == 192 && ip[1] == 168) || (ip[0] == 100 && ip[1] in 64..127)
+    }
+
+    // A tapped peer replaces the address, not a port chosen by the user.
+    fun peerUrl(ip: String, previous: String): String? {
+        val port = normalizeHostUrl(previous)?.let { URI(it).port }?.takeIf { it > 0 } ?: AppConfig.DEFAULT_PORT
+        return normalizeHostUrl("$ip:$port")
     }
 
     fun normalizeHostUrl(raw: String?): String? {
