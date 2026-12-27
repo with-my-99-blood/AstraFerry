@@ -27,6 +27,7 @@ function closeSession(s, message, state = "idle") {
   if (session !== s) return;
   session = undefined;
   window.astraPad?.stop();
+  window.astraGyro?.stop();
   performanceHud.hidden = true;
   clearTimeout(s.connectTimer);
   clearTimeout(s.videoTimer);

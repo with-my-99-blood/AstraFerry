@@ -393,6 +393,7 @@ function clearPendingKeyboardTouches() {
 }
 
 function clearLocalInput() {
+  window.astraGyro?.reset();
   const latched = RemoteInputGuard.resetModifierLatch(modifierLatch);
   for (const code of latched.released) {
     release("k:" + code, modifierLatchOwner);
@@ -447,10 +448,10 @@ function resetInput(s, force = false) {
   sendControl(s, resetFrame(s.epoch));
 }
 
-function addMotion(x, y) {
+function addMotion(x, y, scale) {
   if (!active() || !Number.isFinite(x) || !Number.isFinite(y)) return;
   positionPending = undefined;
-  const sensitivity = RemoteInputGuard.clampSensitivity($("sensitivity").valueAsNumber);
+  const sensitivity = scale ?? RemoteInputGuard.clampSensitivity($("sensitivity").valueAsNumber);
   xPending = RemoteInputGuard.accumulateDelta(xPending, x, sensitivity, maxDelta);
   yPending = RemoteInputGuard.accumulateDelta(yPending, y, sensitivity, maxDelta);
   if (!motionFrame) motionFrame = requestAnimationFrame(flushMotion);

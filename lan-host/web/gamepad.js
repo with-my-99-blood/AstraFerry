@@ -15,7 +15,7 @@ const AstraPad = (() => {
     return [signed(x), signed(-y)];
   }
 
-  function packet(epoch, pad, dead = 0.12) {
+  function packet(epoch, pad, dead = 0.12, gyro) {
     const bytes = new Uint8Array(pad ? 18 : 6);
     const view = new DataView(bytes.buffer);
     bytes.set([1, pad ? 9 : 10]);
@@ -29,7 +29,12 @@ const AstraPad = (() => {
     view.setUint16(6, buttons, true);
     for (let i = 0; i < 2; i++) {
       bytes[8 + i] = Math.round(255 * Math.max(0, clamp(value(6 + i))));
-      const [x, y] = stick(pad.axes[i * 2], pad.axes[i * 2 + 1], dead);
+      let [x, y] = stick(pad.axes[i * 2], pad.axes[i * 2 + 1], dead);
+      if (i === 1 && gyro) {
+        const mix = (base, v) => Math.max(-32768, Math.min(32767, base + Math.round(clamp(v) * 32767)));
+        x = mix(x, gyro[0]);
+        y = mix(y, -gyro[1]);
+      }
       view.setInt16(10 + i * 4, x, true);
       view.setInt16(12 + i * 4, y, true);
     }
@@ -106,7 +111,7 @@ else (() => {
     }
     index = pad.index;
     epoch = s.epoch;
-    const bytes = AstraPad.packet(epoch, pad, dead.valueAsNumber / 100);
+    const bytes = AstraPad.packet(epoch, pad, dead.valueAsNumber / 100, last && window.astraGyro?.stick());
     if (!last && !AstraPad.atRest(bytes)) {
       say(uiText("请松开按键和扳机，让摇杆回中。"));
       return;

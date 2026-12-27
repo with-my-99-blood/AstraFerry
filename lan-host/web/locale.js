@@ -33,6 +33,20 @@ const uiText = (() => {
   if (!/^en(?:-|$)/i.test(language)) return text => text;
   document.documentElement.lang = "en";
   const messages = new Map([
+    ["陀螺仪辅助瞄准","Gyro aiming"],
+    ["体感灵敏度","Gyro sensitivity"],
+    ["仅按住瞄准时启用","Only while aiming"],
+    ["输出到右摇杆","Use right stick output"],
+    ["反转体感纵轴","Invert gyro Y"],
+    ["静置校准","Calibrate at rest"],
+    ["未收到陀螺仪数据，请检查传感器、权限或使用配对后的安卓客户端。","No gyro data. Check sensor permissions or use the paired Android app."],
+    ["正在读取陀螺仪…","Waiting for gyro…"],
+    ["校准中，请静置手机…","Calibrating. Keep the phone still…"],
+    ["手机发生移动，请静置后重试。","Movement detected. Hold still and retry."],
+    ["校准完成","Calibrated"],
+    ["右摇杆模式需要先连接手柄。","Connect a gamepad to use right stick output."],
+    ["按住鼠标右键或左扳机时生效","Hold the right mouse button or LT to aim."],
+    ["收起菜单后持续生效","Always active when this menu is closed."],
     ["手柄与体感","Gamepad & motion"],
     ["实体手柄转发","Forward gamepad"],
     ["摇杆死区","Stick dead zone"],

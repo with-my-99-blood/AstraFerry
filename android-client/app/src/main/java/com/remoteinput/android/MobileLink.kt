@@ -220,7 +220,7 @@ internal fun controllerAsset(context: Context, uri: Uri): WebResourceResponse {
     val mime = when (name) {
         "index.html" -> "text/html"
         "locale.js", "connection-check.js", "app-protocol.js", "app-session.js", "app-keyboard.js", "app-pointer.js",
-        "gamepad.js", "app.js", "controls.js", "layout.js", "video-offer.js", "input-guard.js" -> "application/javascript"
+        "gyro.js", "gamepad.js", "app.js", "controls.js", "layout.js", "video-offer.js", "input-guard.js" -> "application/javascript"
         "layout.css", "style.css" -> "text/css"
         else -> return WebResourceResponse("text/plain", "utf-8", 404, "Missing", emptyMap(), null)
     }
