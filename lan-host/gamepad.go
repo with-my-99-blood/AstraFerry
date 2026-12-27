@@ -64,6 +64,14 @@ func (p *padSession) release() {
 	p.ready, p.waiting = false, false
 }
 
+// Lost ready replies can trigger duplicate resets. Match the keyboard
+// bridge's epoch rules so these retries do not unplug the virtual device.
+func (p *padSession) reset(frame inputFrame, epoch uint32) {
+	if frame.resetEpoch() > epoch {
+		p.release()
+	}
+}
+
 func (p *padSession) expire(now time.Time) {
 	if p.device != nil && now.Sub(p.last) >= padLease {
 		p.release()

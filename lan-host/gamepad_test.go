@@ -86,6 +86,45 @@ func TestPadReleaseAndRetry(t *testing.T) {
 	}
 }
 
+func TestPadResetRetries(t *testing.T) {
+	sink := &testPad{}
+	p := padSession{device: sink, ready: true}
+	f := inputFrame{size: 6, packet: [maxPacket]byte{1, 1, 2}}
+	p.reset(f, 2)
+	p.reset(f, 3)
+	if sink.closed || len(sink.reports) != 0 {
+		t.Fatal("replayed reset unplugged the controller")
+	}
+	p.reset(f, 1)
+	if !sink.closed || len(sink.reports) != 1 || sink.reports[0] != (padReport{}) {
+		t.Fatal("new epoch left input active")
+	}
+}
+
+func TestPadStartupAndMissingDriver(t *testing.T) {
+	now := time.Now()
+	attempts := 0
+	sink := &testPad{fail: true}
+	p := padSession{open: func() (padDevice, error) {
+		attempts++
+		if attempts == 1 {
+			return nil, errors.New("missing bus")
+		}
+		return sink, nil
+	}}
+	if p.submit(now, padReport{}) != "unavailable" || p.submit(now.Add(time.Second), padReport{}) != "" || attempts != 1 {
+		t.Fatal("driver failure loop")
+	}
+	now = now.Add(time.Second * 2)
+	if p.submit(now, padReport{}) != "" || sink.closed {
+		t.Fatal("enumeration failure")
+	}
+	sink.fail = false
+	if p.submit(now.Add(100*time.Millisecond), padReport{}) != "connected" || attempts != 2 {
+		t.Fatal("PnP retry")
+	}
+}
+
 func TestPadPermissions(t *testing.T) {
 	for _, cfg := range []config{{}, {gamepad: true, systemDesktop: true}, {gamepad: true, dryRun: true}} {
 		if cfg.allowGamepad() {

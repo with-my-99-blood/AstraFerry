@@ -375,9 +375,7 @@ func (s *controllerSession) run() {
 			gate.observe(desktopSnapshot{state: desktopProtected}, time.Now())
 			continue
 		}
-		if frame.resetEpoch() != 0 {
-			pad.release()
-		}
+		pad.reset(frame, activeEpoch)
 		if frame.packet[1] == padSnapshot || frame.packet[1] == padDetach {
 			report, detach, valid := frame.padCommand(activeEpoch)
 			if !valid || !s.host.cfg.allowGamepad() {
