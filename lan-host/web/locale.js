@@ -33,6 +33,17 @@ const uiText = (() => {
   if (!/^en(?:-|$)/i.test(language)) return text => text;
   document.documentElement.lang = "en";
   const messages = new Map([
+    ["手柄与体感","Gamepad & motion"],
+    ["实体手柄转发","Forward gamepad"],
+    ["摇杆死区","Stick dead zone"],
+    ["手柄已暂停","Gamepad paused"],
+    ["浏览器无法读取手柄，请用配对后的安卓客户端或安全连接。","Gamepad unavailable. Use the paired Android app or a secure connection."],
+    ["请连接标准手柄，按一下按键后松开。","Connect a standard gamepad. Press and release any button."],
+    ["请松开按键和扳机，让摇杆回中。","Release buttons and triggers. Center both sticks."],
+    ["电脑无法创建手柄，请检查 ViGEmBus 和空闲手柄槽位。","Check ViGEmBus and free controller slots on the PC."],
+    ["手柄已连接","Gamepad connected"],
+    ["正在连接手柄…","Connecting gamepad…"],
+    ["请在电脑普通模式勾选允许手柄转发，再启动连接。","On the PC, enable gamepad forwarding in normal mode before connecting."],
     ["星渡 AstraFerry · 操控台","AstraFerry · Controller"],
     ["星渡","AstraFerry"],
     ["等待配对","Waiting to pair"],

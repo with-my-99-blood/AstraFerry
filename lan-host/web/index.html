@@ -20,6 +20,7 @@
   <script src="./app.js" defer></script>
   <script src="./controls.js" defer></script>
   <script src="./layout.js" defer></script>
+  <script src="./gamepad.js" defer></script>
 </head>
 <body data-state="idle">
   <main id="console" class="console">
@@ -181,6 +182,18 @@
               <button id="fullscreen-move-mode" class="quiet immersive-menu-item" type="button" aria-pressed="false" title="切换 WASD 按键/轮盘" aria-label="切换 WASD 按键/轮盘">方向控制：WASD 按键</button>
               <button id="fullscreen-layout-toggle" class="quiet immersive-menu-item" type="button" aria-controls="layout-panel" aria-expanded="false" title="自定义游戏按键" aria-label="自定义游戏按键">自定义游戏按键布局</button>
               <button id="fullscreen-pointer-lock" class="quiet immersive-menu-item" type="button" aria-pressed="false" title="锁定桌面鼠标" aria-label="锁定桌面鼠标" disabled>锁定桌面鼠标</button>
+            </div>
+            <div class="menu-section">
+              <span class="menu-section-title">手柄与体感</span>
+              <button id="pad-toggle" class="quiet" type="button" aria-pressed="false">实体手柄转发</button>
+              <div id="pad-options" class="session-sensitivity" hidden>
+                <div class="session-sensitivity-row">
+                  <label for="pad-dead">摇杆死区</label>
+                  <output id="pad-value" for="pad-dead">12%</output>
+                </div>
+                <input id="pad-dead" type="range" min="0" max="35" step="1" value="12">
+              </div>
+              <p id="pad-status"></p>
             </div>
             <div class="menu-section">
               <span class="menu-section-title">系统与诊断</span>

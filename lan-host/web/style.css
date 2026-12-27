@@ -476,7 +476,7 @@ html:lang(en) .session-status { white-space: normal; }
 }
 .session-sensitivity-row label { color: var(--muted); }
 .session-sensitivity-row output { color: var(--accent-high); font-family: var(--mono); }
-#menu-sensitivity {
+.session-sensitivity input[type="range"] {
   width: 100%;
   min-width: 0;
   height: 30px;

@@ -26,6 +26,7 @@ $("failure-copy").addEventListener("click", async () => {
 function closeSession(s, message, state = "idle") {
   if (session !== s) return;
   session = undefined;
+  window.astraPad?.stop();
   performanceHud.hidden = true;
   clearTimeout(s.connectTimer);
   clearTimeout(s.videoTimer);
@@ -695,6 +696,10 @@ function listenForPeer(s) {
     }
     let response;
     try { response = JSON.parse(data); } catch { return; }
+    if (response?.type === "gamepad" && response.epoch === s.epoch) {
+      s.padState = response.state;
+      return;
+    }
     if (response?.type === "video-config") {
       s.targetKbps = response.kbps;
       if (["native_mf_hw", "native_mf_sw", "h264_nvenc", "h264_mf_hw", "libx264", "h264_mf_sw", "libvpx"].includes(response.encoder)) s.videoEncoder = response.encoder;
@@ -745,6 +750,7 @@ function listenForPeer(s) {
     if (response?.type === "ready" && s.desktopState === "available" &&
         response.epoch === s.epoch && s.epoch !== 0) {
       if (s.ready) return;
+      s.gamepad = response.gamepad === true;
       s.ready = true;
       s.everReady = true;
       s.step = "live";
