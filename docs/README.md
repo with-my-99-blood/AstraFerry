@@ -2,6 +2,11 @@
 
 本目录包含星渡（AstraFerry）的使用说明、组网部署、安全复核与输入协议规范。
 
+## 1.6.0 本地预览
+
+- [实体手柄、陀螺仪和真机验收](controller-1.6.0.md) · [English guide](../README.en.md#gamepad-and-gyro-preview) · [输入协议](input-protocol-v1.md)
+- [本地输入检测](../diagnostics/input-check.html) · [可选驱动说明](../THIRD_PARTY_NOTICES.md) · [隐私说明](../PRIVACY.md)
+
 ## 1.5.0 易用性与适配
 
 - [快速开始](../QuickStart.md) · [English guide](../README.en.md) · [双语发行说明和连接排障](release-1.5.0.md)

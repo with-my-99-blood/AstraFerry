@@ -1,8 +1,8 @@
 # Code signing policy
 
-**Current status** — SignPath Foundation did not approve AstraFerry’s application. The current 1.5.0 Windows build and earlier releases are unsigned. No Foundation approval, sponsorship or certificate is claimed. Check the individual release notes before trusting a download.
+**Current status** — SignPath Foundation did not approve AstraFerry’s application. The 1.6.0 Windows preview, public 1.5.0 Windows build and earlier releases are unsigned. No Foundation approval, sponsorship or certificate is claimed. Check the individual release notes before trusting a download.
 
-星渡本次 SignPath Foundation 申请未获批准。1.5.0 构建及更早版本的自研 Windows 程序没有公信签名。第三方驱动的签名只证明该驱动的来源。Android 正式版 APK 使用独立的发布证书，预览版使用调试证书。
+星渡本次 SignPath Foundation 申请未获批准。1.6.0 本地预览、1.5.0 发行版及更早版本的自研 Windows 程序没有公信签名。第三方驱动的签名只证明该驱动的来源。Android 正式版 APK 使用独立的发布证书，预览版使用调试证书。
 
 ## People and review
 

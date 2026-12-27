@@ -8,7 +8,7 @@ Stream a Windows desktop to an Android device or a web browser. Use your phone a
 
 **Start with a Windows x64 PC and a phone browser on the same trusted network.** Standard desktop control needs no administrator mode, system service, virtual display driver or VPN. Windows may ask about firewall access.
 
-This guide covers the 1.5.0 source tree. Check [Releases](https://github.com/with-my-99-blood/AstraFerry/releases) for available builds and checksums. [What changed in 1.5.0](docs/release-1.5.0.md) · [Controls and language settings](QuickStart.md#controls-in-150)
+**The source tree is a 1.6.0 preview.** The public download is still 1.5.0. The [gamepad and gyro controls](#gamepad-and-gyro-preview) require the new builds. Check [Releases](https://github.com/with-my-99-blood/AstraFerry/releases) for available builds and checksums. [What changed in 1.5.0](docs/release-1.5.0.md) · [Controls and language settings](QuickStart.md#controls-in-150)
 
 [Quick start](#quick-start) · [Android](#pair-an-android-device) · [Remote access](#connect-from-another-network) · [Touch controls](#touch-controls) · [Video settings](#video-settings) · [Troubleshooting](#troubleshooting) · [Build](#build-from-source)
 
@@ -68,6 +68,16 @@ Use **Controls and layouts** on Android to edit offline. Keep up to 20 profiles 
 Use **⋯ → Lock landscape** where supported. Drag the collapsed toolbar to a corner. **Performance overlay** shows available decode and network metrics. Network round-trip time alone cannot measure touch-to-display latency. Set quality and frame rate on the PC.
 
 Input pauses while you edit a layout. Clearing browser site data removes saved layouts. If a browser blocks full screen, the controls expand to fill the page.
+
+## Gamepad and gyro preview
+
+Build both the 1.6.0 Windows host and Android app, or open the updated host page in a compatible browser. Both features start off.
+
+1. **Try gyro aiming first.** On a paired Android phone, open **⋯ → Gamepad & motion → Gyro aiming**. Tap **Calibrate at rest** with the phone still. Close the menu and hold the right mouse button while turning the phone. The default relative mouse output works without a gamepad or virtual controller driver. Adjust gain, invert Y or turn off **Only while aiming** for continuous aiming.
+2. **Pair a controller with the phone** over Bluetooth or USB. On a Windows PC with a compatible ViGEmBus installation, enable **Gamepad forwarding** before starting a normal session. The CLI flag is `--gamepad`. Demo and system service modes disable forwarding. Tap **Forward gamepad**, press and release a button, and center both sticks. Check intermediate LT and RT values and adjust the stick dead zone. Open `joy.cpl` on Windows to inspect the virtual Xbox 360 controller.
+3. **Fine-tune in game.** Squeeze LT about a quarter of the way to activate gyro aiming. For games that reject mixed mouse and controller input, enable **Use right stick output**. Web controllers require standard mapping. Browser motion input requires a secure context and may require permission.
+
+[ViGEmBus has reached end of life](https://docs.nefarius.at/projects/ViGEm/End-of-Life/). AstraFerry leaves driver installation to the user and ships no ViGEm components. Other applications can see the virtual controller. Review driver risks and game rules. Hardware and game compatibility still need [device testing](docs/controller-1.6.0.md#device-checklist).
 
 ## Video settings
 
@@ -179,7 +189,7 @@ Push-Location .\lan-host
 go test -count=1 ./...
 go vet ./...
 Pop-Location
-node --test lan-host/web/video-offer.test.cjs lan-host/web/input-guard.test.cjs lan-host/web/pointer.test.cjs lan-host/web/layout.test.cjs lan-host/web/connection-check.test.cjs
+node --test lan-host/web/video-offer.test.cjs lan-host/web/input-guard.test.cjs lan-host/web/pointer.test.cjs lan-host/web/layout.test.cjs lan-host/web/connection-check.test.cjs lan-host/web/gamepad.test.cjs lan-host/web/gyro.test.cjs lan-host/web/devices.test.cjs
 powershell -NoProfile -ExecutionPolicy Bypass -File .\diagnostics\Test-ServiceProtection.ps1
 ```
 
@@ -215,6 +225,7 @@ flowchart LR
     Client <-->|"WebRTC: Reliable Control + Unreliable Motion"| Session
     Media -->|"WebRTC: H.264/VP8 + Independent Opus"| Client
     Session -->|"Private Pipe (Guaranteed Release)"| Bridge
+    Session -->|"Optional gamepad snapshots"| Pad["ViGEmBus · Virtual Xbox 360 controller"]
     Media --> FFmpeg
     Session --> Privacy
     Service -.->|"Protected Runtime Host (Lock PIN / UAC)"| Host
@@ -239,7 +250,7 @@ flowchart LR
 
 Keys, buttons, and wheel events use a reliable channel. Mouse motion uses a separate unreliable low-latency channel, keeping release events reliable without accumulating old movement. [Input protocol v1](docs/input-protocol-v1.md) (Chinese)
 
-Capture defaults to native DXGI Desktop Duplication + D3D11 GPU scaling on the primary monitor (automatically switching to GDI-to-D3D11 on secure desktops), and absolute input maps to the primary monitor. Virtual-only privacy mode switches capture to the virtual monitor and rechecks the primary display on return. Built-in native Opus audio encoding (removing FFmpeg for audio too), other host operating systems, native iOS clients, gamepads, clipboard synchronization, and file transfer are future work, not implemented features.
+Capture defaults to native DXGI Desktop Duplication + D3D11 GPU scaling on the primary monitor (automatically switching to GDI-to-D3D11 on secure desktops), and absolute input maps to the primary monitor. Virtual-only privacy mode switches capture to the virtual monitor and rechecks the primary display on return. Built-in native Opus audio encoding (removing FFmpeg for audio too), other host operating systems, native iOS clients, controller rumble, clipboard synchronization, and file transfer are future work, not implemented features.
 
 ## Security and license
 

@@ -1,8 +1,14 @@
-# 星渡 AstraFerry 1.5.0 Android 客户端与发行签名说明
+# 星渡 AstraFerry 1.6.0 预览版 Android 客户端与发行签名说明
 
-Android 8+ ARM64，versionCode 11。局域网在电脑点「添加手机」，手机扫码导入即可。使用临时地址且未填写组网名和密钥时，主按钮也走直连。只有启动内置 EasyTier 才请求 VPN。首页「连接引导与自检」可复制脱敏诊断码。配对控制页随 APK 更新，详见[快速开始](../QuickStart.md)。
+Android 8+ ARM64，versionCode 12。局域网在电脑点「添加手机」，手机扫码导入即可。使用临时地址且未填写组网名和密钥时，主按钮也走直连。只有启动内置 EasyTier 才请求 VPN。首页「连接引导与自检」可复制脱敏诊断码。配对控制页随 APK 更新，详见[快速开始](../QuickStart.md)。
 
 当前 Debug 包名为 `com.remoteinput.android.preview`，可与正式包 `com.remoteinput.android` 共存。两者应用数据独立。升级前可导出按键布局代码，正式版重新配对。
+
+## 实体手柄和陀螺仪
+
+同版本主机与已配对客户端连接后，在「⋯ → 手柄与体感」分别启用。系统蓝牙或 USB 手柄使用 Android 输入事件。左右摇杆、两侧扳机与十字键的备用轴见 [ControllerSensors.kt](app/src/main/java/com/remoteinput/android/ControllerSensors.kt)。手机陀螺仪走系统传感器。失焦、后台或离开内置配对页面时停止采集。临时网址使用浏览器能力，普通 HTTP 环境可能不可用。
+
+Windows 手柄输出需已有兼容的 ViGEmBus，驱动已结束维护。体感鼠标可独立使用。参见[真机验收](../docs/controller-1.6.0.md)。1.6.0 暂未发布。
 
 ## 签名原则
 

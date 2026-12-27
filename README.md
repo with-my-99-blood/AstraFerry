@@ -8,6 +8,8 @@
 
 当前提供 **Windows 主机和启动器 + 浏览器/PWA 客户端 + 安卓一体化客户端（内置 EasyTier 异地组网）**。同网可直接连接；不同网络可使用「异地组网」（EasyTier / Tailscale / ZeroTier）或自建配对服务与 TURN。原生 iOS 客户端与公网托管服务尚未提供。
 
+**当前源码为 1.6.0 预览，尚未发布。** 你可以把蓝牙手柄连到手机，用双摇杆和模拟扳机玩电脑游戏，也可以转动手机微调瞄准。先看[设备要求与真机验收](docs/controller-1.6.0.md)。公开下载仍为 1.5.0。
+
 ## 1.5.0 上手
 
 [下载 Windows 和 Android](https://github.com/with-my-99-blood/AstraFerry/releases) · [快速开始](QuickStart.md) · [1.5.0 更新和排障](docs/release-1.5.0.md) · [全部文档](docs/README.md)
@@ -50,6 +52,7 @@ flowchart LR
     Client <-->|"WebRTC: 可靠控制 + 不可靠鼠标位移"| Session
     Media -->|"WebRTC: H.264/VP8 + 独立 Opus 流"| Client
     Session -->|"私有管道 (防卡键释放)"| Bridge
+    Session -->|"可选手柄快照"| Pad["ViGEmBus · 虚拟 Xbox 360 手柄"]
     Media --> FFmpeg
     Session --> Privacy
     Service -.->|"受保护 Runtime 托管 (锁屏 PIN / UAC)"| Host
@@ -136,6 +139,16 @@ remote-input-android.apk      安卓一体化客户端（内置 EasyTier 异地�
 - **文字**：先在电脑画面点中输入框，点 **输入法** 实时打字，或用 **草稿** 编辑后点 **发送**。文字输入与游戏物理按键分别处理。
 
 全屏工具栏保留键盘和模式切换入口；浏览器不允许系统全屏时，使用铺满网页的模式。布局只保存在当前浏览器中，清除站点数据后需要重新设置。
+
+## 1.6.0 预览的手柄与陀螺仪
+
+请同步构建 Windows 主机和 Android 客户端。浏览器可直接加载新版主机的控制页。两项功能默认关闭。
+
+1. **先试体感。** 配对连接后点「⋯ → 手柄与体感 → 陀螺仪辅助瞄准」。手机静置时点「静置校准」，收起菜单，按住鼠标右键再转动手机。默认输出相对鼠标移动，单独使用时无需手柄或虚拟手柄驱动。可调灵敏度、反转纵轴，或关闭「仅按住瞄准时启用」。
+2. **连接实体手柄。** 手机先通过系统蓝牙或 USB 连接一只手柄。Windows 普通模式需已有兼容的 ViGEmBus。启动前勾选「允许手柄转发」，命令行对应 `--gamepad`。演示和锁屏服务模式不支持。打开手机「实体手柄转发」，按一下按键后松开，让两根摇杆回中。检查 LT、RT 的半按读数，按需调整摇杆死区。电脑可用 `joy.cpl` 查看虚拟 Xbox 360 手柄。
+3. **在游戏中微调。** 左扳机按到约四分之一也能激活体感。游戏无法同时接受鼠标和手柄时，打开「输出到右摇杆」。浏览器需要标准手柄映射，部分环境还要求安全连接与传感器授权。
+
+[ViGEmBus 已结束维护](https://docs.nefarius.at/projects/ViGEm/End-of-Life/)。星渡不附带或自动安装该驱动。虚拟手柄对系统中的其他应用也可见。请评估驱动风险及游戏规则，具体机型与游戏兼容性待真机验证。
 
 ## 声音、电脑静音和隐私屏
 
@@ -238,7 +251,7 @@ Push-Location .\lan-host
 go test -count=1 ./...
 go vet ./...
 Pop-Location
-node --test lan-host/web/video-offer.test.cjs lan-host/web/input-guard.test.cjs lan-host/web/pointer.test.cjs lan-host/web/layout.test.cjs lan-host/web/connection-check.test.cjs
+node --test lan-host/web/video-offer.test.cjs lan-host/web/input-guard.test.cjs lan-host/web/pointer.test.cjs lan-host/web/layout.test.cjs lan-host/web/connection-check.test.cjs lan-host/web/gamepad.test.cjs lan-host/web/gyro.test.cjs lan-host/web/devices.test.cjs
 powershell -NoProfile -ExecutionPolicy Bypass -File .\diagnostics\Test-ServiceProtection.ps1
 ```
 
@@ -286,7 +299,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\diagnostics\Test-ServicePr
 
 按键、按钮和滚轮走可靠通道，鼠标移动走独立的不可靠低延迟通道，避免键位释放丢失与移动积压互相影响。[输入协议 v1](docs/input-protocol-v1.md)
 
-星渡默认通过原生 DXGI Desktop Duplication + D3D11 GPU 管线采集主屏（安全桌面自动切 GDI→D3D11），触控坐标映射到主屏。开启「仅使用虚拟显示器」后跟随虚拟屏，退出后重新读取主屏尺寸。内置原生 Opus 音频编码（彻底去除声音侧 FFmpeg）、其他主机系统、原生 iOS 客户端、游戏手柄、剪贴板和文件传输属于后续方向，尚未实现。
+星渡默认通过原生 DXGI Desktop Duplication + D3D11 GPU 管线采集主屏（安全桌面自动切 GDI→D3D11），触控坐标映射到主屏。开启「仅使用虚拟显示器」后跟随虚拟屏，退出后重新读取主屏尺寸。内置原生 Opus 音频编码（彻底去除声音侧 FFmpeg）、其他主机系统、原生 iOS 客户端、手柄震动回传、剪贴板和文件传输属于后续方向，尚未实现。
 
 ## 安全与开源协议
 

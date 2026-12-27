@@ -6,7 +6,14 @@
 
 AstraFerry (星渡) is designed **exclusively for controlling Windows PCs that you own or have explicit authorization to administer**. Do not deploy or use this software on systems without clear owner consent.
 
-## Reporting connection issues in 1.5.0
+## Optional controller input in the 1.6.0 preview
+
+- Gamepad forwarding requires host opt-in and a separate controller action. Demo and system service modes cannot create a virtual gamepad. The normal host validates the channel, length, button mask and current epoch. A new attachment requires centered input. Disconnect, desktop pause, a new epoch or expired reports release the slot.
+- A virtual Xbox controller is visible to Windows applications across the desktop. Focus changes and session resets can interrupt play. Use trusted peers and confirm that the game permits virtual input.
+- [ViGEmBus is retired](https://docs.nefarius.at/projects/ViGEm/End-of-Life/). The preview interacts with an existing compatible kernel driver. It ships no driver or client DLL for this feature. Keep forwarding disabled if that dependency is unacceptable. Gyro mouse output uses the existing movement channel.
+- Native Android sensor commands require the paired, bundled controller origin and a main-frame gesture to enable. Losing focus unregisters the native listeners. Raw sensor readings stay on the controller.
+
+## Reporting connection issues
 
 For troubleshooting, use the safe copy in the Windows connection check, the Android guide or the failed controller session. Omit raw logs, invitation codes, QR images, addresses and credentials from public issues. The host no longer accepts a configured game executable or a remote launch command. An authorized controller still has interactive access to the desktop.
 

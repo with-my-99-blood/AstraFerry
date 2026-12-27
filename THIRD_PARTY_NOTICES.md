@@ -63,5 +63,9 @@ The Windows signing workflow omits EasyTier, Wintun and Packet.dll. The optional
 - **Upstream:** https://ffmpeg.org/
 - **Usage:** Invoked as an external child process for desktop/audio encoding. FFmpeg is **not** included in this source repository and can be fetched with `build.ps1 -FetchComponents` or in the signing workflow. Users obtain FFmpeg directly from official builds, and any redistribution bundling `ffmpeg.exe` must comply with the license of that specific FFmpeg build. When the Windows release package bundles `ffmpeg.exe` (gyan.dev `9.0.2-essentials_build`, built with `--enable-gpl --enable-version3`), it is accompanied by `licenses/GPL-3.0.txt` (GPL-3.0) and upstream source links at https://ffmpeg.org/download.html.
 
+### 5. ViGEmBus (optional, user-installed, 1.6.0 preview)
+
+The Windows host can communicate directly with an existing [ViGEmBus](https://github.com/nefarius/ViGEmBus) installation using its [published device interface](https://github.com/nefarius/ViGEmClient/blob/master/include/ViGEm/km/BusShared.h). No ViGEm driver, installer or client library is bundled or downloaded by AstraFerry. The upstream project has [ended maintenance](https://docs.nefarius.at/projects/ViGEm/End-of-Life/). This dependency applies only to virtual Xbox controller output.
+
 ### Packet.dll (Windows local tests only)
 The verified EasyTier 2.6.4 x64 core imports Packet.dll. The local build option -LocalEasyTier copies the signed Npcap 1.79 DLL from an existing installation. Keep that output separate from public releases. See [Npcap redistribution terms](https://npcap.com/oem/redist).

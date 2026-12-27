@@ -4,6 +4,8 @@
 
 ## 数据和去向
 
+- **手柄与体感（1.6.0 预览）**　两项默认关闭。已配对 Android 在前台按需读取系统分发的手柄事件与手机陀螺仪。蓝牙配对由系统完成。浏览器按自身权限提供数据。手柄按键、摇杆和扳机值，或体感换算后的相对鼠标位移、右摇杆值，经当前控制连接发送到电脑。原始角速度与校准偏移留在控制端内存，设备名和蓝牙地址不进入手柄数据包。失焦、退后台或结束会话会停止转发。虚拟手柄可被电脑上其他应用读取。星渡不会安装或卸载 ViGEmBus。
+
 - **桌面与控制。** 配对后，电脑向控制端传输所选桌面画面及可选的系统音频，手机或浏览器向电脑发送按键、鼠标、输入文本和控制命令。锁屏和 UAC 画面可能包含敏感信息。隐私屏只遮挡本机显示，不会对远端隐藏内容。电脑端可停止主机、撤销设备，按实体 Esc 可退出隐私屏。不要公开配对码、二维码、日志或组网密钥。
 - **局域网。** 临时浏览器连接默认可使用 HTTP，限可信网络。扫码绑定的手机端会验证电脑证书公钥。项目没有自营的集中式流量服务器、广告或分析账户。连接其他设备会向对端暴露网络地址。
 - **可选异地组网。** EasyTier 需要虚拟网卡或 Android VPN。预设节点为 `183.230.36.171:11010` 与 `easytier.weiai.org.cn:11010`。节点、NAT 探测和中继运营方可能看到网络地址、连接时间、流量大小等信息。第三方节点不由星渡运营，无法保证其日志保留期限。可改用自己的节点，或不启用组网，仅用局域网。自建配对、STUN 和 TURN 服务也会处理地址和连接信息，配对服务处理会话信令。请向你选择的运营者确认其政策。
@@ -20,6 +22,8 @@
 4. 退出启动器，删除解压目录。按需清除本项目的配置、组件和日志。**不要整目录删除 RemoteInput**，其中可能另有发布密钥或仍在使用的服务。浏览器可清除该站点数据。Android 可停止 VPN、清除应用数据或卸载应用。
 
 ## English summary
+
+Gamepad and gyro input are opt-in in the 1.6.0 preview. The OS handles Bluetooth pairing. The paired foreground app uses controller events and the phone gyroscope. The host receives gamepad values and relative movement or right stick adjustments. Raw angular velocity and calibration offsets stay in controller memory. Packets omit device names and Bluetooth addresses. Forwarding stops on focus loss, backgrounding or disconnect. Other Windows applications can read the virtual controller. AstraFerry leaves ViGEmBus installation and removal to the user.
 
 Use only with authorization. The remote controller receives screen content and optional system audio and sends input and commands. Privacy mode hides the local display only. Temporary HTTP is intended for trusted networks. LAN mode avoids optional mesh services. Configured EasyTier peers, NAT traversal, rendezvous, relay and download providers can observe addresses, timing and traffic metadata. Their retention is outside the project's control. Choose your own endpoints or decline those features. See the providers and default endpoints above.
 

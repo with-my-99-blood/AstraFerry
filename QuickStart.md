@@ -1,4 +1,6 @@
-# 星渡 AstraFerry 1.5.0 快速开始
+# 星渡 AstraFerry 快速开始
+
+公开版为 1.5.0。以下「1.6.0 预览」操作需要新版主机和控制端。
 
 [Code signing policy](CODE_SIGNING.md) · [隐私政策与卸载说明](PRIVACY.md)
 
@@ -32,6 +34,12 @@
 - **跨设备复用**　在「导入与导出」里生成布局代码，复制到另一端并导入为新方案。预览后保存。代码只含格式版本与按键设置，不含方案名称、主机地址和配对信息。
 - **性能**　连接后点「⋯ → 性能悬浮窗」。按浏览器提供的数据展示分辨率、解码帧率、接收码率、网络往返时间、平均每帧解码耗时和丢包率。网络往返时间无法代表从触屏到看见反馈的总延迟。
 
+## 1.6.0 预览
+
+- **陀螺仪**　配对后点「⋯ → 手柄与体感 → 陀螺仪辅助瞄准」。手机静置时点「静置校准」，收起菜单，按住右键或已连接手柄的 LT 转动手机。默认用相对鼠标，可独立使用。只接受手柄的游戏可选「输出到右摇杆」。
+- **实体手柄**　手机通过蓝牙或 USB 连接手柄。电脑在普通模式勾选「允许手柄转发」再启动。手机开启「实体手柄转发」，按一下按键再松开，确认摇杆回中、两个扳机有中间读数。电脑用 `joy.cpl` 复核。需要另行配置兼容的 ViGEmBus，该驱动已停止维护，星渡不附带。系统服务模式和演示模式关闭手柄转发。
+- 浏览器需支持标准手柄映射。体感要求安全上下文和相应授权。临时 HTTP 连接读不到设备时可用已配对的 Android 客户端。
+
 ## First connection
 
 1. Check the Windows x64 ZIP checksum against the release. The Windows binaries are unsigned. Extract everything to a fresh directory and open `remote-input.exe`. Standard control needs no service or display driver.
@@ -46,6 +54,12 @@
 - Select **⋯ → Lock landscape** in full screen. Choose **Use system orientation** or exit full screen to release the lock.
 - In full screen, open **⋯ → Edit game layouts → Tools**. Editing releases held keys. Keep up to 20 local profiles with up to 18 controls each. **Import and export** lets you copy a layout code between devices. Preview it and tap **Save** to apply it. **Cancel** discards the edits.
 - Open **⋯ → Performance overlay** for live video and network statistics. Available metrics depend on the browser. Round-trip time measures the network portion of input latency.
+
+## Controls in the 1.6.0 preview
+
+Use matching preview builds. In **⋯ → Gamepad & motion**, enable **Gyro aiming**, calibrate at rest and close the menu. Hold the right mouse button or LT to aim. Mouse output works without a driver. Select right stick output for controller-only games.
+
+Pair a Bluetooth or USB controller with the phone. On Windows, opt into **Gamepad forwarding** before starting a normal session. In the phone menu, enable **Forward gamepad**, release all controls and check analog LT and RT in `joy.cpl`. This requires a separately installed compatible ViGEmBus driver, which has reached end of life. Forwarding is disabled in demo and system service modes. Browsers need standard mapping and a secure context for motion input.
 
 ## 离开宿舍也能连
 
