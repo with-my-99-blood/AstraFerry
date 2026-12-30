@@ -8,7 +8,7 @@ Stream a Windows desktop to an Android device or a web browser. Use your phone a
 
 **Start with a Windows x64 PC and a phone browser on the same trusted network.** Standard desktop control needs no administrator mode, system service, virtual display driver or VPN. Windows may ask about firewall access.
 
-This guide covers the 1.5.0 source tree. Check [Releases](https://github.com/with-my-99-blood/AstraFerry/releases) for available builds and checksums. [What changed in 1.5.0](docs/release-1.5.0.md) · [Controls and language settings](QuickStart.md#controls-in-150)
+**Windows 1.5.1** fixes HTTP 400 during host registration with a self-hosted pairing service. Existing 1.5.0 pairing servers and Android apps remain compatible. LAN and EasyTier direct connections are unaffected. Check [Releases](https://github.com/with-my-99-blood/AstraFerry/releases) for available builds and checksums. [What changed in 1.5.0](docs/release-1.5.0.md) · [Controls and language settings](QuickStart.md#controls-in-151)
 
 [Quick start](#quick-start) · [Android](#pair-an-android-device) · [Remote access](#connect-from-another-network) · [Touch controls](#touch-controls) · [Video settings](#video-settings) · [Troubleshooting](#troubleshooting) · [Build](#build-from-source)
 
@@ -25,7 +25,7 @@ This guide covers the 1.5.0 source tree. Check [Releases](https://github.com/wit
 
 **Upgrading?** Stop the old host first. For standard control, leave PIN and UAC unchecked. To continue using the optional Windows service, uninstall the old service and install it again from the new folder. This updates the protected copy of the host and its helpers.
 
-**Windows signing.** The project's Windows executables for 1.5.0 are unsigned. The [signing policy](CODE_SIGNING.md) describes how future signed releases will be built and reviewed.
+**Windows signing.** The project's Windows executables for 1.5.1 are unsigned. The [signing policy](CODE_SIGNING.md) describes how future signed releases will be built and reviewed.
 
 ## Pair an Android device
 

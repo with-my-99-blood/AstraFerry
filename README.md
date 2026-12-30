@@ -8,11 +8,11 @@
 
 当前提供 **Windows 主机和启动器 + 浏览器/PWA 客户端 + 安卓一体化客户端（内置 EasyTier 异地组网）**。同网可直接连接；不同网络可使用「异地组网」（EasyTier / Tailscale / ZeroTier）或自建配对服务与 TURN。原生 iOS 客户端与公网托管服务尚未提供。
 
-## 1.5.0 上手
+## 1.5.1 上手
 
 [下载 Windows 和 Android](https://github.com/with-my-99-blood/AstraFerry/releases) · [快速开始](QuickStart.md) · [1.5.0 更新和排障](docs/release-1.5.0.md) · [全部文档](docs/README.md)
 
-请在发行页选择标有 1.5.0 的附件。Windows x64 自研程序未签名，请核对发行页提供的 SHA-256，并把 ZIP 完整解压到新目录。已配对 Android 使用 APK 内置页面，想用新控件请同步更新手机端。
+**Windows 1.5.1** 修复了使用自建跨网配对服务时主机注册返回 HTTP 400、无法生成配对码的问题。原有 1.5.0 配对服务和 Android 1.5.0 可继续使用。局域网、EasyTier 直连不受此问题影响。Windows x64 自研程序未签名，请核对发行页提供的 SHA-256，并把 ZIP 完整解压到新目录。
 
 1. **先在同一个可信网络试用。** 打开 `remote-input.exe`，选择「局域网 → 启动主机」。普通控屏无需管理员模式、系统服务、虚拟屏驱动或 EasyTier。首次联网时可能需要确认防火墙提示。
 2. **选一种连接方式。** 浏览器用「临时连接」显示的地址和配对码。Android 8+ ARM64 用「添加手机 → 扫码导入」，保持邀请窗口打开直到授权成功。只在可信网络使用临时 HTTP 连接，不要把主机端口暴露到公网。
