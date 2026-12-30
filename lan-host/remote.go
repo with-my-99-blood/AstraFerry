@@ -14,6 +14,8 @@ import (
 	"os"
 	"time"
 
+	"remoteinput/lan-host/internal/rendezvous"
+
 	"github.com/pion/webrtc/v4"
 )
 
@@ -86,6 +88,18 @@ func (b brokerClient) post(ctx context.Context, operation, credential string, bo
 	return res.StatusCode, nil
 }
 
+// Registration is a separate, strict wire format. Local discovery may add
+// fields without changing what we disclose to a rendezvous service.
+func (b brokerClient) register(ctx context.Context, enrollment string, cfg config, result *invitation) (int, error) {
+	info := rendezvous.HostInfo{
+		Video: cfg.video, DryRun: cfg.dryRun, TestPattern: cfg.capture.TestPattern,
+		Audio: cfg.audio != nil, Privacy: cfg.privacyHelper != "", SpeakerMute: cfg.speakerMute,
+		VideoProfile: cfg.videoProfile, VideoWidth: cfg.capture.Width,
+		VideoFPS: cfg.capture.FPS, VideoBitrateKbps: cfg.capture.BitrateKbps,
+	}
+	return b.post(ctx, "register", enrollment, info, result)
+}
+
 func runRemote(ctx context.Context, cfg config, address string) error {
 	broker, err := openBroker(address)
 	if err != nil {
@@ -116,12 +130,7 @@ func runRemote(ctx context.Context, cfg config, address string) error {
 			return errors.New("input release uncertain; restart host before pairing again")
 		}
 		var invite invitation
-		details := cfg.hostInfo()
-		// The relay uses a strict registration schema. Announce the optional
-		// features only through the local and pinned listeners.
-		delete(details, "virtualScreen")
-		delete(details, "adaptive")
-		status, err := broker.post(ctx, "register", enrollment, details, &invite)
+		status, err := broker.register(ctx, enrollment, cfg, &invite)
 		if err == nil && status == http.StatusUnauthorized {
 			return errors.New("rendezvous rejected the host key")
 		}

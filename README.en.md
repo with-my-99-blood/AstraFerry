@@ -8,7 +8,7 @@ Stream a Windows desktop to an Android device or a web browser. Use your phone a
 
 **Start with a Windows x64 PC and a phone browser on the same trusted network.** Standard desktop control needs no administrator mode, system service, virtual display driver or VPN. Windows may ask about firewall access.
 
-**The source tree is a 1.6.0 preview.** The [stable release](https://github.com/with-my-99-blood/AstraFerry/releases/tag/v1.5.2) includes Windows 1.5.2 and Android 1.5.0. The [gamepad and gyro controls](#gamepad-and-gyro-preview) require the new builds. Check [Releases](https://github.com/with-my-99-blood/AstraFerry/releases) for available builds and checksums. [What changed in 1.5.0](docs/release-1.5.0.md) · [Controls and language settings](QuickStart.md#controls-in-150)
+**The source tree is a 1.6.0 preview.** The [stable release](https://github.com/with-my-99-blood/AstraFerry/releases/tag/v1.5.2) includes Windows 1.5.2 and Android 1.5.0. The [gamepad and gyro controls](#gamepad-and-gyro-preview) require the new builds. Check [Releases](https://github.com/with-my-99-blood/AstraFerry/releases) for available builds and checksums. [What changed in 1.5.0](docs/release-1.5.0.md) · [Controls and language settings](QuickStart.md#controls-in-152)
 
 [Quick start](#quick-start) · [Android](#pair-an-android-device) · [Remote access](#connect-from-another-network) · [Touch controls](#touch-controls) · [Video settings](#video-settings) · [Troubleshooting](#troubleshooting) · [Build](#build-from-source)
 
@@ -25,11 +25,11 @@ Stream a Windows desktop to an Android device or a web browser. Use your phone a
 
 **Upgrading?** Stop the old host first. For standard control, leave PIN and UAC unchecked. To continue using the optional Windows service, uninstall the old service and install it again from the new folder. This updates the protected copy of the host and its helpers.
 
-**Windows signing.** The project's Windows executables for 1.5.0 are unsigned. The [signing policy](CODE_SIGNING.md) describes how future signed releases will be built and reviewed.
+**Windows signing.** The project's Windows executables for 1.5.2 are unsigned. The [signing policy](CODE_SIGNING.md) describes how future signed releases will be built and reviewed.
 
 ## Pair an Android device
 
-The Android app remembers a paired PC and includes EasyTier. It requires Android 8 or later on ARM64. Choose the matching APK from the release assets. The app bundles its own controller, so update both devices. LAN control skips the built-in VPN. Use a browser for temporary access.
+The Android app remembers a paired PC and includes EasyTier. It requires Android 8 or later on ARM64. For the stable release, keep Android 1.5.0 and update Windows to 1.5.2. This includes the fix for HTTP 400 during registration with a self-hosted pairing service. LAN control skips the built-in VPN. Use a browser for temporary access.
 
 1. Start the host. When it shows **Waiting for a connection (等待连接)**, click **Add phone (添加手机)**.
 2. In the app, choose **Scan QR (扫码导入)**. Keep the QR window open until pairing finishes. The code expires after two minutes and works once. It can contain private network settings.
@@ -40,7 +40,9 @@ The Android app remembers a paired PC and includes EasyTier. It requires Android
 
 ### Use a mesh VPN
 
-Choose **Mesh VPN (异地组网 · 自动选路)** on Windows. For EasyTier, click **Connect and start (组网并启动)** and review the system prompts. Pair Android as described above and allow the VPN connection when prompted. If you already run EasyTier, check that the network name and secret match on both devices.
+Choose **Mesh VPN (异地组网 · 自动选路)** on Windows. For EasyTier, click **Connect and start (组网并启动)** and review the system prompts. Choose **Continue** to remember new public peers on this PC, or set your own under **Advanced**. [Privacy details](PRIVACY.md)
+
+Pair Android as described above and allow the VPN connection when prompted. If you already run EasyTier, check that the network name and secret match on both devices.
 
 EasyTier 2.6.4 for Windows needs `Packet.dll`, which the public Windows ZIP omits. Under **Advanced settings → Component manager (高级设置 → 组件管理)**, select **Download official package (一键下载官方包)** to fetch and verify the files. Alternatively, extract the [upstream release](https://github.com/EasyTier/EasyTier/releases/tag/v2.6.4) and select `easytier-core.exe` with **Choose program (选择程序)**.
 

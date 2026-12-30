@@ -1,6 +1,6 @@
 # 星渡 AstraFerry 快速开始
 
-公开版为 1.5.0。以下「1.6.0 预览」操作需要新版主机和控制端。
+[正式版](https://github.com/with-my-99-blood/AstraFerry/releases/tag/v1.5.2) 为 Windows 1.5.2 和 Android 1.5.0。使用「1.6.0 预览」中的手柄和体感功能，需要配套的预览版主机和控制端。
 
 [Code signing policy](CODE_SIGNING.md) · [隐私政策与卸载说明](PRIVACY.md)
 
@@ -23,7 +23,7 @@
 - **Android**　首页点「连接引导与自检」。待确认授权时保持电脑二维码窗口打开，过期就重新扫码。异地时确认网络名与密钥一致，并检查是否已有其他 VPN 占用。
 - **浏览器或控制页**　配对失败后查看具体阶段。可以复制脱敏结果，剪贴板不可用时长按复制。反馈请补充两端版本和复现步骤，勿分享二维码、密钥、地址或原始日志。
 
-## 1.5.0 操作
+## 1.5.2 操作
 
 游戏请先在电脑上启动。触控支持双击和长按游戏按键滑动瞄准。画质和帧率由电脑控制。
 
@@ -47,7 +47,9 @@
 3. Away from home, join the same mesh on both devices. Built-in EasyTier needs VPN consent on Android. Run **Check connection** on Windows or **Connection guide and checks** on Android if setup stalls. Share only the safe report and reproduction steps.
 4. Start games on the PC. Double-tap for desktop actions or hold a game button and drag to aim. Set video quality on Windows. The picture keeps its aspect ratio and controls can use the margins.
 
-## Controls in 1.5.0
+When you start EasyTier from Windows, **Continue** remembers the listed public peers on this PC. After pairing, a relay cannot see your screen, hear the audio or read your keystrokes. It may see your IP address, connection times and traffic volume. To use your own peers, choose **Cancel** and open **Advanced**, or use LAN. [Privacy details](PRIVACY.md)
+
+## Controls in 1.5.2
 
 - Choose **语言 / Language** under **高级设置 / Advanced** and restart the Windows launcher. On Android, tap **简体中文 / English** on the home screen. In a browser, choose a language before pairing.
 - On the Android home screen, choose **Controls and layouts → Manage layouts** to edit and save before pairing. The paired controller uses these profiles. Transfer layouts to a separate browser with a layout code.
@@ -65,7 +67,9 @@ Pair a Bluetooth or USB controller with the phone. On Windows, opt into **Gamepa
 
 Windows 版 EasyTier 2.6.4 依赖官方包中的 `Packet.dll`（公开 ZIP 不直接携带该文件）。首次点 **「组网并启动」** 或在 **「高级设置 → 组件管理」** 点 **「一键下载官方包」**，启动器会在确认后拉取 EasyTier v2.6.4 官方包并强制校验 SHA-256 后自动配置（支持填写可选 HTTPS 镜像加速前缀）；也可自行从 [EasyTier 官方发行页](https://github.com/EasyTier/EasyTier/releases/tag/v2.6.4) 下载解压后点「选择程序」指定 `easytier-core.exe`。局域网直连无需 EasyTier。
 
-1. 在手机上安装星渡 APK。电脑端停止当前主机，切换到「异地组网 · 自动选路」，按提示组网并启动。
+1. 在手机上安装星渡 APK。电脑端停止当前主机，切换到「异地组网 · 自动选路」，点「组网并启动」。
+   - 配对后，公共节点看不到你的电脑画面，听不到声音，也不知道你按了什么键。它可能看到 IP 地址、连接时间和流量大小。
+   - 首次使用已知公共节点时，选「继续启动」，这台电脑就会记住这些节点。想换成自己的节点，选「暂不连接」，再打开「高级设置」。左下角的[隐私说明](PRIVACY.md)可离线查看。
 2. 等电脑显示「等待连接」，待「添加手机」按钮亮起可点击后再扫码。若提示仅临时连接可用，请检查主机端口的下一号端口是否被占用（默认 8767），再重启主机。
 3. 电脑点「添加手机」，手机在星渡首页点「扫码导入」，允许 VPN。二维码两分钟内有效，请勿公开。
 4. 手机点「连接并控屏」，直到电脑确认授权前都不要关闭二维码窗口。电脑需保持开机、联网且主机运行。连不上时先检查两端组网状态，必要时展开「手动配置网络与主机」核对节点。
