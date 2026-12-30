@@ -251,7 +251,7 @@ namespace RemoteInput
             meshSecret.AccessibleName = Ui("EasyTier 网络密钥", "EasyTier secret");
             meshSecret.UseSystemPasswordChar = true;
             meshSecret.MaxLength = 64;
-            meshPeers.AccessibleName = Ui("EasyTier 公共节点", "EasyTier peers");
+            meshPeers.AccessibleName = Ui("EasyTier 组网节点", "EasyTier peers");
             meshPeers.MaxLength = 512;
             meshPeers.Text = DefaultEasyTierPeer;
             meshStatus.MaximumSize = new Size(560, 0);
@@ -262,7 +262,7 @@ namespace RemoteInput
             meshInputs.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             var meshNameLabel = Caption(Ui("网络名", "Network"));
             var meshSecretLabel = Caption(Ui("网络密钥", "Secret"));
-            var meshPeersLabel = Caption(Ui("公共节点", "Peers"));
+            var meshPeersLabel = Caption(Ui("组网节点", "Peers"));
             meshNameLabel.Anchor = meshSecretLabel.Anchor = meshPeersLabel.Anchor = AnchorStyles.Left;
             meshInputs.Controls.Add(meshNameLabel, 0, 0);
             meshInputs.Controls.Add(meshName, 1, 0);
@@ -276,6 +276,10 @@ namespace RemoteInput
             AddRow(meshFields, meshInputs, 4);
             AddRow(meshFields, WrappingRow(toggleEasyTier, fetchEasyTier, chooseEasyTier, copyMeshParams), 4);
             AddRow(meshFields, meshStatus, 2);
+            var peerHint = Caption(Ui("自定义节点请选可信服务。", "Use custom peers you trust."));
+            peerHint.Font = new Font("Microsoft YaHei UI", 9);
+            peerHint.Anchor = AnchorStyles.Left;
+            AddRow(meshFields, WrappingRow(peerHint, MeshPrivacyLink(DisplayLanguage.English)), 2);
             AddRow(setup, meshFields, 5);
 
             relay.AccessibleName = Ui("配对服务地址", "Pairing URL");
