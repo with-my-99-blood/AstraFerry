@@ -8,7 +8,7 @@ Stream a Windows desktop to an Android device or a web browser. Use your phone a
 
 **Start with a Windows x64 PC and a phone browser on the same trusted network.** Standard desktop control needs no administrator mode, system service, virtual display driver or VPN. Windows may ask about firewall access.
 
-**The source tree is a 1.6.0 preview.** The public download is still 1.5.0. The [gamepad and gyro controls](#gamepad-and-gyro-preview) require the new builds. Check [Releases](https://github.com/with-my-99-blood/AstraFerry/releases) for available builds and checksums. [What changed in 1.5.0](docs/release-1.5.0.md) · [Controls and language settings](QuickStart.md#controls-in-150)
+**The source tree is a 1.6.0 preview.** The [stable release](https://github.com/with-my-99-blood/AstraFerry/releases/tag/v1.5.2) includes Windows 1.5.2 and Android 1.5.0. The [gamepad and gyro controls](#gamepad-and-gyro-preview) require the new builds. Check [Releases](https://github.com/with-my-99-blood/AstraFerry/releases) for available builds and checksums. [What changed in 1.5.0](docs/release-1.5.0.md) · [Controls and language settings](QuickStart.md#controls-in-150)
 
 [Quick start](#quick-start) · [Android](#pair-an-android-device) · [Remote access](#connect-from-another-network) · [Touch controls](#touch-controls) · [Video settings](#video-settings) · [Troubleshooting](#troubleshooting) · [Build](#build-from-source)
 

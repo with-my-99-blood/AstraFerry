@@ -490,7 +490,7 @@ namespace RemoteInput
             List<string> peers;
             if (!ParseEasyTierPeers(meshPeers.Text.Trim(), out peers))
             {
-                ShowMeshError(Ui("公共节点格式无效，例如 ", "Invalid peer. Example: ") + DefaultEasyTierPeer + Ui("（多个节点用逗号分隔）。", " (separate multiple peers with commas)."));
+                ShowMeshError(Ui("组网节点格式无效，例如 ", "Invalid peer. Example: ") + DefaultEasyTierPeer + Ui("（多个节点用逗号分隔）。", " (separate multiple peers with commas)."));
                 return;
             }
             SaveMeshConfig();
@@ -507,11 +507,8 @@ namespace RemoteInput
                 return;
             }
 
-            if (MessageBox.Show(this,
-                Ui("启动 EasyTier 将创建虚拟网卡并使用当前组网配置。节点运营者可能看到 IP 地址、连接时间和流量大小。\r\n\r\n", "EasyTier will create a virtual adapter using these network settings. Peer operators may see IP addresses, times and traffic volume.\r\n\r\n") +
-                Ui("可取消并在高级设置改用自己的节点，或使用局域网直连。详情见发行包 PRIVACY.md。是否继续？", "Cancel to use your own peers under Advanced or connect over LAN. See PRIVACY.md. Continue?"),
-                Ui("星渡 · 异地组网", "AstraFerry · Mesh VPN"), MessageBoxButtons.YesNo, MessageBoxIcon.Information,
-                MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+            string confirmations = Path.Combine(Path.GetDirectoryName(MeshConfigPath()), "mesh-public-peers.cfg");
+            if (!ConfirmMeshPeers(peers, confirmations, AskAboutPublicPeers))
             {
                 quickMesh = false;
                 note.Text = Ui("已取消组网。", "VPN cancelled.");
@@ -631,7 +628,7 @@ namespace RemoteInput
                 UpdateButtons();
                 quickMesh = false;
                 note.Text = Ui("组网地址尚未就绪，请打开高级设置检查节点并刷新。", "No VPN address. Check peers under Advanced and refresh.");
-                meshStatus.Text = Ui("● 内置 EasyTier 运行中，暂未检测到 EasyTier 虚拟 IP（请检查公共节点是否可达后点「刷新」）。", "● EasyTier running. No virtual IP. Check peers and refresh.");
+                meshStatus.Text = Ui("● 内置 EasyTier 运行中，暂未检测到 EasyTier 虚拟 IP（请检查组网节点是否可达后点「刷新」）。", "● EasyTier running. No virtual IP. Check peers and refresh.");
                 meshStatus.ForeColor = Amber;
             }
         }
