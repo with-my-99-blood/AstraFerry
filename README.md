@@ -1,72 +1,91 @@
-![AstraFerry 星渡](brand/banner.png)
+<div align="center">
+
+<img src="brand/banner.png" alt="AstraFerry 星渡" width="100%" />
 
 # 星渡 AstraFerry
 
-简体中文 · [English](README.en.md) · [License (MPL-2.0)](LICENSE) · [Security](SECURITY.md) · [Code signing policy](CODE_SIGNING.md) · [Privacy policy](PRIVACY.md)
+**开源免费的手机控制 Windows 电脑与远程游戏串流工具**  
+一边按住 WASD，一边直接滑屏转视角；内置 EasyTier 异地组网、全屏自定义按键、声音同传与电脑隐私黑屏。
 
-星渡让你用手机、平板或另一台电脑控制一台已授权的 Windows PC。项目面向手机游戏操作：可以一边按住 WASD，一边直接滑动画面转动视角，也能使用完整键盘、系统输入法和自定义全屏按键布局。
+<p>
+  <a href="https://github.com/with-my-99-blood/AstraFerry/releases/latest">
+    <img src="https://img.shields.io/github/v/release/with-my-99-blood/AstraFerry?color=6366f1&label=Release" alt="Latest Release" />
+  </a>
+  <a href="https://github.com/with-my-99-blood/AstraFerry/releases">
+    <img src="https://img.shields.io/github/downloads/with-my-99-blood/AstraFerry/total?color=0ea5e9&label=Downloads" alt="Total Downloads" />
+  </a>
+  <a href="https://github.com/with-my-99-blood/AstraFerry/stargazers">
+    <img src="https://img.shields.io/github/stars/with-my-99-blood/AstraFerry?color=f59e0b&label=Stars" alt="GitHub Stars" />
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-MPL--2.0-22c55e" alt="License MPL-2.0" />
+  </a>
+  <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Android%20%7C%20PWA-1e293b" alt="Platform" />
+</p>
 
-当前提供 **Windows 主机和启动器 + 浏览器/PWA 客户端 + 安卓一体化客户端（内置 EasyTier 异地组网）**。同网可直接连接；不同网络可使用「异地组网」（EasyTier / Tailscale / ZeroTier）或自建配对服务与 TURN。原生 iOS 客户端与公网托管服务尚未提供。
+<p>
+  <b>简体中文</b> ·
+  <a href="README.en.md">English</a> ·
+  <a href="#立即下载与快速上手">下载与上手</a> ·
+  <a href="#核心特性">核心特性</a> ·
+  <a href="#安卓常用连接">异地组网</a> ·
+  <a href="#160-预览的手柄与陀螺仪">1.6.0 手柄/陀螺仪</a> ·
+  <a href="#排查问题">常见问题</a> ·
+  <a href="docs/README.md">全部文档</a>
+</p>
 
-**当前源码为 1.6.0 预览，尚未发布。** 你可以把蓝牙手柄连到手机，用双摇杆和模拟扳机玩电脑游戏，也可以转动手机微调瞄准。先看[设备要求与真机验收](docs/controller-1.6.0.md)。[正式版下载](https://github.com/with-my-99-blood/AstraFerry/releases/tag/v1.5.2) 提供 Windows 1.5.2 和 Android 1.5.0。
+<p>
+  <a href="LICENSE">License (MPL-2.0)</a> ·
+  <a href="SECURITY.md">Security</a> ·
+  <a href="CODE_SIGNING.md">Code signing policy</a> ·
+  <a href="PRIVACY.md">Privacy policy</a>
+</p>
 
-## 1.5.2 上手
+</div>
 
-[下载 Windows 和 Android](https://github.com/with-my-99-blood/AstraFerry/releases) · [快速开始](QuickStart.md) · [1.5.0 更新和排障](docs/release-1.5.0.md) · [全部文档](docs/README.md)
+> [!TIP]
+> **完全开源免费 · 无广告 · 不限速。** 如果 **星渡 AstraFerry** 帮到你随时随地畅玩电脑游戏，欢迎顺手点击页面右上角的 **⭐ Star** 支持独立开发——你的每一个 Star 都是持续推进 **1.6.0 蓝牙手柄与陀螺仪瞄准**、原生音频等新特性的最大动力！
 
-Windows 1.5.2 已包含自建跨网配对服务注册返回 HTTP 400 的修复。已安装 Android 1.5.0 的用户只需更新电脑端。Windows x64 自研程序未签名，请核对发行页提供的 SHA-256，并把 ZIP 完整解压到新目录。
+## 立即下载与快速上手
 
-1. **先在同一个可信网络试用。** 打开 `remote-input.exe`，选择「局域网 → 启动主机」。普通控屏无需管理员模式、系统服务、虚拟屏驱动或 EasyTier。首次联网时可能需要确认防火墙提示。
-2. **选一种连接方式。** 浏览器用「临时连接」显示的地址和配对码。Android 8+ ARM64 用「添加手机 → 扫码导入」，保持邀请窗口打开直到授权成功。只在可信网络使用临时 HTTP 连接，不要把主机端口暴露到公网。
-3. **试一套自己的按键。** 电脑先打开游戏。手机全屏后，可一指按住移动，另一指滑动转向。画面保留原比例，按键可以放在两侧留白处。画质、帧率和码率在电脑设置。
+星渡让你用**手机、平板或另一台电脑**控制一台已授权的 Windows PC，当前提供 **Windows 主机与启动器 + 浏览器/PWA 客户端 + 安卓一体化客户端（内置 EasyTier 异地组网）**。同网可直接连接；异地或校园网可用「异地组网」（EasyTier / Tailscale / ZeroTier）或自建配对服务与 TURN。（原生 iOS 客户端与公网托管服务尚未提供。）
 
-连接不顺时，电脑点 **连接自检**，手机首页点 **连接引导与自检**。如果已进入控制页但配对失败，可复制脱敏结果。反馈时请附版本、连接方式和失败步骤，勿贴完整日志、二维码或地址。
+| 端 | 推荐版本 | 说明 | 获取方式 |
+| --- | --- | --- | --- |
+| **Windows 电脑主机（必装）** | `v1.5.2` | 完整解压到新目录，双击 `remote-input.exe` 即可启动 | [下载 Windows 1.5.2 (Releases)](https://github.com/with-my-99-blood/AstraFerry/releases/tag/v1.5.2) |
+| **Android 手机端（推荐）** | `v1.5.0` | Android 8+ ARM64，内置 EasyTier 异地组网，扫码直连 | [下载 Android 1.5.0 (Releases)](https://github.com/with-my-99-blood/AstraFerry/releases/tag/v1.5.2) |
+| **浏览器 / PWA（免装 App）** | 内置网页端 | 手机、平板或轻薄本打开网址直接控屏，无需安装客户端 | 启动主机后点 **「临时连接」** |
 
-## 系统架构
+> 完整图文说明：[快速开始](QuickStart.md) · [1.5.0 更新和排障](docs/release-1.5.0.md) · [所有发行版本](https://github.com/with-my-99-blood/AstraFerry/releases)
 
-```mermaid
-flowchart LR
-    Client["Android App (EasyTier VPN + 离线 WebView)\n或 浏览器 / PWA 客户端"]
+### 3 步开始玩
 
-    subgraph Signaling["配对与信令 (HTTPS / 证书钉扎 / 自建中继)"]
-        LAN["局域网 / EasyTier 虚拟网\nECDSA 公钥钉扎 + 一次性二维码"]
-        Relay["自建跨网配对服务\nremote-input-rendezvous"]
-    end
+1. **先在同一个可信网络试用。** 解压后打开 `remote-input.exe`，选择「局域网 → 启动主机」。普通控屏无需管理员模式、系统服务、虚拟屏驱动或 EasyTier；首次联网时可能需要确认防火墙提示。
+2. **手机连上电脑。**
+   - **安卓 App（推荐）**：电脑点 **「添加手机」**，手机端点 **「扫码导入」**，保持邀请窗口打开直到授权成功；
+   - **浏览器免装**：电脑点 **「临时连接」**，用手机浏览器打开显示的地址并输入配对码（仅在可信网络使用临时 HTTP 连接，不要把主机端口暴露到公网）。
+3. **打开游戏，调出顺手的按键。** 电脑切到游戏窗口，手机全屏后可一指按住 WASD 移动、另一指直接滑屏转视角；画面保留原比例，自定义按键可摆在两侧留白处，画质、帧率和码率在电脑端随时调整。
 
-    subgraph Host["Windows 主机 (Go · Pion WebRTC)"]
-        Conn["connection.go / server.go / mobile.go\nICE 策略 · 信令校验 · 设备授权"]
-        Session["session.go / desktop_gate.go\n双通道输入路由 · 安全桌面门控"]
-        Media["media.go / capture / audio / speakermute\n解耦视频配置 · 独立回环音频 · 可逆静音"]
-    end
+<details>
+<summary><b>下载校验、v1.5.2 更新说明与连接自检提示</b></summary>
 
-    subgraph Native["Windows 本地隔离组件"]
-        Bridge["Rust 输入桥 (core + host-win)\n防卡键状态机 · SendInput · 桌面跟随"]
-        Capture["Rust 原生零拷贝采编 (capture-win)\nDXGI + D3D11 GPU 缩放 + MF 零拷贝 H.264"]
-        FFmpeg["FFmpeg（可选）\nOpus 音频 / VP8 兼容 / 兜底编码"]
-        Privacy["隐私屏组件 (privacy-win)\n双桌面 UIAccess 黑屏遮罩 + 隐鼠标 / 可选虚拟屏"]
-        Service["可选受保护系统服务 (service-win)\nACL + SHA-256 + Kill-on-Close JobObject"]
-    end
+- Windows 1.5.2 已包含自建跨网配对服务注册返回 HTTP 400 的修复；已安装 Android 1.5.0 的用户只需更新电脑端。
+- Windows x64 自研程序目前未签名，下载后请核对发行页提供的 `SHA-256`，并把 ZIP 完整解压到新目录（勿直接覆盖旧目录残留文件）。
+- 连接不顺时，电脑点 **连接自检**，手机首页点 **连接引导与自检**。如果已进入控制页但配对失败，可复制脱敏诊断结果。提 Issue 反馈时请附版本、连接方式和失败步骤，**切勿贴完整日志、二维码或地址**。
 
-    Client -->|"TLS / HTTP 信令"| Signaling
-    Signaling --> Conn
-    Client <-->|"WebRTC: 可靠控制 + 不可靠鼠标位移"| Session
-    Media -->|"WebRTC: H.264/VP8 + 独立 Opus 流"| Client
-    Session -->|"私有管道 (防卡键释放)"| Bridge
-    Session -->|"可选手柄快照"| Pad["ViGEmBus · 虚拟 Xbox 360 手柄"]
-    Media --> FFmpeg
-    Session --> Privacy
-    Service -.->|"受保护 Runtime 托管 (锁屏 PIN / UAC)"| Host
-```
+</details>
 
-## 已有功能
+> [!NOTE]
+> **1.6.0 源码预览（尚未正式打包）**：当前源码新增手机蓝牙手柄转发（双摇杆 / 模拟扳机）与陀螺仪辅助瞄准，详见 [设备要求与真机验收](docs/controller-1.6.0.md) 与 [下方 1.6.0 预览说明](#160-预览的手柄与陀螺仪)。普通玩家直接下载上方 **v1.5.2 正式版** 即可。
 
-- **同时操作键鼠**：每个触点独立跟踪，支持多点触控、完整物理键位、左右修饰键、F1–F24 和小键盘。
-- **直接触屏与锁视角**：点按/拖拽画面控制桌面；锁视角后滑动画面发送相对移动，桌面浏览器还支持指针锁定。
-- **全屏控制**：全屏时仍可呼出键盘、手机输入法和游戏按键，移动、添加、删除及重新绑定按键布局。
-- **解耦画质与编码配置**：支持快捷档位及完全独立的分辨率（720p / 900p / 1080p / 1440p 2K）、帧率（30 / 45 / 60 / 90 / 120 FPS）、码率（2.5–30 Mb/s）与编码器（原生 DXGI/D3D11/MF 零拷贝硬编 / FFmpeg NVENC / 软件 H.264 / VP8）组合。
-- **独立声音同传**：视频不等待音频缓冲，优先保证游戏画面的响应；声音可能有少量时间差。
-- **电脑扬声器静音与隐私屏**：手机分别控制声音播放、电脑静音和电脑黑屏；电脑物理 Esc 可退出隐私屏。
-- **配对、安全加固与恢复**：同网公钥钉扎配对、跨网一次性码、连接心跳、暂停后恢复、断线释放按键，以及可选受保护系统服务支持锁屏输 PIN 与 UAC。
+## 核心特性
+
+- **专为游戏打造的多点触控与键鼠并发**：每个触点独立跟踪，支持边按 WASD 边滑屏转视角、完整物理键位、左右修饰键、F1–F24 和小键盘。
+- **直接触屏与锁视角**：点按/拖拽画面控制桌面；锁视角后滑动画面任意位置发送相对移动，桌面浏览器还支持指针锁定。
+- **全屏自定义按键布局**：全屏时仍可呼出键盘、手机输入法和游戏按键，自由移动、添加、删除、重绑并导入导出布局方案。
+- **原生零拷贝硬编与解耦画质**：Rust 原生 DXGI + D3D11 + Media Foundation 零拷贝 H.264 管线（兼容 FFmpeg NVENC / 软编 / VP8 自动回退），支持快捷档位及独立组合分辨率（720p / 900p / 1080p / 1440p 2K）、帧率（30–120 FPS）与码率（2.5–30 Mb/s）。
+- **独立声音同传、电脑静音与隐私黑屏**：视频不等待音频缓冲，优先保证游戏操作响应；手机可独立控制播放声音、静音电脑扬声器及开启电脑黑屏遮罩（电脑物理 `Esc` 随时退出隐私屏）。
+- **异地组网与安全加固**：支持同网 ECDSA 公钥钉扎配对、内置 EasyTier 异地组网、跨网一次性码、连接心跳、断线防卡键释放，以及可选受保护系统服务支持锁屏输 PIN 与 UAC。
 
 ## 安卓常用连接
 
@@ -79,7 +98,7 @@ Windows 版 EasyTier 2.6.4 依赖官方包中的 `Packet.dll`（公开 ZIP 不�
 
 要让实体屏停用，或从手机登录已锁定的电脑，请先看 [1.2 隐私屏与 Windows 登录](docs/mobile-1.2.md)。
 
-## 快速开始
+## 详细上手与组件说明
 
 星渡的 Windows 启动器是 `remote-input.exe`。为兼容已有安装，程序文件仍使用 `remote-input` 前缀，部分安装路径仍包含 `RemoteInput`。请保留这些名称，以便启动器找到各组件。
 
@@ -205,6 +224,42 @@ HTTPS 页面在浏览器支持时可安装或添加到主屏幕，作为 PWA 使
 
 局域网模式默认使用 HTTP，适用于可信网络；可用 `--tls-cert`、`--tls-key` 配置信任的 HTTPS 证书。WebRTC 会加密媒体和输入，配对页面及信令本身仍需要可信的连接环境。
 
+## 系统架构
+
+```mermaid
+flowchart LR
+    Client["Android App (EasyTier VPN + 离线 WebView)\n或 浏览器 / PWA 客户端"]
+
+    subgraph Signaling["配对与信令 (HTTPS / 证书钉扎 / 自建中继)"]
+        LAN["局域网 / EasyTier 虚拟网\nECDSA 公钥钉扎 + 一次性二维码"]
+        Relay["自建跨网配对服务\nremote-input-rendezvous"]
+    end
+
+    subgraph Host["Windows 主机 (Go · Pion WebRTC)"]
+        Conn["connection.go / server.go / mobile.go\nICE 策略 · 信令校验 · 设备授权"]
+        Session["session.go / desktop_gate.go\n双通道输入路由 · 安全桌面门控"]
+        Media["media.go / capture / audio / speakermute\n解耦视频配置 · 独立回环音频 · 可逆静音"]
+    end
+
+    subgraph Native["Windows 本地隔离组件"]
+        Bridge["Rust 输入桥 (core + host-win)\n防卡键状态机 · SendInput · 桌面跟随"]
+        Capture["Rust 原生零拷贝采编 (capture-win)\nDXGI + D3D11 GPU 缩放 + MF 零拷贝 H.264"]
+        FFmpeg["FFmpeg（可选）\nOpus 音频 / VP8 兼容 / 兜底编码"]
+        Privacy["隐私屏组件 (privacy-win)\n双桌面 UIAccess 黑屏遮罩 + 隐鼠标 / 可选虚拟屏"]
+        Service["可选受保护系统服务 (service-win)\nACL + SHA-256 + Kill-on-Close JobObject"]
+    end
+
+    Client -->|"TLS / HTTP 信令"| Signaling
+    Signaling --> Conn
+    Client <-->|"WebRTC: 可靠控制 + 不可靠鼠标位移"| Session
+    Media -->|"WebRTC: H.264/VP8 + 独立 Opus 流"| Client
+    Session -->|"私有管道 (防卡键释放)"| Bridge
+    Session -->|"可选手柄快照"| Pad["ViGEmBus · 虚拟 Xbox 360 手柄"]
+    Media --> FFmpeg
+    Session --> Privacy
+    Service -.->|"受保护 Runtime 托管 (锁屏 PIN / UAC)"| Host
+```
+
 ## 命令行使用
 
 在仓库根目录运行以下示例。实际发布包中可直接在程序所在目录使用对应文件名。
@@ -306,3 +361,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\diagnostics\Test-ServicePr
 - **许可证**：本项目源码采用 [Mozilla Public License Version 2.0 (MPL-2.0)](LICENSE) 开源。
 - **第三方声明**：所使用或可选调用的第三方开源组件许可信息见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 - **安全政策**：安全边界、已知限制与漏洞反馈渠道见 [SECURITY.md](SECURITY.md) 及 [1.4.0 阶段安全审计记录](docs/security-review-1.4.0.md)。
+
+## 反馈与支持
+
+- 遇到连接或游戏兼容问题？欢迎提 [Issue](https://github.com/with-my-99-blood/AstraFerry/issues) 反馈（可附带手机 **⋯ → 复制连接诊断** 生成的脱敏信息）。
+- 如果这个项目帮你实现用手机畅玩电脑游戏，欢迎点亮右上角的 **⭐ Star**，也欢迎分享给一起玩 PC 游戏的朋友！
