@@ -8,9 +8,7 @@ Stream a Windows desktop to an Android device or a web browser. Use your phone a
 
 **Start with a Windows x64 PC and a phone browser on the same trusted network.** Standard desktop control needs no administrator mode, system service, virtual display driver or VPN. Windows may ask about firewall access.
 
-**Windows 1.5.2** asks once per known public EasyTier peer. The peer cannot see your paired screen, hear the audio or read your keystrokes. Choose **Continue** to remember it on this PC. Custom peers and LAN skip this prompt. [Privacy details](PRIVACY.md)
-
-This build includes the 1.5.1 fix for HTTP 400 during registration with a self-hosted pairing service. Existing 1.5.0 pairing servers and Android apps remain compatible. Check [Releases](https://github.com/with-my-99-blood/AstraFerry/releases) for available builds and checksums. [What changed in 1.5.0](docs/release-1.5.0.md) · [Controls and language settings](QuickStart.md#controls-in-152)
+**AstraFerry 1.5.3** makes the **virtual movement joystick (wheel)** the default and adds a compact **Keys | Stick** pill toggle directly in the full-screen toolbar (when game controls are on) and layout editor. It also includes the 1.5.2 EasyTier public-peer notice ([Privacy details](PRIVACY.md)) and the 1.5.1 self-hosted pairing registration fix. Update both Windows and Android to 1.5.3. Check [Releases](https://github.com/with-my-99-blood/AstraFerry/releases) for available builds and checksums. [What changed in 1.5.0](docs/release-1.5.0.md) · [Controls and language settings](QuickStart.md#controls-in-153)
 
 [Quick start](#quick-start) · [Android](#pair-an-android-device) · [Remote access](#connect-from-another-network) · [Touch controls](#touch-controls) · [Video settings](#video-settings) · [Troubleshooting](#troubleshooting) · [Build](#build-from-source)
 
@@ -27,11 +25,11 @@ This build includes the 1.5.1 fix for HTTP 400 during registration with a self-h
 
 **Upgrading?** Stop the old host first. For standard control, leave PIN and UAC unchecked. To continue using the optional Windows service, uninstall the old service and install it again from the new folder. This updates the protected copy of the host and its helpers.
 
-**Windows signing.** The project's Windows executables for 1.5.2 are unsigned. The [signing policy](CODE_SIGNING.md) describes how future signed releases will be built and reviewed.
+**Windows signing.** The project's Windows executables for 1.5.3 are unsigned. The [signing policy](CODE_SIGNING.md) describes how future signed releases will be built and reviewed.
 
 ## Pair an Android device
 
-The Android app remembers a paired PC and includes EasyTier. It requires Android 8 or later on ARM64. Use the signed Android 1.5.0 APK from the release assets. If you already have it, only update Windows. LAN control skips the built-in VPN. Use a browser for temporary access.
+The Android app remembers a paired PC and includes EasyTier. It requires Android 8 or later on ARM64. Update to the signed Android 1.5.3 APK from the release assets to get the default virtual joystick and full-screen Keys | Stick toggle. LAN control skips the built-in VPN. Use a browser for temporary access.
 
 1. Start the host. When it shows **Waiting for a connection (等待连接)**, click **Add phone (添加手机)**.
 2. In the app, choose **Scan QR (扫码导入)**. Keep the QR window open until pairing finishes. The code expires after two minutes and works once. It can contain private network settings.

@@ -97,7 +97,7 @@
     return moveMode === "wheel" ? [wheelEntry] : keyEntries;
   }
 
-  function getLayoutPreset(id, moveMode = "keys") {
+  function getLayoutPreset(id, moveMode = "wheel") {
     const mode = moveMode === "wheel" ? "wheel" : "keys";
     let entries;
     switch (id) {

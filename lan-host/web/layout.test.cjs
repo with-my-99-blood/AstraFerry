@@ -236,3 +236,34 @@ test("keyboard fallback keeps editing active and handles quota errors without lo
     assert.deepEqual(events,[true]);
   }
 });
+
+test("movement defaults to virtual wheel and keeps fullscreen and layout pills in sync", () => {
+  const {$,values} = setup({}, "zh-CN");
+  assert.equal($("console").dataset.moveMode, "wheel");
+  assert.equal($("fullscreen-move-wheel").getAttribute("aria-pressed"), "true");
+  assert.equal($("fullscreen-move-keys").getAttribute("aria-pressed"), "false");
+  assert.equal($("layout-move-wheel").getAttribute("aria-pressed"), "true");
+  assert.equal($("move-mode-wheel").getAttribute("aria-pressed"), "true");
+  assert.equal($("fullscreen-move-mode").getAttribute("aria-pressed"), "true");
+  assert.equal($("fullscreen-layout-layer").children.length, 1);
+
+  $("fullscreen-move-keys").click();
+  assert.equal($("console").dataset.moveMode, "keys");
+  assert.equal(values.get("remote-input.move-mode.v1"), "keys");
+  assert.equal($("fullscreen-move-keys").getAttribute("aria-pressed"), "true");
+  assert.equal($("layout-move-keys").getAttribute("aria-pressed"), "true");
+  assert.equal($("move-mode-keys").getAttribute("aria-pressed"), "true");
+  assert.equal($("fullscreen-move-mode").getAttribute("aria-pressed"), "false");
+  assert.equal($("fullscreen-layout-layer").children.length, 0);
+
+  $("layout-move-wheel").click();
+  assert.equal($("console").dataset.moveMode, "wheel");
+  assert.equal(values.get("remote-input.move-mode.v1"), "wheel");
+  assert.equal($("fullscreen-move-wheel").getAttribute("aria-pressed"), "true");
+  assert.equal($("fullscreen-layout-layer").children.length, 1);
+
+  const savedKeys = setup({"remote-input.move-mode.v1": "keys"}, "zh-CN");
+  assert.equal(savedKeys.$("console").dataset.moveMode, "keys");
+  assert.equal(savedKeys.$("fullscreen-move-keys").getAttribute("aria-pressed"), "true");
+  assert.equal(savedKeys.$("fullscreen-move-wheel").getAttribute("aria-pressed"), "false");
+});

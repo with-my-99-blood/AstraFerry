@@ -535,6 +535,31 @@ html:lang(en) .session-status { white-space: normal; }
   font-size: 11px;
 }
 
+.fullscreen-move-modes {
+  display: none;
+  border-radius: 999px;
+  padding: 2px;
+  border-color: var(--accent-border);
+  background: #0b1328e6;
+}
+
+.fullscreen-move-modes button {
+  min-width: 38px;
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+}
+
+.layout-move-modes {
+  border-radius: 999px;
+  padding: 2px;
+}
+
+.layout-move-modes button {
+  border-radius: 999px;
+}
+
 .movement {
   display: grid;
   grid-template: repeat(3, var(--control-height)) / repeat(3, minmax(0, 1fr));
@@ -1227,6 +1252,8 @@ html:lang(en) .session-status { white-space: normal; }
 #console[data-immersive="true"] .keyboard-panel { overflow: clip; }
 #console[data-immersive="true"] .keyboard-body { overscroll-behavior: contain; }
 #console[data-immersive="true"] .screen-modes button { min-height: 30px; }
+#console[data-immersive="true"][data-game-controls="true"] .fullscreen-move-modes { display: inline-flex; }
+#console[data-immersive="true"] .fullscreen-move-modes button { min-height: 28px; }
 
 #console[data-immersive="true"][data-game-controls="true"] .controls {
   position: absolute;

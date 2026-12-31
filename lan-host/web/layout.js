@@ -375,6 +375,16 @@
   });
   presetSelect.addEventListener("change", applySelectedPreset);
   applyPresetButton.addEventListener("click", applySelectedPreset);
+  document.addEventListener("remote-move-mode-change", () => {
+    if (!draft) return;
+    if (draftIsDefault) {
+      draft = defaultLayout();
+      selected = draft.length ? Math.min(Math.max(selected, 0), draft.length - 1) : -1;
+      renderLayout(true);
+    } else if (presetSelect.value) {
+      applySelectedPreset();
+    }
+  });
   function applyAppearance(all) {
     if (!draft?.[selected]) return;
     draftIsDefault = false;

@@ -11,7 +11,7 @@ android {
         applicationId = "com.remoteinput.android"
         minSdk = 26
         targetSdk = 34
-        versionCode = 11
+        versionCode = 12
         versionName = rootProject.file("../VERSION").readText().trim()
         resValue("string", "build_label", "AstraFerry  /  $versionName")
 

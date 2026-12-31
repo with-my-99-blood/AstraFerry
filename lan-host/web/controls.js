@@ -10,6 +10,10 @@
   const fullscreenMoveMode = byId("fullscreen-move-mode");
   const moveModeKeys = byId("move-mode-keys");
   const moveModeWheel = byId("move-mode-wheel");
+  const fullscreenMoveKeys = byId("fullscreen-move-keys");
+  const fullscreenMoveWheel = byId("fullscreen-move-wheel");
+  const layoutMoveKeys = byId("layout-move-keys");
+  const layoutMoveWheel = byId("layout-move-wheel");
   const keyboard = byId("keyboard-panel");
   const keyboardBody = byId("keyboard-body");
   const keyboardScroll = byId("keyboard-scroll");
@@ -62,9 +66,9 @@
 
   function readMoveMode() {
     try {
-      return localStorage.getItem(moveModeKey) === "wheel" ? "wheel" : "keys";
+      return localStorage.getItem(moveModeKey) === "keys" ? "keys" : "wheel";
     } catch {
-      return "keys";
+      return "wheel";
     }
   }
 
@@ -72,8 +76,12 @@
     moveMode = mode === "wheel" ? "wheel" : "keys";
     consoleRoot.dataset.moveMode = moveMode;
     try { localStorage.setItem(moveModeKey, moveMode); } catch {}
-    moveModeKeys.setAttribute("aria-pressed", String(moveMode === "keys"));
-    moveModeWheel.setAttribute("aria-pressed", String(moveMode === "wheel"));
+    for (const btn of [moveModeKeys, fullscreenMoveKeys, layoutMoveKeys]) {
+      btn?.setAttribute("aria-pressed", String(moveMode === "keys"));
+    }
+    for (const btn of [moveModeWheel, fullscreenMoveWheel, layoutMoveWheel]) {
+      btn?.setAttribute("aria-pressed", String(moveMode === "wheel"));
+    }
     fullscreenMoveMode.setAttribute("aria-pressed", String(moveMode === "wheel"));
     fullscreenMoveMode.textContent = moveMode === "wheel" ? uiText("方向控制：虚拟轮盘") : uiText("方向控制：WASD 按键");
     fullscreenMoveMode.title = moveMode === "wheel" ? uiText("当前：方向轮盘（点按切回 WASD 按键）") : uiText("当前：WASD 按键（点按切换方向轮盘）");
@@ -287,8 +295,12 @@
   document.addEventListener("remote-layout-edit", e => {
     if (e.detail?.editing) setDockExpanded(false);
   });
-  moveModeKeys.addEventListener("click", () => setMoveMode("keys"));
-  moveModeWheel.addEventListener("click", () => setMoveMode("wheel"));
+  for (const btn of [moveModeKeys, fullscreenMoveKeys, layoutMoveKeys]) {
+    btn?.addEventListener("click", () => setMoveMode("keys"));
+  }
+  for (const btn of [moveModeWheel, fullscreenMoveWheel, layoutMoveWheel]) {
+    btn?.addEventListener("click", () => setMoveMode("wheel"));
+  }
   fullscreenMoveMode.addEventListener("click", () => setMoveMode(moveMode === "wheel" ? "keys" : "wheel"));
   immersivePointerLock.addEventListener("click", () => {
     const menuClose = byId("session-menu-close");

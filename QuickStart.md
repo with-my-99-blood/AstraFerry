@@ -1,10 +1,8 @@
-# 星渡 AstraFerry 1.5.2 快速开始
+# 星渡 AstraFerry 1.5.3 快速开始
 
 [Code signing policy](CODE_SIGNING.md) · [隐私政策与卸载说明](PRIVACY.md)
 
-**Windows 1.5.2** 首次连接已知的 EasyTier 公共节点时，点「继续启动」即可记住这些节点。配对后，节点看不到电脑画面、听不到声音，也读不到你的按键。它可能看到 IP 地址、连接时间和流量大小。想用自己的节点，点「暂不连接」，在「高级设置」中更换，或用局域网直连。左下角的「隐私说明」可离线查看，也有[重置提醒的方法](PRIVACY.md)。
-
-已包含 1.5.1 的自建跨网配对服务注册修复。已有 1.5.0 配对服务和 Android 1.5.0 可继续使用。
+**星渡 1.5.3** 将方向控制默认切换为 **8 方向虚拟轮盘（摇杆）**，并在全屏控制栏打开「游戏键」后及按键布局编辑器内新增 **`按键 | 轮盘`** 胶囊开关，点一下即可实时切换 WASD 与轮盘。本版同时包含 1.5.2 的 EasyTier 公共节点首次提醒与 1.5.1 的自建跨网配对服务注册修复。若使用安卓 App，请同步更新至 Android 1.5.3。
 
 准备一台已授权的 Windows x64 电脑和手机浏览器。安装 App 需要 Android 8 及以上 ARM64 设备。先在同一个可信 Wi-Fi 下试连。
 
@@ -25,7 +23,7 @@
 - **Android**　首页点「连接引导与自检」。待确认授权时保持电脑二维码窗口打开，过期就重新扫码。异地时确认网络名与密钥一致，并检查是否已有其他 VPN 占用。
 - **浏览器或控制页**　配对失败后查看具体阶段。可以复制脱敏结果，剪贴板不可用时长按复制。反馈请补充两端版本和复现步骤，勿分享二维码、密钥、地址或原始日志。
 
-## 1.5.2 操作
+## 1.5.3 操作
 
 游戏请先在电脑上启动。触控支持双击和长按游戏按键滑动瞄准。画质和帧率由电脑控制。
 
@@ -38,16 +36,14 @@
 
 ## First connection
 
-Windows 1.5.2 asks once per known public EasyTier peer. Choose **Continue** to remember the peers on this PC. They cannot see your paired screen, hear the audio or read your keystrokes. They may see IP addresses, times and traffic volume. To opt out, cancel and set your own peers under Advanced or use LAN. Open **Privacy details** offline or see [how to reset the prompt](PRIVACY.md).
-
-The 1.5.1 fix for HTTP 400 with self-hosted pairing services is included. Keep your existing 1.5.0 pairing server and Android app.
+**AstraFerry 1.5.3** makes the **virtual movement joystick (wheel)** the default control mode and adds a quick **Keys | Stick** pill toggle directly in the full-screen toolbar (when game controls are enabled) and in the layout editor. It also includes the 1.5.2 EasyTier public-peer notice and the 1.5.1 self-hosted pairing registration fix. Update both Windows and Android to 1.5.3 for the updated mobile controls.
 
 1. Check the Windows x64 ZIP checksum against the release. The Windows binaries are unsigned. Extract everything to a fresh directory and open `remote-input.exe`. Standard control needs no service or display driver.
 2. On a trusted network, select **LAN → Start host**. For a browser, open **Temporary connection** and enter the code at the displayed URL. For Android 8+ ARM64, select **Add phone → Scan QR** and leave the window open until paired. The invitation expires in two minutes.
 3. Away from home, join the same mesh on both devices. Built-in EasyTier needs VPN consent on Android. Run **Check connection** on Windows or **Connection guide and checks** on Android if setup stalls. Share only the safe report and reproduction steps.
 4. Start games on the PC. Double-tap for desktop actions or hold a game button and drag to aim. Set video quality on Windows. The picture keeps its aspect ratio and controls can use the margins.
 
-## Controls in 1.5.2
+## Controls in 1.5.3
 
 - Choose **语言 / Language** under **高级设置 / Advanced** and restart the Windows launcher. On Android, tap **简体中文 / English** on the home screen. In a browser, choose a language before pairing.
 - On the Android home screen, choose **Controls and layouts → Manage layouts** to edit and save before pairing. The paired controller uses these profiles. Transfer layouts to a separate browser with a layout code.

@@ -41,7 +41,7 @@ body[data-state="settings"] .viewport {
   pointer-events: none;
 }
 
-#console[data-custom-layout="true"][data-move-mode="wheel"][data-custom-wasd="true"]:not([data-custom-wheel="true"]) .controls .movement .move-wheel {
+#console[data-custom-layout="true"][data-move-mode="wheel"][data-custom-wasd="true"]:not([data-custom-wheel="true"]):not([data-layout-editing="true"]) .controls .movement .move-wheel {
   visibility: visible;
   pointer-events: auto;
 }
@@ -50,6 +50,15 @@ body[data-state="settings"] .viewport {
 #console[data-custom-layout="true"][data-move-mode="wheel"]:not([data-custom-wheel="true"]) .layout-layer [data-key="KeyA"],
 #console[data-custom-layout="true"][data-move-mode="wheel"]:not([data-custom-wheel="true"]) .layout-layer [data-key="KeyS"],
 #console[data-custom-layout="true"][data-move-mode="wheel"]:not([data-custom-wheel="true"]) .layout-layer [data-key="KeyD"] {
+  display: none;
+}
+
+#console[data-custom-layout="true"][data-move-mode="keys"][data-custom-wheel="true"]:not([data-custom-wasd="true"]):not([data-layout-editing="true"]) .controls .movement :is(.forward, .leftward, .backward, .rightward) {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+#console[data-custom-layout="true"][data-move-mode="keys"]:not([data-custom-wasd="true"]) .layout-layer [data-wheel="wasd"] {
   display: none;
 }
 
