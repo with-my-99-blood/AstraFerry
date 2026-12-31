@@ -71,6 +71,8 @@
     <string name="invalid_peer">公共节点格式无效: %1$s</string>
     <string name="local_virtual_ip">本机虚拟 IP: %1$s</string>
     <string name="known_peers">已发现对端节点（点此填入电脑地址）: %1$s</string>
+    <string name="peer_route_p2p">P2P直连</string>
+    <string name="peer_route_relay">中转</string>
     <string name="selected_peer">已切换公共节点：%1$s</string>
     <string name="invalid_address">地址无效，非私网地址请使用 HTTPS</string>
     <string name="network_error">网络连接失败</string>

@@ -69,6 +69,8 @@
     <string name="invalid_peer">Invalid peer address: %1$s</string>
     <string name="local_virtual_ip">Local virtual IP: %1$s</string>
     <string name="known_peers">Peers (tap to use an address): %1$s</string>
+    <string name="peer_route_p2p">P2P direct</string>
+    <string name="peer_route_relay">Relay</string>
     <string name="selected_peer">Selected peer: %1$s</string>
     <string name="invalid_address">Invalid address. Use HTTPS for public addresses.</string>
     <string name="network_error">Network connection failed</string>

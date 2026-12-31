@@ -592,7 +592,10 @@ class MainActivity : AppCompatActivity() {
 
         if (status.peers.isNotEmpty()) {
             peersInfoText.visibility = View.VISIBLE
-            val peerList = status.peers.joinToString("  ·  ") { "${it.hostname} (${it.ipv4})" }
+            val peerList = status.peers.joinToString("  ·  ") {
+                val route = getString(if (it.isDirectP2p) R.string.peer_route_p2p else R.string.peer_route_relay)
+                "${it.hostname} (${it.ipv4} · $route)"
+            }
             peersInfoText.text = getString(R.string.known_peers, peerList)
         } else {
             peersInfoText.visibility = View.GONE

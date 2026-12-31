@@ -132,4 +132,11 @@ class NetworkInfoParserTest {
         assertFalse(AppConfig.isRetiredDefaultPeerSpec("tcp://183.230.36.171:11010"))
         assertFalse(AppConfig.isRetiredDefaultPeerSpec(AppConfig.DEFAULT_PEER))
     }
+
+    @Test
+    fun peerRouteCostDistinguishesDirectP2pFromRelay() {
+        assertTrue(PeerNodeSummary("DESKTOP-PC", "10.126.126.1", 1).isDirectP2p)
+        assertFalse(PeerNodeSummary("DESKTOP-PC", "10.126.126.1", 2).isDirectP2p)
+        assertFalse(PeerNodeSummary("DESKTOP-PC", "10.126.126.1", 0).isDirectP2p)
+    }
 }

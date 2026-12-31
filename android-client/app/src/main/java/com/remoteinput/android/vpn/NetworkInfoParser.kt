@@ -7,7 +7,10 @@ data class PeerNodeSummary(
     val hostname: String,
     val ipv4: String,
     val cost: Int,
-)
+) {
+    val isDirectP2p: Boolean
+        get() = cost == 1
+}
 
 data class EasyTierRuntimeSnapshot(
     val instanceName: String,
